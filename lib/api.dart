@@ -6,6 +6,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import 'ai.dart';
+import 'apple_billing.dart';
 import 'asr.dart';
 import 'billing.dart';
 import 'db.dart';
@@ -200,6 +201,33 @@ String _clientIp(Request req) {
   final ci = req.context['shelf.io.connection_info'];
   if (ci is HttpConnectionInfo) return ci.remoteAddress.address;
   return 'unknown';
+}
+
+class _RequestBodyTooLarge implements Exception {
+  const _RequestBodyTooLarge();
+}
+
+/// Reads a JSON object while enforcing the byte ceiling during streaming, so
+/// an attacker cannot force the whole request into memory first.
+Future<Map<String, dynamic>> _readJsonWithByteLimit(
+    Request req, int maxBytes) async {
+  final declared = int.tryParse(req.headers['content-length'] ?? '');
+  if (declared != null && declared > maxBytes) {
+    throw const _RequestBodyTooLarge();
+  }
+  final bytes = <int>[];
+  await for (final chunk in req.read()) {
+    if (bytes.length + chunk.length > maxBytes) {
+      throw const _RequestBodyTooLarge();
+    }
+    bytes.addAll(chunk);
+  }
+  if (bytes.isEmpty) return {};
+  final decoded = jsonDecode(utf8.decode(bytes));
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('JSON phải là object');
+  }
+  return decoded;
 }
 
 /// Xây router API cho XS GO.
@@ -658,7 +686,9 @@ bool blockAdminSocial({
   return !emailVerified || !adminAccountExists;
 }
 
-Router buildRouter(Db db, Ai ai, Asr asr) {
+Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
+  final appleBilling =
+      AppleBillingService(db, appleVerifier ?? UnconfiguredAppleVerifier());
   final r = Router();
 
   Response ok(Object body) => Response.ok(jsonEncode(body),
@@ -1680,6 +1710,115 @@ Router buildRouter(Db db, Ai ai, Asr asr) {
       return bad('Bạn đã dùng bản dùng thử rồi', code: 409);
     }
     return ok(planFor(uid));
+  });
+
+  // appAccountToken UUID ổn định theo XS GO account. Không chứa email/PII;
+  // StoreKit 2 ký token này vào transaction để server kiểm ownership.
+  r.get('/me/billing-context', (Request req) {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    return ok({
+      'appAccountToken': db.billingAccountToken(uid),
+      'activeSubscription': db.hasActiveStoreSubscription(uid),
+    });
+  });
+
+  // ============================================================
+  //  APPLE BILLING — routes fail closed cho tới khi trust adapter configured
+  // ============================================================
+  r.post('/billing/apple/verify', (Request req) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    if (!appleBilling.configured) {
+      return bad('Apple verification chưa được cấu hình', code: 503);
+    }
+    if (_limited('applebill:u$uid', 30, 3600 * 1000)) {
+      return bad('Quá nhiều yêu cầu, thử lại sau', code: 429);
+    }
+    try {
+      final b = await readJson(req);
+      final signed = ((b['signedTransaction'] as String?) ?? '').trim();
+      if (signed.isEmpty || signed.length > 65536) {
+        return bad('Thiếu hoặc sai signedTransaction');
+      }
+      // Product/entitlement client gửi kèm (nếu có) bị bỏ qua. Chỉ verified
+      // Apple evidence quyết định product và quyền.
+      final result = await appleBilling.verifyPurchase(uid, signed);
+      return ok({'status': result.status, 'owned': result.owned});
+    } on AppleVerificationUnavailable {
+      return bad('Apple verification chưa được cấu hình', code: 503);
+    } on AppleOwnershipConflict {
+      return bad('Giao dịch đã gắn với XS GO account khác', code: 409);
+    } on AppleEvidenceRejected catch (e) {
+      return bad(e.message, code: 400);
+    } catch (e) {
+      stderr.writeln('[apple-billing] verify error: $e');
+      return bad('Không xác minh được với Apple, thử lại sau', code: 502);
+    }
+  });
+
+  // Server Notifications V2 — webhook từ App Store Server.
+  r.post('/billing/apple/notifications/v2', (Request req) async {
+    // Apple không gửi custom auth cho Notifications V2. Verified JWS là trust
+    // boundary; rate limit này chỉ chống abuse và đủ rộng cho retry/burst thật.
+    if (_limited('apple-notify:${_clientIp(req)}', 600, 60 * 1000)) {
+      return bad('Quá nhiều notification, thử lại sau', code: 429);
+    }
+    try {
+      final b = await _readJsonWithByteLimit(req, 384 * 1024);
+      final signed = ((b['signedPayload'] as String?) ?? '').trim();
+      if (signed.isEmpty || signed.length > 262144) {
+        // Permanent shape failure: acknowledge so Apple does not retry forever.
+        return ok({
+          'ok': true,
+          'processed': false,
+          'discarded': true,
+          'reason': 'invalid_payload_shape'
+        });
+      }
+      if (!appleBilling.configured) {
+        return bad('Apple notifications verification chưa cấu hình', code: 503);
+      }
+      final processed = await appleBilling.processNotification(signed);
+      return ok({'ok': true, 'processed': processed});
+    } on _RequestBodyTooLarge {
+      return ok({
+        'ok': true,
+        'processed': false,
+        'discarded': true,
+        'reason': 'body_too_large'
+      });
+    } on FormatException {
+      return ok({
+        'ok': true,
+        'processed': false,
+        'discarded': true,
+        'reason': 'malformed_json'
+      });
+    } on AppleVerificationUnavailable {
+      return bad('Apple notifications verification chưa cấu hình', code: 503);
+    } on AppleEvidenceRejected catch (e) {
+      stderr.writeln(
+          '[apple-billing] discarded unverifiable notification: ${e.message}');
+      return ok({
+        'ok': true,
+        'processed': false,
+        'discarded': true,
+        'reason': 'unverifiable'
+      });
+    } on AppleOwnershipConflict {
+      return ok({
+        'ok': true,
+        'processed': false,
+        'discarded': true,
+        'reason': 'ownership_conflict'
+      });
+    } catch (e) {
+      // Trả non-2xx để Apple retry; event inbox giữ payload đã verify cho lần
+      // xử lý kế tiếp. Không log raw JWS hoặc transaction identifiers.
+      stderr.writeln('[apple-billing] notification failed (${e.runtimeType})');
+      return bad('Không xử lý được Apple notification', code: 503);
+    }
   });
 
   // ============================================================
