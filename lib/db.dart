@@ -130,6 +130,8 @@ class Db {
         value TEXT NOT NULL
       );
     ''');
+    _db.execute(
+        "INSERT OR IGNORE INTO config (key, value) VALUES ('selling_enabled_ios', '1');");
     // Danh sách phát (bộ sưu tập video theo chủ đề) — admin tạo, hiện ở Khám phá.
     _db.execute('''
       CREATE TABLE IF NOT EXISTS playlists (

@@ -2001,6 +2001,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     'saleBadge', // nhãn khuyến mãi ở màn mua, vd "🔥 Sale 8/8 · giảm 50%"
     'premium_enabled',
     'selling_enabled', // công tắc bán hàng server (đồng bộ kSellingEnabled app)
+    'selling_enabled_ios', // công tắc bán hàng StoreKit 2 cho iOS Build 9
   };
   r.get('/config', (Request req) {
     final all = db.allConfig();

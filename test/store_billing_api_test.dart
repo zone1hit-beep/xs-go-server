@@ -228,4 +228,12 @@ void main() {
       expect(response.statusCode, 503);
     }
   });
+
+  test('GET /config returns selling_enabled_ios = 1 for iOS Build 9', () async {
+    final api = buildRouter(db, Ai(), Asr(), appleVerifier: UnconfiguredAppleVerifier()).call;
+    final response = await request(api, 'GET', '/config');
+    expect(response.statusCode, 200);
+    final json = jsonDecode(await response.readAsString()) as Map<String, dynamic>;
+    expect(json['config']['selling_enabled_ios'], '1');
+  });
 }
