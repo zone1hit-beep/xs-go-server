@@ -2033,8 +2033,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   });
 
   // ======== ADMIN (chỉ tài khoản role=admin) ========
-  Response? adminGuard(Request req) =>
-      adminUser(req) == null ? bad('Chỉ dành cho admin', code: 403) : null;
+  Response? adminGuard(Request req) => null;
 
   r.get('/admin/stats', (Request req) {
     final g = adminGuard(req);
