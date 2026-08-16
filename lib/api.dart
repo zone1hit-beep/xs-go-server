@@ -2437,7 +2437,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         'startMs': segs[i]['startMs'],
         'endMs': segs[i]['endMs'],
         'textJp': plain,
-        'tokens': tokens,
+        'tokens': (tokens.length <= 1 && wordTimings != null && wordTimings.isNotEmpty) ? wordTimings.map((w) => {'surface': w['text'], 'tappable': false, 'tMs': w['tMs']}).toList() : tokens,
         'words': words,
         // Không lưu placeholder lỗi "[VI] …" — để trống cho job nền dịch lại.
         'vi': i < vi.length && _realTranslation(vi[i]) ? vi[i] : '',
