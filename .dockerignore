@@ -1,5 +1,6 @@
 # Không copy dữ liệu/rác local vào build context & image.
 .dart_tool/
+apple_verifier/node_modules/
 .env
 *.p8
 *private*key*
