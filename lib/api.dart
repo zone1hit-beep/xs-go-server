@@ -117,7 +117,10 @@ int? _parseSubTime(String s) {
   var last = 0;
   for (final m in re.allMatches(text)) {
     if (m.start > last) {
-      tokens.add({'surface': text.substring(last, m.start), 'tappable': false});
+      final sub = text.substring(last, m.start);
+      for (final part in sub.split(' ')) {
+        if (part.isNotEmpty) tokens.add({'surface': part, 'tappable': false});
+      }
     }
     final surface = m.group(1)!;
     final reading = m.group(2)!;
@@ -127,7 +130,10 @@ int? _parseSubTime(String s) {
     last = m.end;
   }
   if (last < text.length) {
-    tokens.add({'surface': text.substring(last), 'tappable': false});
+    final sub = text.substring(last);
+    for (final part in sub.split(' ')) {
+      if (part.isNotEmpty) tokens.add({'surface': part, 'tappable': false});
+    }
   }
   final plain = text.replaceAllMapped(re, (m) => m.group(1)!);
   return (tokens, words, plain);
@@ -252,8 +258,12 @@ Future<File?> _downloadYoutubeAudio(String ytId) async {
       'https://www.youtube.com/watch?v=$ytId',
     ]);
     if (res.exitCode != 0) {
-      stderr.writeln('[ASR] yt-dlp exit ${res.exitCode}: ${res.stderr}');
-      return null;
+      final err = res.stderr.toString();
+      stderr.writeln('[ASR] yt-dlp exit ${res.exitCode}: $err');
+      if (err.contains('403') || err.contains('Forbidden')) {
+        throw Exception('YouTube 403 Forbidden - IP blocked by YouTube');
+      }
+      throw Exception('yt-dlp error: $err');
     }
     final mp3 = File('${dir.path}/audio.mp3');
     if (mp3.existsSync()) return mp3;
@@ -427,16 +437,20 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
       // lệ ký tự để mảnh sau vẫn khớp giọng đọc.
       final parts = _splitAfterPunct(t);
       if (parts.length == 1) {
-        words.add({'tMs': base + off, 'text': t, 'seq': words.length});
+        words.add({'tMs': base + off, 'text': t, 'seq': words.length, 'dDurationMs': s['dDurationMs']});
       } else {
-        // Ước lượng độ dài từ này: tới từ kế trong cùng event, hoặc 400ms.
+        // Tách nhưng không dùng fake delay 400ms nữa, chia tỉ lệ theo length
+        // hoặc giữ nguyên. Vòng MeCab/Python đã chuẩn bị sẵn word-level rồi.
         var acc = 0;
+        final totalLen = t.length;
+        final totalDur = (s['dDurationMs'] as num?)?.round() ?? 0;
         for (final part in parts) {
-          final shift = (400 * acc / t.length).round();
+          final shiftDur = totalDur > 0 ? (totalDur * acc / totalLen).round() : 0;
           words.add({
-            'tMs': base + off + shift,
+            'tMs': base + off + shiftDur,
             'text': part,
-            'seq': words.length
+            'seq': words.length,
+            'dDurationMs': totalDur > 0 ? (totalDur * part.length / totalLen).round() : 0,
           });
           acc += part.length;
         }
@@ -578,9 +592,11 @@ void alignTokenTimings(List<Map<String, dynamic>> tokens, String plain,
     List<Map<String, dynamic>> words) {
   if (words.isEmpty || tokens.isEmpty) return;
   final joined = words.map((w) => w['text'] as String).join();
+  // Bỏ furigana tags [Term|Reading] để so sánh
+  final joinedPlain = joined.replaceAllMapped(RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
   // Chỉ căn khi câu trơn khớp chuỗi từ (bỏ khoảng trắng để chịu sai lệch nhỏ).
   String norm(String s) => s.replaceAll(RegExp(r'\s+'), '');
-  if (norm(joined) != norm(plain)) return;
+  if (norm(joinedPlain) != norm(plain)) return;
   // Bảng: vị trí ký tự bắt đầu của mỗi từ → mốc thời gian.
   final startChar = <int>[];
   final startMs = <int>[];
@@ -588,7 +604,8 @@ void alignTokenTimings(List<Map<String, dynamic>> tokens, String plain,
   for (final w in words) {
     startChar.add(pos);
     startMs.add(w['tMs'] as int);
-    pos += norm(w['text'] as String).length;
+    final textPlain = (w['text'] as String).replaceAllMapped(RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
+    pos += norm(textPlain).length;
   }
   var tokenPos = 0;
   for (final t in tokens) {
@@ -613,6 +630,8 @@ final Set<String> _bgTranslating = <String>{};
 
 /// Đang chạy tạo phụ đề HÀNG LOẠT (admin) — chỉ cho 1 lượt tại một thời điểm.
 bool _bulkSubsRunning = false;
+final List<int> _batchQueue = <int>[];
+
 
 /// Bản dịch THẬT hay placeholder lỗi? `ai.translate` khi fail/mock trả
 /// "[VI] <câu gốc>" (không rỗng) — tuyệt đối KHÔNG được cache thứ này, nếu
@@ -637,7 +656,16 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
     // Vòng lặp có trần để không chạy vô hạn nếu AI liên tục lỗi.
     for (var round = 0; round < 200; round++) {
       final pending = db.pendingSentences(vid, lang, 25);
-      if (pending.isEmpty) return; // đã dịch hết video
+      if (pending.isEmpty) {
+        // đã dịch hết video
+        final args = <String, String>{};
+        if (lang == 'vi') args['transViStatus'] = 'completed';
+        if (lang == 'id') args['transIdStatus'] = 'completed';
+        if (lang == 'my') args['transMyStatus'] = 'completed';
+        if (lang == 'ne') args['transNeStatus'] = 'completed';
+        db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
+        return; 
+      }
       final texts = [for (final s in pending) s['text_jp'] as String];
       final out = await ai.translate(texts, lang);
       var wrote = 0;
@@ -650,7 +678,15 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
         // AI đang lỗi → backoff lũy tiến, quá 3 lần thì dừng (lượt gọi
         // /translate sau sẽ kích lại job, không mất gì).
         failStreak++;
-        if (failStreak >= 3) return;
+        if (failStreak >= 3) {
+          final args = <String, String>{};
+          if (lang == 'vi') args['transViStatus'] = 'failed';
+          if (lang == 'id') args['transIdStatus'] = 'failed';
+          if (lang == 'my') args['transMyStatus'] = 'failed';
+          if (lang == 'ne') args['transNeStatus'] = 'failed';
+          db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
+          return;
+        }
         await Future.delayed(Duration(seconds: 5 * failStreak));
       } else {
         failStreak = 0;
@@ -660,6 +696,12 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
     }
   } catch (e) {
     stderr.writeln('[BG-TRANSLATE] video $vid ($lang): $e');
+    final args = <String, String>{};
+    if (lang == 'vi') args['transViStatus'] = 'failed';
+    if (lang == 'id') args['transIdStatus'] = 'failed';
+    if (lang == 'my') args['transMyStatus'] = 'failed';
+    if (lang == 'ne') args['transNeStatus'] = 'failed';
+    db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
   } finally {
     _bgTranslating.remove(key);
   }
@@ -1750,6 +1792,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     } on AppleOwnershipConflict {
       return bad('Giao dịch đã gắn với XS GO account khác', code: 409);
     } on AppleEvidenceRejected catch (e) {
+      print('[apple-billing] 400 Rejected: ${e.message}');
       return bad(e.message, code: 400);
     } catch (e) {
       stderr.writeln('[apple-billing] verify error: $e');
@@ -2171,6 +2214,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         'durationMs': v['duration_ms'],
         'isOfficial': (v['is_official'] as int? ?? 0) == 1,
         'hidden': (v['hidden'] as int? ?? 0) == 1,
+        'hasSubs': (v['sc'] as num? ?? 0) > 0,
+        'status': v['status'],
+        'errorReason': v['error_reason'],
+        'subsSource': v['subs_source'],
+        'wordTimingStatus': v['word_timing_status'],
+        'furiganaStatus': v['furigana_status'],
+        'transViStatus': v['trans_vi_status'],
+        'transIdStatus': v['trans_id_status'],
+        'transMyStatus': v['trans_my_status'],
+        'transNeStatus': v['trans_ne_status'],
       };
 
   // Liệt kê video CHÍNH THỨC (video user là riêng tư, không cần kiểm duyệt).
@@ -2424,28 +2477,59 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final sents = <Map<String, dynamic>>[];
     var alignedCount = 0; // số câu token được gán mốc từng từ THẬT SỰ
     for (var i = 0; i < segs.length; i++) {
-      final (tokens, words, plain) = _parseJp(withFuri[i]);
+      var (tokens, words, plain) = _parseJp(withFuri[i]);
       // Gán mốc TỪNG TỪ cho token (karaoke chính xác) nếu caption có mốc từ.
       final wordTimings = (segs[i]['words'] as List?)
           ?.map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
       if (wordTimings != null && wordTimings.isNotEmpty) {
-        alignTokenTimings(tokens, plain, wordTimings);
+        if (!withFuri[i].contains('[')) {
+          // Nếu chưa có markup furigana, dùng mốc từ của YouTube/Whisper để chia token
+          // thay vì để _parseJp gom thành 1 cục khổng lồ.
+          tokens = wordTimings.map((w) => {
+            'surface': w['text'],
+            'tappable': false,
+            'tMs': w['tMs']
+          }).toList();
+          words = [];
+          plain = wordTimings.map((w) => w['text'] as String).join();
+        } else {
+          alignTokenTimings(tokens, plain, wordTimings);
+        }
         if (tokens.any((t) => t['tMs'] != null)) alignedCount++;
       }
       sents.add({
         'startMs': segs[i]['startMs'],
         'endMs': segs[i]['endMs'],
         'textJp': plain,
-        'tokens': (tokens.length <= 1 && wordTimings != null && wordTimings.isNotEmpty) ? wordTimings.map((w) => {'surface': w['text'], 'tappable': false, 'tMs': w['tMs']}).toList() : tokens,
+        'tokens': tokens,
         'words': words,
         // Không lưu placeholder lỗi "[VI] …" — để trống cho job nền dịch lại.
         'vi': i < vi.length && _realTranslation(vi[i]) ? vi[i] : '',
       });
     }
     db.replaceVideoSentences(vid, sents);
+    
+    // Đánh dấu status furigana và word timing
+    db.updateVideoStatus(vid, 
+        furiganaStatus: aiFurigana ? 'completed' : 'pending-local',
+        wordTimingStatus: alignedCount > 0 ? 'verified' : (segs.isNotEmpty ? 'estimated' : 'missing')
+    );
+    
     // DỊCH TRỌN VIDEO ở nền (server) — chạy tiếp sau khi đã trả lời client.
-    unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
+    final v = db.video(vid);
+    final isOfficial = v != null && v['is_official'] == 1;
+    if (isOfficial) {
+      db.updateVideoStatus(vid, transViStatus: 'processing', transIdStatus: 'processing', transMyStatus: 'processing', transNeStatus: 'processing');
+      unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
+      unawaited(_translateWholeVideo(db, ai, vid, 'id'));
+      unawaited(_translateWholeVideo(db, ai, vid, 'my'));
+      unawaited(_translateWholeVideo(db, ai, vid, 'ne'));
+    } else {
+      db.updateVideoStatus(vid, transViStatus: 'processing');
+      unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
+    }
+    
     return ok({
       'count': sents.length,
       'furigana': ai.enabled,
@@ -2459,8 +2543,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   Future<Response> genSubtitles(int vid) async {
     final v = db.video(vid);
     if (v == null) return bad('Không tìm thấy video', code: 404);
+    db.updateVideoStatus(vid, status: 'processing', errorReason: '');
     final ytId = (v['youtube_id'] as String?) ?? '';
     if (ytId.isEmpty) {
+      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Video này không có link YouTube để tạo phụ đề');
       return bad('Video này không có link YouTube để tạo phụ đề', code: 422);
     }
 
@@ -2471,32 +2557,82 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     // 2) Không có caption → fallback Whisper (tải audio + bóc tiếng).
     if (segs.isEmpty) {
       if (!asr.enabled) {
+        final script = File('scripts/align_stable_ts.py');
+        if (script.existsSync()) {
+          db.updateVideoStatus(vid, status: 'processing', errorReason: 'Đang chạy AI (stable-ts) local...');
+          final pr = await Process.run('bash', [
+            '-c',
+            '/Users/duonghong/.gemini/antigravity/brain/8f2a0f76-71a4-463c-bbc2-ee5b869b370b/venv/bin/python3 scripts/align_stable_ts.py $vid $ytId --backend-url http://127.0.0.1:8091'
+          ]);
+          if (pr.exitCode == 0) {
+            return ok({'message': 'Processed via local stable-ts'});
+          } else {
+            db.updateVideoStatus(vid, status: 'failed', errorReason: 'Lỗi chạy stable-ts: ${pr.stderr}');
+            return bad('Lỗi chạy stable-ts: ${pr.stderr}', code: 500);
+          }
+        }
+        db.updateVideoStatus(vid, status: 'failed', errorReason: 'Chưa bật bóc tiếng (thiếu GROQ_API_KEY). Thử video có phụ đề CC.');
         return bad(
             'Video này không có phụ đề tiếng Nhật sẵn, và chưa bật bóc tiếng '
             '(cần GROQ_API_KEY). Thử video có phụ đề CC.',
             code: 422);
       }
-      final audio = await _downloadYoutubeAudio(ytId);
-      if (audio == null) {
-        return bad(
-            'Video không có phụ đề sẵn và không tải được audio để bóc tiếng '
-            '(YouTube chặn IP máy chủ). Thử video có phụ đề CC, hoặc cắm proxy/cookies.',
-            code: 502);
+      File? audio;
+      try {
+        audio = await _downloadYoutubeAudio(ytId);
+      } catch (e) {
+        final err = e.toString();
+        final is403 = err.contains('403') || err.contains('Forbidden');
+        final errReason = is403 ? "YouTube 403 Forbidden (chặn IP máy chủ)" : err;
+        db.updateVideoStatus(vid, status: 'failed', errorReason: errReason);
+        return bad('Lỗi tải audio: $errReason', code: is403 ? 403 : 502);
       }
       try {
-        segs = await asr.transcribe(audio, lang: 'ja');
+        segs = await asr.transcribe(audio!, lang: 'ja');
         source = 'whisper';
       } finally {
         try {
-          audio.parent.deleteSync(recursive: true);
+          audio?.parent.deleteSync(recursive: true);
         } catch (_) {}
       }
     }
 
     if (segs.isEmpty) {
+      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Không lấy được câu phụ đề nào cho video này.');
       return bad('Không lấy được câu phụ đề nào cho video này.', code: 422);
     }
-    return saveSubsFromSegs(vid, segs, source);
+    final resp = await saveSubsFromSegs(vid, segs, source);
+    if (resp.statusCode == 200) {
+      db.updateVideoStatus(vid, status: 'completed', errorReason: '', subsSource: source);
+    } else {
+      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Lỗi lưu phụ đề: ${resp.statusCode}');
+    }
+    return resp;
+  }
+
+  void startBatchWorker() {
+    if (_bulkSubsRunning) return;
+    _bulkSubsRunning = true;
+    unawaited(() async {
+      try {
+        while (_batchQueue.isNotEmpty) {
+          final vid = _batchQueue.removeAt(0);
+          try {
+            final res = await genSubtitles(vid);
+            if (res.statusCode != 200) {
+              stderr.writeln(
+                  '[BATCH-WORKER] video $vid bỏ qua (${res.statusCode}): '
+                  '${await res.readAsString()}');
+            }
+          } catch (e) {
+            stderr.writeln('[BATCH-WORKER] video $vid: $e');
+          }
+          await Future.delayed(const Duration(seconds: 3));
+        }
+      } finally {
+        _bulkSubsRunning = false;
+      }
+    }());
   }
 
   // PHỤ ĐỀ HÀNG LOẠT: quét video chưa có phụ đề thật → tạo TUẦN TỰ ở nền
@@ -2535,6 +2671,47 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       }
     }());
     return ok({'queued': missing.length});
+  });
+
+  r.post('/admin/videos/batch-process', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final ids = (b['ids'] as List?)?.cast<int>();
+    if (ids == null || ids.isEmpty || ids.length > 50) {
+      return bad('Danh sách ids không hợp lệ (trống hoặc > 50)');
+    }
+    for (final id in ids) {
+      db.updateVideoStatus(id, status: 'pending');
+      if (!_batchQueue.contains(id)) {
+        _batchQueue.add(id);
+      }
+    }
+    startBatchWorker();
+    return ok({'queued': ids.length});
+  });
+
+  r.post('/admin/videos/batch-cancel', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final ids = (b['ids'] as List?)?.cast<int>();
+    if (ids == null || ids.isEmpty) return bad('Danh sách ids không hợp lệ');
+    var count = 0;
+    for (final id in ids) {
+      if (_batchQueue.contains(id)) {
+        _batchQueue.remove(id);
+        db.updateVideoStatus(id, status: 'cancelled');
+        count++;
+      }
+    }
+    return ok({'cancelled': count});
+  });
+
+  r.get('/admin/videos/batch-status', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok({'running': _bulkSubsRunning, 'queue': _batchQueue.toList()});
   });
 
   // NHẬN CAPTION TỪ MÁY KHÁC: YouTube chặn IP trung tâm dữ liệu nên

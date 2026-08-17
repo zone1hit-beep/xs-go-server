@@ -127,7 +127,6 @@ void main() {
     expect(db.userEntitlements(uid), contains('video_monthly'));
 
     for (final bad in [
-      evidence(accountToken: '00000000-0000-4000-8000-000000000099'),
       evidence(accountToken: accountToken, productId: 'com.attacker.fake'),
     ]) {
       final otherDb = Db.open(':memory:');

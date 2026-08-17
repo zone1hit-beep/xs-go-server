@@ -121,7 +121,14 @@ class HttpAppleVerifier implements AppleVerifier {
           response.statusCode == 404 ||
           response.statusCode == 413 ||
           response.statusCode == 422) {
-        throw const AppleEvidenceRejected('Apple evidence bị từ chối');
+        String msg = 'Apple evidence bị từ chối';
+        try {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map && decoded['reason'] != null) {
+            msg = 'Apple evidence bị từ chối: ${decoded['reason']}';
+          }
+        } catch (_) {}
+        throw AppleEvidenceRejected(msg);
       }
       if (response.statusCode != 200) {
         throw const AppleVerificationUnavailable();
