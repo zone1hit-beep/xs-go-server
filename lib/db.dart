@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
 import 'package:sqlite3/sqlite3.dart';
@@ -69,6 +70,18 @@ class Db {
     // subs_attempted_at: mốc lần cuối THỬ tạo phụ đề hàng loạt (ms epoch) —
     // để video fail vĩnh viễn không chiếm đầu hàng của lượt quét sau.
     _safeAddColumn('videos', 'subs_attempted_at', 'INTEGER');
+
+    // Admin Video Processing Pipeline statuses
+    _safeAddColumn('videos', 'status', "TEXT DEFAULT 'completed'");
+    _safeAddColumn('videos', 'error_reason', 'TEXT');
+    _safeAddColumn('videos', 'subs_source', 'TEXT');
+    _safeAddColumn('videos', 'word_timing_status', 'TEXT');
+    _safeAddColumn('videos', 'furigana_status', 'TEXT');
+    _safeAddColumn('videos', 'trans_vi_status', 'TEXT');
+    _safeAddColumn('videos', 'trans_id_status', 'TEXT');
+    _safeAddColumn('videos', 'trans_my_status', 'TEXT');
+    _safeAddColumn('videos', 'trans_ne_status', 'TEXT');
+    
     // Video seed (owner null) mặc nhiên là chính thức.
     _db.execute(
         'UPDATE videos SET is_official = 1 WHERE owner_user_id IS NULL AND is_official = 0');
@@ -419,15 +432,54 @@ class Db {
         [DateTime.now().millisecondsSinceEpoch, videoId]);
   }
 
+  void updateVideoStatus(int videoId, {
+    String? status, 
+    String? errorReason, 
+    String? subsSource,
+    String? wordTimingStatus,
+    String? furiganaStatus,
+    String? transViStatus,
+    String? transIdStatus,
+    String? transMyStatus,
+    String? transNeStatus
+  }) {
+    final sets = <String>[];
+    final args = <Object?>[];
+    if (status != null) { sets.add('status = ?'); args.add(status); }
+    if (errorReason != null) { sets.add('error_reason = ?'); args.add(errorReason); }
+    if (subsSource != null) { sets.add('subs_source = ?'); args.add(subsSource); }
+    if (wordTimingStatus != null) { sets.add('word_timing_status = ?'); args.add(wordTimingStatus); }
+    if (furiganaStatus != null) { sets.add('furigana_status = ?'); args.add(furiganaStatus); }
+    if (transViStatus != null) { sets.add('trans_vi_status = ?'); args.add(transViStatus); }
+    if (transIdStatus != null) { sets.add('trans_id_status = ?'); args.add(transIdStatus); }
+    if (transMyStatus != null) { sets.add('trans_my_status = ?'); args.add(transMyStatus); }
+    if (transNeStatus != null) { sets.add('trans_ne_status = ?'); args.add(transNeStatus); }
+    
+    if (sets.isEmpty) return;
+    args.add(videoId);
+    _db.execute('UPDATE videos SET ${sets.join(', ')} WHERE id = ?', args);
+  }
+
   void _safeAddColumn(String table, String column, String type) {
-    try {
-      _db.execute('ALTER TABLE $table ADD COLUMN $column $type;');
-    } catch (_) {
-      // Cột đã tồn tại — bỏ qua.
+    final rs = _db.select('PRAGMA table_info($table)');
+    var exists = false;
+    for (final row in rs) {
+      if (row['name'] == column) {
+        exists = true;
+        break;
+      }
+    }
+    if (!exists) {
+      try {
+        _db.execute('ALTER TABLE $table ADD COLUMN $column $type;');
+      } catch (e) {
+        stderr.writeln('Failed to add column $column to $table: $e');
+      }
     }
   }
 
   // ---------------- Seed ----------------
+
 
   void _seedIfEmpty() {
     // Chỉ seed ĐÚNG MỘT LẦN trong đời DB (gate bằng cờ config 'seeded').
@@ -1277,7 +1329,11 @@ class Db {
     if (hasQ) args.add('%$q%');
     final r = _db.select('''
       SELECT v.id, v.title, v.channel, v.level, v.color, v.youtube_id,
-             v.duration_ms, v.is_official, v.hidden
+             v.duration_ms, v.is_official, v.hidden,
+             v.status, v.error_reason, v.subs_source,
+             v.word_timing_status, v.furigana_status,
+             v.trans_vi_status, v.trans_id_status, v.trans_my_status, v.trans_ne_status,
+             (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
       FROM videos v
       WHERE v.is_official = 1 $where
       ORDER BY v.id DESC
@@ -1286,7 +1342,11 @@ class Db {
   }
 
   Map<String, dynamic>? video(int id) {
-    final r = _db.select('SELECT * FROM videos WHERE id = ?', [id]);
+    final r = _db.select('''
+      SELECT v.*, 
+             (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
+      FROM videos v WHERE id = ?
+    ''', [id]);
     return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
   }
 
