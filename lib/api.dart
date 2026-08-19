@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
@@ -186,6 +188,11 @@ const _aiWindowMs = 60 * 1000;
 bool _aiRateLimited(String ip) => _limited('ai:$ip', _aiMaxPerWindow, _aiWindowMs);
 
 /// Bộ đếm cửa sổ trượt dùng chung (rate limit theo key bất kỳ: IP, email...).
+/// Xoá toàn bộ bộ đếm tần suất. **CHỈ dùng trong test** — bộ đếm là biến cấp
+/// module nên các test chạy chung tiến trình sẽ ăn hạn mức của nhau.
+@visibleForTesting
+void resetRateLimitsForTest() => _aiHits.clear();
+
 bool _limited(String key, int max, int windowMs) {
   final now = DateTime.now().millisecondsSinceEpoch;
   final list = _aiHits.putIfAbsent(key, () => <int>[]);
@@ -197,6 +204,72 @@ bool _limited(String key, int max, int windowMs) {
     _aiHits.removeWhere((_, v) => v.isEmpty || now - v.last > windowMs);
   }
   return false;
+}
+
+int _billingSeq = 0;
+
+/// ID ngắn để nối các dòng log của cùng một request billing.
+String _billingRequestId() {
+  _billingSeq = (_billingSeq + 1) & 0xFFFFFF;
+  return 'b${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
+      '-${_billingSeq.toRadixString(36)}';
+}
+
+/// Băm ID giao dịch để log truy vết được mà KHÔNG ghi số thật ra file log.
+String _hashTx(String transactionId) => transactionId.isEmpty
+    ? '-'
+    : sha256.convert(utf8.encode(transactionId)).toString().substring(0, 12);
+
+/// Log có cấu trúc cho luồng billing. **Không bao giờ ghi JWS / receipt.**
+void _logBilling(
+  String requestId,
+  String endpoint,
+  int? userId, {
+  String? productId,
+  String? transactionId,
+  required String outcome,
+  int? retryAfter,
+}) {
+  final parts = <String>[
+    'rid=$requestId',
+    'ep=$endpoint',
+    'uid=${userId ?? '-'}',
+    if (productId != null) 'product=$productId',
+    'tx=${_hashTx(transactionId ?? '')}',
+    'outcome=$outcome',
+    if (retryAfter != null) 'retryAfter=${retryAfter}s',
+  ];
+  stdout.writeln('[billing] ${parts.join(' ')}');
+}
+
+/// Tra sổ giao dịch: dòng nào thuộc CHÍNH [userId] và còn hiệu lực thì trả về.
+///
+/// Khớp cả `transaction_id` và `original_transaction_id` (subscription gia hạn
+/// sinh transaction mới nhưng cùng original). Trả null nếu:
+///  * không có dòng nào của user này khớp ID, hoặc
+///  * trạng thái không còn active/grace, hoặc
+///  * là subscription đã quá hạn — trường hợp này PHẢI gọi Apple lại để biết
+///    đã gia hạn hay đã rơi quyền, không được cache vô thời hạn.
+Map<String, dynamic>? _ledgerHit(Db db, int userId, String idHint) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  for (final row in db.storeTransactionsForUser(userId)) {
+    if (row['store'] != 'apple') continue;
+    if (row['transaction_id'] != idHint &&
+        row['original_transaction_id'] != idHint) {
+      continue;
+    }
+    final status = '${row['status']}';
+    if (status != 'active' && status != 'grace') return null;
+    final expiresAt = (row['expires_at'] as int?) ?? 0;
+    if (row['kind'] == 'subscription') {
+      // Subscription: hết hạn ghi nhận thì phải hỏi lại Apple.
+      if (expiresAt == 0 || expiresAt <= now) return null;
+    } else if (expiresAt != 0 && expiresAt <= now) {
+      return null;
+    }
+    return row;
+  }
+  return null;
 }
 
 String _clientIp(Request req) {
@@ -735,9 +808,14 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
 
   Response ok(Object body) => Response.ok(jsonEncode(body),
       headers: {'content-type': 'application/json; charset=utf-8'});
-  Response bad(String msg, {int code = 400}) => Response(code,
+  /// [retryAfterSec] gửi header `Retry-After` — BẮT BUỘC với mọi 429 để client
+  /// biết chờ bao lâu thay vì tự đoán hoặc gọi dồn lại ngay.
+  Response bad(String msg, {int code = 400, int? retryAfterSec}) => Response(code,
       body: jsonEncode({'error': msg}),
-      headers: {'content-type': 'application/json; charset=utf-8'});
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        if (retryAfterSec != null) 'retry-after': '$retryAfterSec',
+      });
 
   Future<Map<String, dynamic>> readJson(Request req) async {
     // Chặn body quá lớn TRƯỚC khi đọc vào RAM (chống nhồi payload khổng lồ).
@@ -1774,18 +1852,73 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (!appleBilling.configured) {
       return bad('Apple verification chưa được cấu hình', code: 503);
     }
-    if (_limited('applebill:u$uid', 30, 3600 * 1000)) {
-      return bad('Quá nhiều yêu cầu, thử lại sau', code: 429);
+
+    // ============================================================
+    //  CHÍNH SÁCH TẦN SUẤT RIÊNG CHO BILLING
+    // ============================================================
+    // Bản cũ dùng MỘT hạn mức 30 request/giờ/user. Restore hợp lệ 11-20 giao
+    // dịch là hết ngay, và giao dịch user VỪA MUA cũng bị 429 theo — đúng sự cố
+    // gặp khi test Sandbox build 14.
+    //
+    // Nay tách hai tầng, và **hạn mức "gọi Apple" chỉ tính cho request thật sự
+    // phải gọi Apple**:
+    //   * chống dồn (burst): 30 request / 10 giây / user — restore 20 giao dịch
+    //     tuần tự vẫn qua thoải mái, nhưng flood thì bị chặn ngay;
+    //   * hạn mức gọi Apple: 120 / giờ / user — đủ cho nhiều lần restore thật,
+    //     vẫn chặn lạm dụng.
+    // Mọi 429 đều kèm Retry-After.
+    final requestId = _billingRequestId();
+    if (_limited('applebill-burst:u$uid', 30, 10 * 1000)) {
+      _logBilling(requestId, 'apple/verify', uid,
+          outcome: 'rate_limited_burst', retryAfter: 10);
+      return bad('Quá nhiều yêu cầu trong thời gian ngắn, thử lại sau',
+          code: 429, retryAfterSec: 10);
     }
+
     try {
       final b = await readJson(req);
       final signed = ((b['signedTransaction'] as String?) ?? '').trim();
       if (signed.isEmpty || signed.length > 65536) {
         return bad('Thiếu hoặc sai signedTransaction');
       }
+
+      // ---- FAST PATH: giao dịch này đã nằm trong sổ của CHÍNH user này ----
+      // `transactionId` client gửi là GỢI Ý, KHÔNG được tin để cấp quyền mới:
+      // ta chỉ dùng nó để TRA sổ, và chỉ chấp nhận dòng có `user_id == uid`.
+      // Kẻ tấn công đoán đúng ID người khác cũng không nhận được gì, vì dòng đó
+      // không thuộc họ. Kết quả trả về đúng bằng thứ `GET /me/entitlements` đã
+      // trả — không hé thêm thông tin nào.
+      final hint = ((b['transactionId'] as String?) ?? '').trim();
+      if (hint.isNotEmpty && hint.length <= 256) {
+        final known = _ledgerHit(db, uid, hint);
+        if (known != null) {
+          _logBilling(requestId, 'apple/verify', uid,
+              productId: known['product_id'] as String?,
+              transactionId: hint,
+              outcome: 'ledger_hit');
+          return ok({
+            'status': known['status'],
+            'owned': db.userEntitlements(uid),
+            'source': 'ledger',
+          });
+        }
+      }
+
+      // ---- chỉ tới đây mới thật sự gọi Apple → mới tính hạn mức nặng ----
+      if (_limited('applebill-apple:u$uid', 120, 3600 * 1000)) {
+        _logBilling(requestId, 'apple/verify', uid,
+            transactionId: hint.isEmpty ? null : hint,
+            outcome: 'rate_limited_hourly', retryAfter: 60);
+        return bad('Quá nhiều yêu cầu xác minh, thử lại sau ít phút',
+            code: 429, retryAfterSec: 60);
+      }
+
       // Product/entitlement client gửi kèm (nếu có) bị bỏ qua. Chỉ verified
       // Apple evidence quyết định product và quyền.
       final result = await appleBilling.verifyPurchase(uid, signed);
+      _logBilling(requestId, 'apple/verify', uid,
+          transactionId: hint.isEmpty ? null : hint,
+          outcome: 'verified_${result.status}');
       return ok({'status': result.status, 'owned': result.owned});
     } on AppleVerificationUnavailable {
       return bad('Apple verification chưa được cấu hình', code: 503);
@@ -1879,8 +2012,11 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
           code: 503);
     }
     // Chống dò token bừa bãi.
+    // Giữ NGUYÊN hạn mức 30/giờ của Android (đang closed testing, không đổi
+    // hành vi) — chỉ thêm Retry-After để client biết chờ bao lâu.
     if (_limited('bill:u$uid', 30, 3600 * 1000)) {
-      return bad('Quá nhiều yêu cầu, thử lại sau', code: 429);
+      return bad('Quá nhiều yêu cầu, thử lại sau',
+          code: 429, retryAfterSec: 60);
     }
     final b = await readJson(req);
     final productId = ((b['productId'] as String?) ?? '').trim();
