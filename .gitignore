@@ -5,3 +5,6 @@ build/
 *.db-wal
 .env
 .DS_Store
+node_modules/
+set_pwd.dart
+update_db.dart

@@ -82,12 +82,12 @@ export function createAppleService({config, verifier, apiClient, now = Date.now}
   });
 }
 
-export async function createProductionAppleService(config) {
+async function createSingleEnvironmentService(config, environmentName) {
   const [signingKey, ...rootCertificates] = await Promise.all([
     readFile(config.keyPath, 'utf8'),
     ...config.rootCertificatePaths.map((rootPath) => readFile(rootPath)),
   ]);
-  const environment = config.environment === 'PRODUCTION'
+  const environment = environmentName === 'PRODUCTION'
     ? Environment.PRODUCTION
     : Environment.SANDBOX;
   const verifier = new SignedDataVerifier(
@@ -104,5 +104,72 @@ export async function createProductionAppleService(config) {
     config.bundleId,
     environment,
   );
-  return createAppleService({config, verifier, apiClient});
+  // Mỗi môi trường có config riêng để evidence.js vẫn kiểm tra NGHIÊM NGẶT
+  // rằng environment trong JWS khớp môi trường đang xác minh.
+  const scoped = Object.freeze({...config, environment: environmentName});
+  return createAppleService({config: scoped, verifier, apiClient});
+}
+
+/**
+ * Xác minh được CẢ HAI môi trường Apple trong cùng một tiến trình.
+ *
+ * Vì sao cần: `APPLE_ENVIRONMENT` trước đây chỉ nhận đúng MỘT giá trị, nên
+ * server chỉ xác minh được Sandbox HOẶC Production.
+ *   * đặt PRODUCTION ⇒ giao dịch Sandbox của Apple App Review bị từ chối
+ *     ('environment_mismatch') ⇒ mua xong không được cấp quyền ⇒ reject;
+ *   * đặt SANDBOX  ⇒ khách trả tiền thật sau khi lên store bị từ chối.
+ * Không có cách nào phục vụ đồng thời reviewer và khách thật.
+ *
+ * Cách xử lý (đúng khuyến nghị của Apple): thử Production trước, thất bại vì
+ * lý do liên quan tới môi trường thì thử Sandbox. Giá trị `environment` trả về
+ * luôn lấy từ JWS đã xác minh, nên phía Dart ghi ledger vẫn tách đúng 2 môi
+ * trường và không thể lẫn quyền giữa chúng.
+ */
+export function createDualEnvironmentAppleService({
+  production,
+  sandbox,
+  logger = () => {},
+}) {
+  const environmentIssue = (error) =>
+    error instanceof EvidenceError
+      ? error.reason === 'environment_mismatch' ||
+        error.reason === 'notification_environment_mismatch' ||
+        error.reason === 'transaction_not_found'
+      : error instanceof AppleApiUnavailableError;
+
+  const both = async (method, arg) => {
+    let primaryError;
+    try {
+      return await production[method](arg);
+    } catch (error) {
+      if (!environmentIssue(error)) throw error;
+      primaryError = error;
+    }
+    try {
+      const result = await sandbox[method](arg);
+      logger(`apple verifier: ${method} resolved in SANDBOX`);
+      return result;
+    } catch (fallbackError) {
+      // Lỗi của Sandbox thường sát thực tế hơn khi Production chỉ báo
+      // "không thuộc môi trường này".
+      throw fallbackError instanceof EvidenceError ? fallbackError : primaryError;
+    }
+  };
+
+  return Object.freeze({
+    verifyTransaction: (jws) => both('verifyTransaction', jws),
+    verifyNotification: (payload) => both('verifyNotification', payload),
+    getTransactionInfo: (id) => both('getTransactionInfo', id),
+  });
+}
+
+export async function createProductionAppleService(config, {logger} = {}) {
+  if (config.environment !== 'AUTO') {
+    return createSingleEnvironmentService(config, config.environment);
+  }
+  const [production, sandbox] = await Promise.all([
+    createSingleEnvironmentService(config, 'PRODUCTION'),
+    createSingleEnvironmentService(config, 'SANDBOX'),
+  ]);
+  return createDualEnvironmentAppleService({production, sandbox, logger});
 }

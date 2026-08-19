@@ -25,8 +25,11 @@ AppleVerifier appleVerifierFromEnvironment(
       .every((key) => (environment[key] ?? '').trim().isNotEmpty);
   final target = (environment['APPLE_ENVIRONMENT'] ?? '').trim();
   final token = (environment['XSGO_APPLE_VERIFIER_TOKEN'] ?? '').trim();
+  // 'AUTO' = sidecar xác minh được cả Sandbox lẫn Production (bắt buộc khi app
+  // đã lên store: Apple App Review dùng Sandbox, khách thật dùng Production).
+  const allowedEnvironments = {'SANDBOX', 'PRODUCTION', 'AUTO'};
   if (!complete ||
-      (target != 'SANDBOX' && target != 'PRODUCTION') ||
+      !allowedEnvironments.contains(target) ||
       token.length < 32) {
     return UnconfiguredAppleVerifier();
   }

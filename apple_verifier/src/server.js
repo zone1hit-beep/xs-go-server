@@ -4,7 +4,9 @@ import {startHttpServer} from './http_server.js';
 
 async function main() {
   const config = loadConfig(process.env);
-  const service = await createProductionAppleService(config);
+  const service = await createProductionAppleService(config, {
+    logger: (message) => process.stderr.write(`${message}\n`),
+  });
   const server = await startHttpServer({
     service,
     token: config.token,
@@ -13,7 +15,9 @@ async function main() {
     logger: (message) => process.stderr.write(`${message}\n`),
   });
   const address = server.address();
-  process.stdout.write(`Apple verifier ready on ${address.address}:${address.port}\n`);
+  process.stdout.write(
+    `Apple verifier ready on ${address.address}:${address.port} env=${config.environment}\n`,
+  );
 }
 
 main().catch((error) => {

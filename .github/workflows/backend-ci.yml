@@ -1,0 +1,100 @@
+# ============================================================
+#  BACKEND CI — xs-go-server
+# ============================================================
+#
+# Backend là nơi CUỐI CÙNG quyết định một giao dịch có được cấp quyền hay
+# không. Sai ở đây thì app mua xong vẫn không mở khoá, và dưới mắt Apple App
+# Review là "IAP không hoạt động".
+#
+# Pipeline này KHÔNG deploy. Deploy nằm ở deploy-staging.yml (thủ công) và
+# deploy-production.yml (thủ công + phải gõ xác nhận).
+
+name: Backend CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dart:
+    name: Dart analyze + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.12.2'
+
+      - run: dart pub get
+
+      - name: dart analyze
+        run: dart analyze --fatal-infos
+
+      - name: dart test (toàn bộ)
+        run: dart test --reporter expanded
+
+      # Chạy tách để khi đỏ thì nhìn tên job là biết hỏng mảng nào.
+      - name: Billing verification tests
+        run: dart test test/billing_test.dart test/apple_billing_test.dart
+
+      - name: Entitlement + ledger tests
+        run: dart test test/store_ledger_test.dart test/store_billing_api_test.dart
+
+      - name: IAP catalog parity (server ↔ hợp đồng)
+        run: dart test test/apple_catalog_parity_test.dart
+
+  apple-verifier:
+    name: Apple verifier (Node sidecar)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apple_verifier
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: node --test
+        run: node --test
+
+      - name: Kiểm tra vân tay chứng chỉ gốc Apple
+        run: |
+          if [ -f certs/fingerprints.sha256 ]; then
+            shasum -a 256 -c certs/fingerprints.sha256
+          else
+            echo "Thiếu certs/fingerprints.sha256"; exit 1
+          fi
+
+  security:
+    name: Quét secret
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash scripts/ci/scan_secrets.sh
+
+  docker-build:
+    name: Docker build (không push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -t xs-go-server:ci .
+      # KHÔNG push registry, KHÔNG deploy. Cố ý.

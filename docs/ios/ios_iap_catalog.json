@@ -1,0 +1,232 @@
+{
+  "_comment": [
+    "HỢP ĐỒNG DANH MỤC IAP — nguồn đối chiếu chung của 3 nơi:",
+    "  1. app     : xs_go/lib/billing/product_catalog.dart",
+    "  2. backend : xs_go_server/lib/apple_billing.dart (AppleProductCatalog.products)",
+    "  3. store   : App Store Connect + Google Play Console",
+    "Test ở CẢ HAI repo đọc file này; lệch một ký tự là CI ĐỎ.",
+    "Bản sao của file này phải giống hệt ở xs_go/docs/ios/ và xs_go_server/docs/ios/."
+  ],
+  "bundleId": "com.xsgo.xsGo",
+  "androidApplicationId": "com.xsgo.xs_go",
+  "expectedProductCount": 20,
+  "subscriptionGroup": "XS GO Video Premium",
+  "products": [
+    {
+      "appleId": "com.xsgo.xsGo.video.monthly",
+      "androidId": "xsgo_video_premium_monthly",
+      "type": "auto_renewable_subscription",
+      "entitlement": "video_monthly",
+      "displayName": "Video Premium — Monthly",
+      "group": "video",
+      "uiScreen": "PremiumScreen",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → thẻ \"VIDEO PREMIUM · Tháng\" → \"Đăng ký gói Tháng\""
+    },
+    {
+      "appleId": "com.xsgo.xsGo.video.yearly",
+      "androidId": "xsgo_video_premium_yearly",
+      "type": "auto_renewable_subscription",
+      "entitlement": "video_yearly",
+      "displayName": "Video Premium — Yearly",
+      "group": "video",
+      "uiScreen": "PremiumScreen",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → thẻ \"VIDEO PREMIUM · Năm\" → \"Đăng ký gói Năm\""
+    },
+    {
+      "appleId": "com.xsgo.xsGo.bjt.lifetime",
+      "androidId": "xsgo_bjt_lifetime",
+      "type": "non_consumable",
+      "entitlement": "bjt_lifetime",
+      "displayName": "BJT Course — Lifetime",
+      "group": "course",
+      "uiScreen": "PremiumScreen | PaywallScreen(bjt)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → thẻ \"Khóa BJT\" → \"Mua khóa BJT\"  (hoặc: Home → tab \"BJT\" → mở một bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.kaigo",
+      "androidId": "xsgo_tokutei_kaigo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_kaigo",
+      "displayName": "Tokutei Gino — Điều dưỡng (介護)",
+      "group": "tokutei",
+      "industryKey": "kaigo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Điều dưỡng · 介護\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Điều dưỡng → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.gaishoku",
+      "androidId": "xsgo_tokutei_gaishoku",
+      "type": "non_consumable",
+      "entitlement": "tokutei_gaishoku",
+      "displayName": "Tokutei Gino — Nhà hàng (外食業)",
+      "group": "tokutei",
+      "industryKey": "gaishoku",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Nhà hàng · 外食業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Nhà hàng → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.inshoku",
+      "androidId": "xsgo_tokutei_inshoku",
+      "type": "non_consumable",
+      "entitlement": "tokutei_inshoku",
+      "displayName": "Tokutei Gino — Chế biến thực phẩm (飲食料品製造業)",
+      "group": "tokutei",
+      "industryKey": "inshoku",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Chế biến thực phẩm · 飲食料品製造業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Chế biến thực phẩm → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.kensetsu",
+      "androidId": "xsgo_tokutei_kensetsu",
+      "type": "non_consumable",
+      "entitlement": "tokutei_kensetsu",
+      "displayName": "Tokutei Gino — Xây dựng (建設)",
+      "group": "tokutei",
+      "industryKey": "kensetsu",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Xây dựng · 建設\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Xây dựng → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.shukuhaku",
+      "androidId": "xsgo_tokutei_shukuhaku",
+      "type": "non_consumable",
+      "entitlement": "tokutei_shukuhaku",
+      "displayName": "Tokutei Gino — Khách sạn (宿泊)",
+      "group": "tokutei",
+      "industryKey": "shukuhaku",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Khách sạn · 宿泊\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Khách sạn → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.nogyo",
+      "androidId": "xsgo_tokutei_nogyo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_nogyo",
+      "displayName": "Tokutei Gino — Nông nghiệp (農業)",
+      "group": "tokutei",
+      "industryKey": "nogyo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Nông nghiệp · 農業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Nông nghiệp → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.kogyo",
+      "androidId": "xsgo_tokutei_kogyo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_kogyo",
+      "displayName": "Tokutei Gino — Chế tạo SP công nghiệp (工業製品製造業)",
+      "group": "tokutei",
+      "industryKey": "kogyo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Chế tạo SP công nghiệp · 工業製品製造業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Chế tạo SP công nghiệp → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.building",
+      "androidId": "xsgo_tokutei_building",
+      "type": "non_consumable",
+      "entitlement": "tokutei_building",
+      "displayName": "Tokutei Gino — Vệ sinh tòa nhà (ビルクリーニング)",
+      "group": "tokutei",
+      "industryKey": "building",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Vệ sinh tòa nhà · ビルクリーニング\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Vệ sinh tòa nhà → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.jidosha",
+      "androidId": "xsgo_tokutei_jidosha",
+      "type": "non_consumable",
+      "entitlement": "tokutei_jidosha",
+      "displayName": "Tokutei Gino — Bảo dưỡng ô tô (自動車整備)",
+      "group": "tokutei",
+      "industryKey": "jidosha",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Bảo dưỡng ô tô · 自動車整備\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Bảo dưỡng ô tô → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.gyogyo",
+      "androidId": "xsgo_tokutei_gyogyo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_gyogyo",
+      "displayName": "Tokutei Gino — Ngư nghiệp (漁業)",
+      "group": "tokutei",
+      "industryKey": "gyogyo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Ngư nghiệp · 漁業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Ngư nghiệp → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.zosen",
+      "androidId": "xsgo_tokutei_zosen",
+      "type": "non_consumable",
+      "entitlement": "tokutei_zosen",
+      "displayName": "Tokutei Gino — Đóng tàu (造船・舶用工業)",
+      "group": "tokutei",
+      "industryKey": "zosen",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Đóng tàu · 造船・舶用工業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Đóng tàu → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.koku",
+      "androidId": "xsgo_tokutei_koku",
+      "type": "non_consumable",
+      "entitlement": "tokutei_koku",
+      "displayName": "Tokutei Gino — Hàng không (航空)",
+      "group": "tokutei",
+      "industryKey": "koku",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Hàng không · 航空\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Hàng không → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.unso",
+      "androidId": "xsgo_tokutei_unso",
+      "type": "non_consumable",
+      "entitlement": "tokutei_unso",
+      "displayName": "Tokutei Gino — Vận tải ô tô (自動車運送業)",
+      "group": "tokutei",
+      "industryKey": "unso",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Vận tải ô tô · 自動車運送業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Vận tải ô tô → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.tetsudo",
+      "androidId": "xsgo_tokutei_tetsudo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_tetsudo",
+      "displayName": "Tokutei Gino — Đường sắt (鉄道)",
+      "group": "tokutei",
+      "industryKey": "tetsudo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Đường sắt · 鉄道\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Đường sắt → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.ringyo",
+      "androidId": "xsgo_tokutei_ringyo",
+      "type": "non_consumable",
+      "entitlement": "tokutei_ringyo",
+      "displayName": "Tokutei Gino — Lâm nghiệp (林業)",
+      "group": "tokutei",
+      "industryKey": "ringyo",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Lâm nghiệp · 林業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Lâm nghiệp → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.tokutei.mokuzai",
+      "androidId": "xsgo_tokutei_mokuzai",
+      "type": "non_consumable",
+      "entitlement": "tokutei_mokuzai",
+      "displayName": "Tokutei Gino — Công nghiệp gỗ (木材産業)",
+      "group": "tokutei",
+      "industryKey": "mokuzai",
+      "uiScreen": "PremiumScreen | PaywallScreen(tokutei)",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → mục \"Tokutei Gino — mua theo NGÀNH\" → dòng \"Công nghiệp gỗ · 木材産業\" → nút \"Mua\"  (hoặc: Home → tab \"Tokutei\" → chọn ngành Công nghiệp gỗ → mở bài đã khoá → \"Mở khóa\")"
+    },
+    {
+      "appleId": "com.xsgo.xsGo.allaccess.lifetime",
+      "androidId": "xsgo_all_access_lifetime",
+      "type": "non_consumable",
+      "entitlement": "all_access_lifetime",
+      "displayName": "All Access — Lifetime",
+      "group": "allAccess",
+      "uiScreen": "PremiumScreen",
+      "navigationPath": "Home → tab \"Cá nhân\" → \"XS GO Premium\" → thẻ \"ALL ACCESS · LIFETIME\" → \"Mở khóa TẤT CẢ — trọn đời\""
+    }
+  ]
+}
