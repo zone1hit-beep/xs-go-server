@@ -5,6 +5,8 @@ import {
   AppStoreServerAPIClient,
   Environment,
   SignedDataVerifier,
+  VerificationException,
+  VerificationStatus,
 } from '@apple/app-store-server-library';
 
 import {
@@ -18,11 +20,34 @@ const validJws = (value) => typeof value === 'string' && value.length > 0 && val
 const validTransactionId = (value) =>
   typeof value === 'string' && /^[A-Za-z0-9.-]{1,256}$/.test(value);
 
+/**
+ * Bằng chứng của môi trường KHÁC bị thư viện Apple chặn TRƯỚC khi code mình
+ * kịp nhìn thấy payload, nên phải dịch lại status của nó để tầng song môi
+ * trường biết đây là "sai môi trường" chứ không phải "bằng chứng giả".
+ *
+ * Vì sao cần cả INVALID_APP_IDENTIFIER: notification của Sandbox KHÔNG có
+ * `appAppleId`, còn verifier Production thì bắt buộc khớp `appAppleId`
+ * (`verifyNotification` trong jws_verification.js kiểm app identifier TRƯỚC
+ * environment). Nếu chỉ nhận INVALID_ENVIRONMENT thì notification Sandbox của
+ * Apple App Review sẽ bị loại thẳng, không bao giờ chạm tới verifier Sandbox.
+ *
+ * An toàn: verifier Sandbox vẫn tự kiểm `bundleId` và vẫn phải verify chuỗi
+ * chứng chỉ Apple. Bằng chứng giả bị loại ở CẢ HAI môi trường.
+ */
+const ENVIRONMENT_STATUSES = new Set([
+  VerificationStatus.INVALID_ENVIRONMENT,
+  VerificationStatus.INVALID_APP_IDENTIFIER,
+]);
+
 const evidenceCall = async (operation) => {
   try {
     return await operation();
   } catch (error) {
     if (error instanceof EvidenceError) throw error;
+    if (error instanceof VerificationException &&
+        ENVIRONMENT_STATUSES.has(error.status)) {
+      throw new EvidenceError('environment_mismatch');
+    }
     throw new EvidenceError();
   }
 };

@@ -10,7 +10,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {createDualEnvironmentAppleService} from '../src/apple_service.js';
+import {VerificationException, VerificationStatus} from '@apple/app-store-server-library';
+
+import {
+  createAppleService,
+  createDualEnvironmentAppleService,
+} from '../src/apple_service.js';
 import {AppleApiUnavailableError, EvidenceError} from '../src/evidence.js';
 import {appleVerifierRequiredKeys, loadConfig} from '../src/config.js';
 
@@ -151,4 +156,129 @@ test('Production API chết vẫn thử Sandbox; cả hai chết thì báo unava
     bothDown.getTransactionInfo('2000000123456789'),
     (error) => error.code === 'apple_api_unavailable' && error.statusCode === 503,
   );
+});
+
+// ============================================================
+//  Dịch lỗi của thư viện Apple thành tín hiệu "sai môi trường"
+// ============================================================
+//
+// Thư viện @apple/app-store-server-library chặn bằng chứng của môi trường KHÁC
+// ngay trong verifyAndDecode*, TRƯỚC khi evidence.js kịp so environment. Nếu
+// không dịch lại status của nó thì fallback Sandbox không bao giờ chạy và giao
+// dịch Sandbox của Apple App Review sẽ bị từ chối.
+
+const baseConfig = {
+  bundleId: 'com.xsgo.xsGo',
+  environment: 'PRODUCTION',
+  appAppleId: 6800309856,
+};
+
+const serviceThatThrows = (error) =>
+  createAppleService({
+    config: baseConfig,
+    verifier: {
+      async verifyAndDecodeTransaction() {
+        throw error;
+      },
+      async verifyAndDecodeNotification() {
+        throw error;
+      },
+      async verifyAndDecodeRenewalInfo() {
+        throw error;
+      },
+    },
+    apiClient: {
+      async getTransactionInfo() {
+        throw error;
+      },
+    },
+  });
+
+const reasonOf = async (promise) => {
+  try {
+    await promise;
+    throw new Error('đáng ra phải ném lỗi');
+  } catch (error) {
+    return error.reason;
+  }
+};
+
+test('INVALID_ENVIRONMENT của Apple được dịch thành environment_mismatch', async () => {
+  const service = serviceThatThrows(
+    new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+  );
+  assert.equal(await reasonOf(service.verifyTransaction('ey.jws')), 'environment_mismatch');
+  assert.equal(await reasonOf(service.verifyNotification('ey.jws')), 'environment_mismatch');
+});
+
+test('INVALID_APP_IDENTIFIER cũng là sai môi trường (notification Sandbox không có appAppleId)', async () => {
+  const service = serviceThatThrows(
+    new VerificationException(VerificationStatus.INVALID_APP_IDENTIFIER),
+  );
+  assert.equal(await reasonOf(service.verifyNotification('ey.jws')), 'environment_mismatch');
+});
+
+test('lỗi chứng chỉ / verify thất bại KHÔNG được coi là sai môi trường', async () => {
+  for (const status of [
+    VerificationStatus.INVALID_CERTIFICATE,
+    VerificationStatus.INVALID_CHAIN_LENGTH,
+    VerificationStatus.VERIFICATION_FAILURE,
+    VerificationStatus.FAILURE,
+  ]) {
+    const service = serviceThatThrows(new VerificationException(status));
+    const reason = await reasonOf(service.verifyTransaction('ey.jws'));
+    assert.equal(reason, 'invalid_evidence', `status ${status} bị phân loại sai`);
+  }
+});
+
+test('giao dịch Sandbox đi qua ĐỦ chuỗi: Apple chặn ở Production → nhận ở Sandbox', async () => {
+  const production = serviceThatThrows(
+    new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+  );
+  const sandboxResultTx = {environment: 'Sandbox', productId: 'com.xsgo.xsGo.bjt.lifetime'};
+  const sandbox = {
+    async verifyTransaction() {
+      return sandboxResultTx;
+    },
+    async verifyNotification() {
+      return sandboxResultTx;
+    },
+    async getTransactionInfo() {
+      return sandboxResultTx;
+    },
+  };
+  const dual = createDualEnvironmentAppleService({production, sandbox});
+
+  const result = await dual.verifyTransaction('ey.sandbox.jws');
+  assert.equal(result.environment, 'Sandbox');
+});
+
+test('environment trả về LUÔN lấy từ JWS, không lấy từ cấu hình', async () => {
+  // Production trả lời được ⇒ không hỏi Sandbox ⇒ environment là 'Production'.
+  const production = {
+    async verifyTransaction() {
+      return {environment: 'Production', productId: 'com.xsgo.xsGo.bjt.lifetime'};
+    },
+    async verifyNotification() {
+      throw new Error('không được gọi');
+    },
+    async getTransactionInfo() {
+      throw new Error('không được gọi');
+    },
+  };
+  let sandboxCalls = 0;
+  const sandbox = {
+    async verifyTransaction() {
+      sandboxCalls++;
+      return {environment: 'Sandbox'};
+    },
+    async verifyNotification() {},
+    async getTransactionInfo() {},
+  };
+  const dual = createDualEnvironmentAppleService({production, sandbox});
+
+  const result = await dual.verifyTransaction('ey.production.jws');
+  assert.equal(result.environment, 'Production');
+  assert.equal(sandboxCalls, 0,
+    'giao dịch Production KHÔNG được chạm tới đường Sandbox');
 });
