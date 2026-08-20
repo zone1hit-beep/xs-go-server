@@ -841,19 +841,30 @@ class Db {
         store: store,
         environment: environment,
         originalTransactionId: originalTransactionId);
-    if (current != null &&
-        (current['user_id'] != userId ||
-            current['account_token'] != accountToken ||
-            current['product_id'] != productId)) {
-      throw StateError('Transaction chain ownership/product mismatch');
+    if (current != null) {
+      // Chủ sở hữu đổi = tín hiệu gian lận thật, luôn chặn.
+      final ownershipChanged = current['user_id'] != userId ||
+          current['account_token'] != accountToken;
+      // Sản phẩm đổi trong CÙNG chuỗi originalTransactionId: với subscription
+      // đây là hành vi HỢP LỆ của Apple — nâng/hạ cấp trong cùng subscription
+      // group giữ nguyên originalTransactionId nhưng đổi productId
+      // (Monthly ⇄ Yearly). Bản cũ coi đây là gian lận và ném lỗi, khiến người
+      // dùng bị Apple trừ tiền mà không được cấp quyền. Với non-consumable thì
+      // một chuỗi chỉ ứng với đúng một sản phẩm, nên vẫn chặn.
+      final productChanged = current['product_id'] != productId;
+      if (ownershipChanged || (productChanged && kind != 'subscription')) {
+        throw StateError('Transaction chain ownership/product mismatch');
+      }
     }
     if (!_newerStoreState(current, stateChangedAt, status)) return false;
     final now = DateTime.now().millisecondsSinceEpoch;
     _db.execute(
         'UPDATE store_transactions SET status=?, expires_at=?, revoked_at=?, '
+        'product_id=?, entitlement_key=?, '
         'state_changed_at=?, updated_at=? WHERE store=? AND environment=? '
         'AND original_transaction_id=?',
-        [status, expiresAt, revokedAt, stateChangedAt, now, store, environment,
+        [status, expiresAt, revokedAt, productId, entitlementKey,
+          stateChangedAt, now, store, environment,
           originalTransactionId]);
     _db.execute(
         'INSERT INTO store_transactions '
