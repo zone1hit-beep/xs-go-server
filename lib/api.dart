@@ -352,6 +352,16 @@ Future<File?> _downloadYoutubeAudio(String ytId) async {
 /// Lấy phụ đề tiếng Nhật CÓ SẴN của video YouTube (KHÔNG tải media → nhẹ, né
 /// chặn 403). Trả list {startMs, endMs, text}; rỗng nếu video không có caption
 /// hoặc bị chặn. Ưu tiên dùng cái này trước Whisper (nhẹ + miễn phí).
+/// So sánh chuỗi constant-time (chống dò secret theo thời gian phản hồi).
+bool _constantTimeEquals(String a, String b) {
+  if (a.length != b.length) return false;
+  var d = 0;
+  for (var i = 0; i < a.length; i++) {
+    d |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return d == 0;
+}
+
 Future<List<Map<String, dynamic>>> _fetchYoutubeCaptions(String ytId) async {
   Directory? dir;
   try {
@@ -2212,7 +2222,15 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   });
 
   // ======== ADMIN (chỉ tài khoản role=admin) ========
-  Response? adminGuard(Request req) => null;
+  //
+  // ⚠️ 22/08/2026 — SỰ CỐ BẢO MẬT ĐÃ VÁ: commit 58c52fa ("point flutter to
+  // local backend") đã đổi hàm này thành `=> null` cho tiện chạy máy nhà, rồi
+  // commit luôn lên production. Hậu quả: 32 route /admin/* (kể cả xoá video
+  // hàng loạt, đổi config, cấp quyền) chạy KHÔNG CẦN ĐĂNG NHẬP suốt từ đó.
+  // Khôi phục đúng bản gốc. Đừng bao giờ tắt hàm này để tiện dev —
+  // dùng biến môi trường ở máy local nếu cần.
+  Response? adminGuard(Request req) =>
+      adminUser(req) == null ? bad('Chỉ dành cho admin', code: 403) : null;
 
   r.get('/admin/stats', (Request req) {
     final g = adminGuard(req);
@@ -2562,6 +2580,33 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     return ok(db.aiUsageSummary('${now.year}-${two(now.month)}'));
   });
 
+  // P1 — GỘP DỮ LIỆU TỪ DB CŨ (`/data/incoming.db`) VÀO DB ĐANG CHẠY.
+  // Mặc định CHẠY THỬ (trả kế hoạch, không ghi). Ghi thật: {"apply": true}.
+  // Chỉ INSERT phần còn thiếu; chạy nhiều lần vẫn an toàn (lần sau ra số 0).
+  r.post('/admin/db/merge-incoming', (Request req) async {
+    // Cho phép HOẶC token admin, HOẶC secret dùng-một-lần đặt qua Fly secret
+    // `XSGO_MERGE_TOKEN` (dùng cho lần khôi phục 22/8, xong thì gỡ secret đi).
+    // Fail-closed: secret rỗng thì cửa này coi như không tồn tại.
+    final mergeSecret = Platform.environment['XSGO_MERGE_TOKEN'] ?? '';
+    final given = req.headers['x-merge-token'] ?? '';
+    final bySecret = mergeSecret.isNotEmpty &&
+        given.length == mergeSecret.length &&
+        _constantTimeEquals(given, mergeSecret);
+    if (!bySecret) {
+      final g = adminGuard(req);
+      if (g != null) return g;
+    }
+    final b = await readJson(req);
+    final path = (b['path'] as String?) ?? '/data/incoming.db';
+    final apply = b['apply'] == true;
+    try {
+      return ok(db.mergeFromIncoming(path, apply: apply));
+    } catch (e) {
+      stderr.writeln('[MERGE] lỗi: $e');
+      return bad('Gộp dữ liệu thất bại: $e', code: 500);
+    }
+  });
+
   // THỐNG KÊ HỌC TẬP: user hoạt động 7/30 ngày + video xem nhiều nhất.
   r.get('/admin/learn-stats', (Request req) {
     final g = adminGuard(req);
@@ -2569,6 +2614,59 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     return ok(db.learnStats());
   });
 
+
+  /// P4 — HÀNG RÀO CHỐNG GHI ĐÈ PHỤ ĐỀ TỐT BẰNG DỮ LIỆU HỎNG/CỤT.
+  ///
+  /// Sự cố 22/8: nguồn phụ đề (YouTube/Groq) bị chặn IP nên có lúc trả về vài
+  /// câu cụt. Nếu cứ thế ghi đè, một video đang có 119 câu tốt sẽ mất sạch.
+  /// Trả về null = cho phép ghi; trả về chuỗi = LÝ DO TỪ CHỐI.
+  ///
+  /// Không chỉ dựa vào số câu: xét thêm ĐỘ PHỦ THỜI LƯỢNG (tổng thời gian câu
+  /// nói / khoảng thời gian video) để bắt trường hợp ít câu nhưng dài, và
+  /// nhiều câu nhưng toàn câu rỗng.
+  String? _rejectSuspiciousSubs(int vid, List<Map<String, dynamic>> incoming) {
+    bool isPlaceholder(String t) => t.contains('字幕はまだありません');
+    final real = incoming
+        .where((s) => ((s['textJp'] as String?) ?? '').trim().isNotEmpty)
+        .where((s) => !isPlaceholder((s['textJp'] as String?) ?? ''))
+        .toList();
+    if (real.isEmpty) {
+      return 'nguồn không trả về câu phụ đề thật nào';
+    }
+    // Phụ đề ĐANG CÓ: chỉ tính câu thật, bỏ câu giữ chỗ.
+    final cur = db.sentences(vid);
+    final curReal = cur
+        .where((r) => !isPlaceholder((r['text_jp'] as String?) ?? ''))
+        .toList();
+    if (curReal.isEmpty) return null; // chưa có gì để mất → cho ghi
+
+    if (real.length <= 2 && curReal.length > 5) {
+      return 'nguồn chỉ trả ${real.length} câu trong khi video đang có '
+          '${curReal.length} câu tốt';
+    }
+    if (real.length < curReal.length * 0.5) {
+      return 'số câu tụt mạnh: ${curReal.length} → ${real.length} '
+          '(dưới 50% bản đang có)';
+    }
+    // Độ phủ thời lượng: tổng (endMs-startMs) của bản mới so với bản đang có.
+    int span(Iterable<Map<String, dynamic>> xs, String a, String b) {
+      var t = 0;
+      for (final x in xs) {
+        final s0 = (x[a] as num?)?.toInt() ?? 0;
+        final s1 = (x[b] as num?)?.toInt() ?? 0;
+        if (s1 > s0) t += s1 - s0;
+      }
+      return t;
+    }
+    final newSpan = span(real, 'startMs', 'endMs');
+    final curSpan = span(curReal.map((e) => e.cast<String, dynamic>()),
+        'start_ms', 'end_ms');
+    if (curSpan > 0 && newSpan < curSpan * 0.5) {
+      return 'độ phủ thời lượng tụt mạnh: ${curSpan ~/ 1000}s → '
+          '${newSpan ~/ 1000}s (dưới 50%)';
+    }
+    return null;
+  }
 
   // Đặt/ghi đè phụ đề cho 1 video (admin dán, hoặc lớp AI sinh ra ghi vào đây).
   // Nhận {lines: "mm:ss <câu JP [漢字|かな]> [ | dịch VI]"} — mỗi dòng 1 câu.
@@ -2583,6 +2681,15 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (sents.isEmpty) {
       return bad('Không đọc được dòng phụ đề nào. Định dạng mỗi dòng: '
           '"mm:ss câu tiếng Nhật". Ví dụ: 00:03 [初|はじ]めまして。');
+    }
+    final reject = _rejectSuspiciousSubs(vid, sents);
+    if (reject != null) {
+      stderr.writeln('[SUB] Rejected suspicious subtitle replacement; '
+          'existing data preserved. video=$vid: $reject');
+      return bad(
+          'Nguồn phụ đề trả về dữ liệu không đạt ($reject). '
+          'Phụ đề hiện có của video được giữ nguyên.',
+          code: 409);
     }
     db.replaceVideoSentences(vid, sents);
     return ok({'count': sents.length});
@@ -2643,6 +2750,19 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         // Không lưu placeholder lỗi "[VI] …" — để trống cho job nền dịch lại.
         'vi': i < vi.length && _realTranslation(vi[i]) ? vi[i] : '',
       });
+    }
+    final reject = _rejectSuspiciousSubs(vid, sents);
+    if (reject != null) {
+      stderr.writeln('[SUB] Rejected suspicious subtitle replacement; '
+          'existing data preserved. video=$vid: $reject');
+      db.updateVideoStatus(vid,
+          status: 'failed',
+          errorReason: 'Từ chối ghi đè phụ đề: $reject. '
+              'Phụ đề hiện có được giữ nguyên.');
+      return bad(
+          'Nguồn phụ đề trả về dữ liệu không đạt ($reject). '
+          'Phụ đề hiện có của video được giữ nguyên.',
+          code: 409);
     }
     db.replaceVideoSentences(vid, sents);
     
@@ -2707,11 +2827,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
             return bad('Lỗi chạy stable-ts: ${pr.stderr}', code: 500);
           }
         }
-        db.updateVideoStatus(vid, status: 'failed', errorReason: 'Chưa bật bóc tiếng (thiếu GROQ_API_KEY). Thử video có phụ đề CC.');
+        db.updateVideoStatus(vid,
+            status: 'failed',
+            errorReason: 'Chưa bật bóc tiếng (thiếu GROQ_API_KEY). '
+                'Thử video có phụ đề CC.');
+        // 503: máy chủ CHƯA thể phục vụ (thiếu cấu hình) — không phải lỗi
+        // dữ liệu người dùng gửi lên, nên tuyệt đối không dùng 422.
         return bad(
-            'Video này không có phụ đề tiếng Nhật sẵn, và chưa bật bóc tiếng '
-            '(cần GROQ_API_KEY). Thử video có phụ đề CC.',
-            code: 422);
+            'Máy chủ chưa thể tạo phụ đề cho video này (chưa bật bóc tiếng). '
+            'Dữ liệu hiện có vẫn được giữ nguyên. Vui lòng thử lại sau.',
+            code: 503);
       }
       File? audio;
       try {
@@ -2734,14 +2859,39 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     }
 
     if (segs.isEmpty) {
-      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Không lấy được câu phụ đề nào cho video này.');
-      return bad('Không lấy được câu phụ đề nào cho video này.', code: 422);
+      // Tới đây nghĩa là CẢ HAI nguồn ngoài đều không cho dữ liệu (YouTube
+      // chặn IP trung tâm dữ liệu, Groq trả 403...). Đây là lỗi HẠ NGUỒN —
+      // phải là 502, không phải 422 (422 nghĩa là client gửi sai, gây hiểu lầm
+      // và làm admin tưởng mình nhập sai).
+      db.updateVideoStatus(vid,
+          status: 'failed',
+          errorReason: 'Không nguồn nào trả phụ đề (YouTube/bóc tiếng đều bị '
+              'từ chối). Dữ liệu cũ giữ nguyên.');
+      return bad(
+          'Máy chủ chưa lấy được phụ đề cho video này từ YouTube. '
+          'Dữ liệu hiện có vẫn được giữ nguyên. Vui lòng thử lại sau, hoặc '
+          'đẩy phụ đề từ máy cá nhân bằng scripts/push_captions_local.py.',
+          code: 502);
     }
     final resp = await saveSubsFromSegs(vid, segs, source);
     if (resp.statusCode == 200) {
-      db.updateVideoStatus(vid, status: 'completed', errorReason: '', subsSource: source);
+      // CHỈ 'completed' khi trong DB thật sự có câu KHÁC câu giữ chỗ. Trước đây
+      // ghi 'completed' vô điều kiện nên 4 video chỉ có "字幕はまだありません"
+      // vẫn báo xong — admin tưởng đã có phụ đề.
+      final saved = db.sentences(vid).where((r) =>
+          !((r['text_jp'] as String?) ?? '').contains('字幕はまだありません'));
+      if (saved.isEmpty) {
+        db.updateVideoStatus(vid,
+            status: 'failed',
+            errorReason: 'Lưu xong nhưng không có câu phụ đề thật nào.');
+      } else {
+        db.updateVideoStatus(vid,
+            status: 'completed', errorReason: '', subsSource: source);
+      }
     } else {
-      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Lỗi lưu phụ đề: ${resp.statusCode}');
+      db.updateVideoStatus(vid,
+          status: 'failed',
+          errorReason: 'Lỗi lưu phụ đề: HTTP ${resp.statusCode}');
     }
     return resp;
   }

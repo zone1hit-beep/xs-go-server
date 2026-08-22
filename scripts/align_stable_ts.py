@@ -35,31 +35,108 @@ def run_stable_ts(audio_path):
     return result
 
 def convert_to_json3(stable_ts_result):
+    try:
+        import MeCab
+        import pykakasi
+    except ImportError:
+        print("ERROR: MeCab or pykakasi not installed. Run 'pip install mecab-python3 unidic-lite pykakasi'")
+        sys.exit(1)
+
+    kks = pykakasi.kakasi()
+    tagger = MeCab.Tagger()
+
+    def contains_kanji(text):
+        return any('\u4e00' <= char <= '\u9faf' for char in text)
+
+    def to_furigana_string(text):
+        if not contains_kanji(text):
+            return text
+        result = kks.convert(text)
+        out = ""
+        for item in result:
+            orig = item['orig']
+            hira = item['hira']
+            if contains_kanji(orig):
+                out += f"[{orig}|{hira}]"
+            else:
+                out += orig
+        return out
+
     events = []
     
     for segment in stable_ts_result.segments:
         start_ms = int(segment.start * 1000)
         end_ms = int(segment.end * 1000)
         
+        # 1. Flatten all words in segment into characters and their timings
         segs = []
         for word in segment.words:
             word_text = word.word.strip()
             if not word_text:
                 continue
-            t_offset_ms = int(word.start * 1000) - start_ms
-            t_offset_ms = max(0, t_offset_ms)
             segs.append({
                 "utf8": word_text,
-                "tOffsetMs": t_offset_ms
+                "start": int(word.start * 1000),
+                "end": int(word.end * 1000)
             })
             
         if not segs:
             continue
             
+        # Extract full sentence text
+        text = "".join(s["utf8"] for s in segs)
+        
+        # 2. Parse full sentence with MeCab
+        parsed = tagger.parse(text)
+        mecab_words = []
+        for line in parsed.split('\n'):
+            if line == 'EOS' or line.strip() == '':
+                continue
+            mecab_words.append(line.split('\t')[0])
+            
+        # 3. Align segs to MeCab words
+        grouped_segs = []
+        seg_idx = 0
+        seg_char_idx = 0
+        
+        for word in mecab_words:
+            if seg_idx >= len(segs):
+                break
+            word_start_ms = segs[seg_idx]['start']
+            word_end_ms = word_start_ms
+            
+            chars_to_match = list(word)
+            while chars_to_match and seg_idx < len(segs):
+                seg = segs[seg_idx]
+                seg_text = seg["utf8"]
+                
+                while chars_to_match and seg_char_idx < len(seg_text):
+                    if chars_to_match[0] == seg_text[seg_char_idx]:
+                        chars_to_match.pop(0)
+                        seg_char_idx += 1
+                    else:
+                        chars_to_match.pop(0)
+                
+                word_end_ms = seg['end']
+                
+                if seg_char_idx >= len(seg_text):
+                    seg_idx += 1
+                    seg_char_idx = 0
+
+            furi_word = to_furigana_string(word)
+            t_offset_ms = word_start_ms - start_ms
+            t_offset_ms = max(0, t_offset_ms)
+            
+            grouped_segs.append({
+                "utf8": furi_word,
+                "tOffsetMs": t_offset_ms,
+                "dDurationMs": max(0, word_end_ms - word_start_ms)
+            })
+
         events.append({
             "tStartMs": start_ms,
             "dDurationMs": end_ms - start_ms,
-            "segs": segs
+            "segs": grouped_segs
         })
         
     return {"events": events}
@@ -72,7 +149,7 @@ def push_to_server(video_id, json3_data, backend_url, dry_run):
         return
         
     print(f"Pushing JSON3 to {url}...")
-    payload = {"json3": json3_data}
+    payload = {"json3": json3_data, "wordTimings": True, "furigana": "local"}
     
     try:
         resp = requests.post(

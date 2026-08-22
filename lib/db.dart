@@ -1775,6 +1775,275 @@ class Db {
         [hash, lang, translated]);
   }
 
+  /// P1 — GỘP DỮ LIỆU TỪ DB CŨ (`incoming.db`) VÀO DB ĐANG CHẠY.
+  ///
+  /// Bối cảnh: 11/08/2026 app chuyển Fly region sin → sjc và được cấp ổ đĩa
+  /// TRẮNG; DB cũ chỉ được copy sang thành `/data/incoming.db` chứ chưa bao giờ
+  /// nạp vào. Hàm này nạp phần còn thiếu.
+  ///
+  /// BẤT BIẾN: chỉ INSERT. Không UPDATE, không DELETE một dòng nào đang có.
+  /// Khoá tự nhiên để so trùng: user theo `email`, video theo `youtube_id`,
+  /// playlist theo `title`. Trùng → ánh xạ id cũ sang id đang chạy và BỎ QUA.
+  /// Chạy nhiều lần vẫn an toàn: lần sau ra toàn số 0.
+  ///
+  /// Danh sách cột được ĐỌC TỪ SCHEMA lúc chạy (giao của hai DB), không viết
+  /// cứng — hai DB lệch cột là chuyện bình thường (DB đang chạy có thêm cột
+  /// pipeline `status`, `error_reason`... mà DB cũ không có).
+  Map<String, dynamic> mergeFromIncoming(String path, {bool apply = false}) {
+    final counts = <String, int>{
+      'users': 0, 'videos': 0, 'sentences': 0, 'playlists': 0,
+      'playlist_videos': 0, 'progress': 0, 'translation_cache': 0,
+    };
+    final conflicts = <String>[];
+    if (!File(path).existsSync()) return {'error': 'Không thấy file $path'};
+
+    /// Cột có ở CẢ HAI bảng (giao) — chỉ copy những cột này.
+    List<String> common(String t) {
+      final o = _db
+          .select('PRAGMA old.table_info($t)')
+          .map((r) => r['name'] as String)
+          .toSet();
+      return _db
+          .select('PRAGMA table_info($t)')
+          .map((r) => r['name'] as String)
+          .where(o.contains)
+          .toList();
+    }
+
+    /// Dựng `INSERT INTO t (cols) SELECT ... FROM old.t WHERE <where>`.
+    /// [override] : cột nào lấy giá trị truyền vào thay vì copy từ DB cũ.
+    void copyRow(String table, List<String> cols,
+        Map<String, Object?> override, String where, List<Object?> whereArgs) {
+      final names = <String>[];
+      final exprs = <String>[];
+      final args = <Object?>[];
+      for (final c in cols) {
+        names.add(c);
+        if (override.containsKey(c)) {
+          exprs.add('?');
+          args.add(override[c]);
+        } else {
+          exprs.add(c);
+        }
+      }
+      override.forEach((k, v) {
+        if (!cols.contains(k)) {
+          names.add(k);
+          exprs.add('?');
+          args.add(v);
+        }
+      });
+      _db.execute(
+          'INSERT INTO $table (${names.join(',')}) '
+          'SELECT ${exprs.join(',')} FROM old.$table WHERE $where',
+          [...args, ...whereArgs]);
+    }
+
+    _db.execute('ATTACH DATABASE ? AS old', [path]);
+    try {
+      _db.execute('BEGIN');
+
+      // ---- users: so theo email ----
+      final userCols = common('users');
+      final liveEmail = <String, int>{};
+      for (final r in _db.select('SELECT id, lower(email) e FROM users')) {
+        liveEmail[(r['e'] as String?) ?? ''] = r['id'] as int;
+      }
+      final liveUserIds =
+          _db.select('SELECT id FROM users').map((r) => r['id'] as int).toSet();
+      final umap = <int, int>{};
+      for (final r in _db.select('SELECT id, email FROM old.users')) {
+        final oldId = r['id'] as int;
+        final em = ((r['email'] as String?) ?? '').toLowerCase();
+        final hit = liveEmail[em];
+        if (hit != null) {
+          umap[oldId] = hit;
+          conflicts.add("user '$em' đã có (#$hit) → giữ bản đang chạy");
+          continue;
+        }
+        final newId = liveUserIds.contains(oldId)
+            ? liveUserIds.reduce((a, b) => a > b ? a : b) + 1
+            : oldId;
+        umap[oldId] = newId;
+        liveUserIds.add(newId);
+        counts['users'] = counts['users']! + 1;
+        if (apply) {
+          copyRow('users', userCols, {'id': newId}, 'id = ?', [oldId]);
+        }
+      }
+
+      // ---- videos: so theo youtube_id ----
+      final videoCols = common('videos');
+      // Khoá tự nhiên: youtube_id. Video KHÔNG có youtube_id (video seed/demo)
+      // thì lấy 'title|channel' làm khoá phụ — nếu không, mỗi lần chạy lại sẽ
+      // chèn trùng chúng (test `subtitle_guard_test` bắt đúng ca này).
+      String vkey(String? yt, String? title, String? channel) =>
+          (yt != null && yt.isNotEmpty)
+              ? 'yt:$yt'
+              : 'tc:${(title ?? '').trim().toLowerCase()}|'
+                  '${(channel ?? '').trim().toLowerCase()}';
+      final liveYt = <String, int>{};
+      for (final r
+          in _db.select('SELECT id, youtube_id, title, channel FROM videos')) {
+        liveYt[vkey(r['youtube_id'] as String?, r['title'] as String?,
+            r['channel'] as String?)] = r['id'] as int;
+      }
+      final liveVidIds =
+          _db.select('SELECT id FROM videos').map((r) => r['id'] as int).toSet();
+      final realSubs = _db
+          .select("SELECT DISTINCT video_id v FROM old.sentences "
+              "WHERE text_jp NOT LIKE '%字幕はまだありません%'")
+          .map((r) => r['v'] as int)
+          .toSet();
+      final hasStatus = _db
+          .select('PRAGMA table_info(videos)')
+          .any((r) => r['name'] == 'status');
+      final vmap = <int, int>{};
+      final newVideoIds = <int>{};
+      for (final r in _db.select(
+          'SELECT id, youtube_id, owner_user_id, title, channel FROM old.videos')) {
+        final oldId = r['id'] as int;
+        final key = vkey(r['youtube_id'] as String?, r['title'] as String?,
+            r['channel'] as String?);
+        final hit = liveYt[key];
+        if (hit != null) {
+          vmap[oldId] = hit;
+          conflicts.add('video $key đã có (#$hit) → bỏ qua, giữ phụ đề đang chạy');
+          continue;
+        }
+        final newId = liveVidIds.contains(oldId)
+            ? liveVidIds.reduce((a, b) => a > b ? a : b) + 1
+            : oldId;
+        vmap[oldId] = newId;
+        liveVidIds.add(newId);
+        liveYt[key] = newId;
+        newVideoIds.add(newId);
+        counts['videos'] = counts['videos']! + 1;
+        if (apply) {
+          final owner = r['owner_user_id'] as int?;
+          final ov = <String, Object?>{'id': newId};
+          if (owner != null) ov['owner_user_id'] = umap[owner] ?? owner;
+          // Trạng thái phải nói THẬT (P2): chỉ video có phụ đề thật mới xong.
+          if (hasStatus) {
+            ov['status'] = realSubs.contains(oldId) ? 'completed' : 'pending';
+          }
+          copyRow('videos', videoCols, ov, 'id = ?', [oldId]);
+        }
+      }
+
+      // ---- sentences: CHỈ cho video mới chèn (không đụng phụ đề đang chạy) ----
+      final sentCols = common('sentences')..remove('id');
+      for (final r in _db.select('SELECT id, video_id FROM old.sentences ORDER BY id')) {
+        final v = vmap[r['video_id'] as int];
+        if (v == null || !newVideoIds.contains(v)) continue;
+        counts['sentences'] = counts['sentences']! + 1;
+        if (apply) {
+          copyRow('sentences', sentCols, {'video_id': v}, 'id = ?', [r['id']]);
+        }
+      }
+
+      // ---- playlists: so theo title ----
+      final plCols = common('playlists');
+      final livePl = <String, int>{};
+      for (final r in _db.select('SELECT id,title FROM playlists')) {
+        livePl[((r['title'] as String?) ?? '').trim().toLowerCase()] =
+            r['id'] as int;
+      }
+      final livePlIds =
+          _db.select('SELECT id FROM playlists').map((r) => r['id'] as int).toSet();
+      final pmap = <int, int>{};
+      for (final r in _db.select('SELECT id,title FROM old.playlists')) {
+        final oldId = r['id'] as int;
+        final key = ((r['title'] as String?) ?? '').trim().toLowerCase();
+        final hit = livePl[key];
+        if (hit != null) {
+          pmap[oldId] = hit;
+          conflicts.add("playlist '${r['title']}' đã có (#$hit) → bỏ qua");
+          continue;
+        }
+        final newId = livePlIds.contains(oldId)
+            ? livePlIds.reduce((a, b) => a > b ? a : b) + 1
+            : oldId;
+        pmap[oldId] = newId;
+        livePlIds.add(newId);
+        counts['playlists'] = counts['playlists']! + 1;
+        if (apply) copyRow('playlists', plCols, {'id': newId}, 'id = ?', [oldId]);
+      }
+
+      // ---- playlist_videos ----
+      final pvCols = common('playlist_videos')
+        ..remove('playlist_id')
+        ..remove('video_id');
+      final pvSeen = <String>{};
+      for (final r in _db
+          .select('SELECT playlist_id p, video_id v FROM playlist_videos')) {
+        pvSeen.add('${r['p']}:${r['v']}');
+      }
+      for (final r
+          in _db.select('SELECT playlist_id, video_id FROM old.playlist_videos')) {
+        final p = pmap[r['playlist_id'] as int];
+        final v = vmap[r['video_id'] as int];
+        if (p == null || v == null || pvSeen.contains('$p:$v')) continue;
+        pvSeen.add('$p:$v');
+        counts['playlist_videos'] = counts['playlist_videos']! + 1;
+        if (apply) {
+          copyRow('playlist_videos', pvCols, {'playlist_id': p, 'video_id': v},
+              'playlist_id = ? AND video_id = ?',
+              [r['playlist_id'], r['video_id']]);
+        }
+      }
+
+      // ---- progress: chỉ chèn cho user CHƯA có tiến độ (không đè bản mới) ----
+      final prCols = common('progress')..remove('user_id');
+      final progUsers = _db
+          .select('SELECT user_id FROM progress')
+          .map((r) => r['user_id'] as int)
+          .toSet();
+      for (final r in _db.select('SELECT user_id FROM old.progress')) {
+        final u = umap[r['user_id'] as int];
+        if (u == null) continue;
+        if (progUsers.contains(u)) {
+          conflicts.add('progress user #$u đã có bản mới hơn → giữ nguyên');
+          continue;
+        }
+        progUsers.add(u);
+        counts['progress'] = counts['progress']! + 1;
+        if (apply) {
+          copyRow('progress', prCols, {'user_id': u}, 'user_id = ?',
+              [r['user_id']]);
+        }
+      }
+
+      // ---- translation_cache: khoá (hash,lang); trùng thì giữ bản đang chạy ----
+      counts['translation_cache'] = _db.select(
+          'SELECT COUNT(*) c FROM old.translation_cache o WHERE NOT EXISTS '
+          '(SELECT 1 FROM translation_cache t WHERE t.hash=o.hash AND t.lang=o.lang)')
+          .first['c'] as int;
+      if (apply) {
+        _db.execute(
+            'INSERT OR IGNORE INTO translation_cache (hash,lang,translated) '
+            'SELECT hash,lang,translated FROM old.translation_cache');
+      }
+
+      _db.execute(apply ? 'COMMIT' : 'ROLLBACK');
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } catch (_) {}
+      _db.execute('DETACH DATABASE old');
+      rethrow;
+    }
+    _db.execute('DETACH DATABASE old');
+    return {
+      'applied': apply,
+      'inserted': counts,
+      'updated': 0,
+      'deleted': 0,
+      'conflicts': conflicts.length,
+      'conflictDetails': conflicts.take(20).toList(),
+    };
+  }
+
   void dispose() => _db.dispose();
 }
 
