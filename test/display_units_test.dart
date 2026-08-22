@@ -50,6 +50,15 @@ void main() {
       expect(plain, '見ていきましょう。');
     });
 
+    test('KHÔNG được nuốt dấu cách của chữ latin', () {
+      // `Bite size Japanese` từng ra `BitesizeJapanese`: _parseJp cắt theo dấu
+      // cách rồi VỨT dấu cách đi, nên chữ latin dính vào nhau trên màn hình.
+      final (tokens, _, plain) = parseJpUnits(['Bite size Japanese', 'の']);
+      expect(plain, 'Bite size Japaneseの');
+      expect(tokens.map((t) => t['surface']).join(), plain,
+          reason: 'nối token lại phải ra đúng câu, không mất ký tự nào');
+    });
+
     test('danh sách rỗng → không ném lỗi', () {
       final (tokens, words, plain) = parseJpUnits(const []);
       expect(tokens, isEmpty);

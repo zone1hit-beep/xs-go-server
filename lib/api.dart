@@ -111,6 +111,17 @@ int? _parseSubTime(String s) {
 /// - tokens: để hiển thị (phần trong ngoặc → tappable kèm reading).
 /// - words: từ tra được (mỗi cặp [từ|đọc]).
 /// - plain: câu trơn (bỏ ngoặc) để lưu text_jp.
+/// Cắt đoạn chữ KHÔNG có ruby thành token để chữ tự xuống dòng được.
+///
+/// Dấu cách đi THEO token đứng trước chứ không bị vứt đi: bản cũ `split(' ')`
+/// rồi bỏ mảnh rỗng làm `Bite size Japanese` hiện thành `BitesizeJapanese`.
+void _addPlainTokens(List<Map<String, dynamic>> tokens, String sub) {
+  for (final m in RegExp(r'\S+\s*|\s+').allMatches(sub)) {
+    final part = m.group(0)!;
+    if (part.isNotEmpty) tokens.add({'surface': part, 'tappable': false});
+  }
+}
+
 (List<Map<String, dynamic>>, List<Map<String, dynamic>>, String) _parseJp(
     String text) {
   final tokens = <Map<String, dynamic>>[];
@@ -119,10 +130,7 @@ int? _parseSubTime(String s) {
   var last = 0;
   for (final m in re.allMatches(text)) {
     if (m.start > last) {
-      final sub = text.substring(last, m.start);
-      for (final part in sub.split(' ')) {
-        if (part.isNotEmpty) tokens.add({'surface': part, 'tappable': false});
-      }
+      _addPlainTokens(tokens, text.substring(last, m.start));
     }
     final surface = m.group(1)!;
     final reading = m.group(2)!;
@@ -132,10 +140,7 @@ int? _parseSubTime(String s) {
     last = m.end;
   }
   if (last < text.length) {
-    final sub = text.substring(last);
-    for (final part in sub.split(' ')) {
-      if (part.isNotEmpty) tokens.add({'surface': part, 'tappable': false});
-    }
+    _addPlainTokens(tokens, text.substring(last));
   }
   final plain = text.replaceAllMapped(re, (m) => m.group(1)!);
   return (tokens, words, plain);
