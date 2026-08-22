@@ -141,6 +141,31 @@ int? _parseSubTime(String s) {
   return (tokens, words, plain);
 }
 
+/// Như [_parseJp] nhưng nhận SẴN ranh giới TỪ do worker (SudachiPy) cắt, và
+/// đánh số nhóm `g` cho từng token.
+///
+/// Markup `[漢字|かな]` cố ý chỉ bọc phần Hán tự để ruby không đè lên okurigana.
+/// Lấy luôn cụm ruby làm đơn vị HIỂN THỊ thì `入る` sáng mỗi chữ `入` còn `る`
+/// rơi ra ngoài — lỗi test iPhone 23/08/2026. `g` gom chúng lại thành một từ.
+///
+/// `g` là trường THÊM VÀO: app build 17 ngoài kia không đọc nên hiển thị y như
+/// cũ. `surface`/`reading`/`tappable` giữ nguyên nghĩa.
+(List<Map<String, dynamic>>, List<Map<String, dynamic>>, String) parseJpUnits(
+    List<String> units) {
+  final tokens = <Map<String, dynamic>>[];
+  final words = <Map<String, dynamic>>[];
+  final plain = StringBuffer();
+  for (var g = 0; g < units.length; g++) {
+    final (uTokens, uWords, uPlain) = _parseJp(units[g]);
+    for (final t in uTokens) {
+      tokens.add({...t, 'g': g});
+    }
+    words.addAll(uWords);
+    plain.write(uPlain);
+  }
+  return (tokens, words, plain.toString());
+}
+
 /// Phân tích khối phụ đề admin dán vào. Mỗi dòng:
 ///   `mm:ss  <câu tiếng Nhật, có thể [漢字|かな]>  [ | bản dịch tiếng Việt]`
 /// endMs = mốc dòng kế tiếp (dòng cuối +4s).
@@ -3167,6 +3192,9 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final lines = (b['lines'] as List?) ?? const [];
     if (lines.isEmpty) return bad('Thiếu danh sách câu (field "lines").');
     final byOrd = <int, String>{};
+    // Ranh giới TỪ do worker (SudachiPy) cắt — dùng làm đơn vị HIỂN THỊ karaoke.
+    // Không gửi thì rơi về cách cũ: đơn vị = cụm ruby (xem `parseJpUnits`).
+    final unitsByOrd = <int, List<String>>{};
     final wordsByOrd = <int, List<Map<String, dynamic>>>{};
     // Bản dịch do worker gửi kèm (Ollama chạy ở máy nhà — miễn phí). Không gửi
     // thì giữ nguyên bản dịch đang có trong DB, KHÔNG xoá.
@@ -3177,6 +3205,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       final jp = (m['jp'] as String?) ?? '';
       if (ord == null || jp.trim().isEmpty) continue;
       byOrd[ord] = jp;
+      final us = m['units'];
+      if (us is List && us.isNotEmpty) {
+        unitsByOrd[ord] = [for (final u in us) '$u'];
+      }
       final tr = m['tr'];
       if (tr is Map) {
         final acc = <String, String>{};
@@ -3216,7 +3248,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
           .toList();
       var plain = row['text_jp'] as String;
       if (ruby != null) {
-        final parsed = _parseJp(ruby);
+        final us = unitsByOrd[ord];
+        final parsed = us != null ? parseJpUnits(us) : _parseJp(ruby);
         // Chỉ nhận khi bóc markup ra ĐÚNG câu gốc — chặn lệch câu/lệch thứ tự.
         if (parsed.$3 == plain) {
           tokens = parsed.$1;
