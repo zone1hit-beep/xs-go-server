@@ -2602,8 +2602,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     try {
       return ok(db.mergeFromIncoming(path, apply: apply));
     } catch (e) {
+      // Chi tiết (tên bảng/cột, đường dẫn) CHỈ vào log — không trả ra client.
       stderr.writeln('[MERGE] lỗi: $e');
-      return bad('Gộp dữ liệu thất bại: $e', code: 500);
+      return bad('Gộp dữ liệu thất bại. Xem log máy chủ để biết chi tiết.',
+          code: 500);
     }
   });
 
@@ -2667,6 +2669,24 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     }
     return null;
   }
+
+  /// Xác thực WORKER xử lý video (Mac ở nhà, sau này có thể là máy khác).
+  ///
+  /// Tách khỏi tài khoản admin CÓ CHỦ Ý: worker là máy, không phải người —
+  /// không nên cầm token đăng nhập của sếp. Đặt bằng
+  /// `fly secrets set XSGO_WORKER_TOKEN=...`; chưa đặt thì cửa này KHÔNG tồn
+  /// tại (fail-closed) và chỉ admin mới gọi được.
+  bool _isWorker(Request req) {
+    final want = Platform.environment['XSGO_WORKER_TOKEN'] ?? '';
+    final got = req.headers['x-worker-token'] ?? '';
+    return want.isNotEmpty &&
+        got.length == want.length &&
+        _constantTimeEquals(got, want);
+  }
+
+  /// Cho phép admin HOẶC worker. Dùng cho các route nạp kết quả xử lý video.
+  Response? adminOrWorker(Request req) =>
+      _isWorker(req) ? null : adminGuard(req);
 
   // Đặt/ghi đè phụ đề cho 1 video (admin dán, hoặc lớp AI sinh ra ghi vào đây).
   // Nhận {lines: "mm:ss <câu JP [漢字|かな]> [ | dịch VI]"} — mỗi dòng 1 câu.
@@ -2823,8 +2843,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
           if (pr.exitCode == 0) {
             return ok({'message': 'Processed via local stable-ts'});
           } else {
-            db.updateVideoStatus(vid, status: 'failed', errorReason: 'Lỗi chạy stable-ts: ${pr.stderr}');
-            return bad('Lỗi chạy stable-ts: ${pr.stderr}', code: 500);
+            // stderr chứa đường dẫn tuyệt đối trên máy chạy → KHÔNG trả ra
+            // client (lộ cấu trúc thư mục). Ghi log, client nhận câu chung.
+            stderr.writeln('[SUB] stable-ts lỗi (video $vid): ${pr.stderr}');
+            db.updateVideoStatus(vid,
+                status: 'failed',
+                errorReason: 'Bộ căn giờ cục bộ chạy lỗi (xem log máy chủ).');
+            return bad(
+                'Máy chủ chưa tạo được phụ đề cho video này. '
+                'Dữ liệu hiện có vẫn được giữ nguyên.',
+                code: 502);
           }
         }
         db.updateVideoStatus(vid,
@@ -2845,8 +2873,15 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         final err = e.toString();
         final is403 = err.contains('403') || err.contains('Forbidden');
         final errReason = is403 ? "YouTube 403 Forbidden (chặn IP máy chủ)" : err;
+        stderr.writeln('[SUB] tải audio lỗi (video $vid): $err');
         db.updateVideoStatus(vid, status: 'failed', errorReason: errReason);
-        return bad('Lỗi tải audio: $errReason', code: is403 ? 403 : 502);
+        return bad(
+            is403
+                ? 'YouTube đang chặn máy chủ tải video này. Dữ liệu hiện có '
+                    'vẫn được giữ nguyên — hãy đẩy phụ đề từ máy cá nhân.'
+                : 'Máy chủ chưa tải được audio của video này. Dữ liệu hiện '
+                    'có vẫn được giữ nguyên. Vui lòng thử lại sau.',
+            code: 502);
       }
       try {
         segs = await asr.transcribe(audio!, lang: 'ja');
@@ -3007,7 +3042,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   // nhịp đọc → furigana → dịch nền) nên phụ đề giống hệt đường tự động.
   r.post('/admin/videos/<id|[0-9]+>/captions-json3',
       (Request req, String id) async {
-    final g = adminGuard(req);
+    final g = adminOrWorker(req);
     if (g != null) return g;
     final vid = int.parse(id);
     if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
@@ -3056,7 +3091,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   // (mốc từng từ được chuyển sang token mới theo vị trí ký tự).
   r.post('/admin/videos/<id|[0-9]+>/furigana',
       (Request req, String id) async {
-    final g = adminGuard(req);
+    final g = adminOrWorker(req);
     if (g != null) return g;
     final vid = int.parse(id);
     if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
@@ -3065,12 +3100,27 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (lines.isEmpty) return bad('Thiếu danh sách câu (field "lines").');
     final byOrd = <int, String>{};
     final wordsByOrd = <int, List<Map<String, dynamic>>>{};
+    // Bản dịch do worker gửi kèm (Ollama chạy ở máy nhà — miễn phí). Không gửi
+    // thì giữ nguyên bản dịch đang có trong DB, KHÔNG xoá.
+    final trByOrd = <int, Map<String, String>>{};
     for (final l in lines) {
       final m = Map<String, dynamic>.from(l as Map);
       final ord = (m['ord'] as num?)?.toInt();
       final jp = (m['jp'] as String?) ?? '';
       if (ord == null || jp.trim().isEmpty) continue;
       byOrd[ord] = jp;
+      final tr = m['tr'];
+      if (tr is Map) {
+        final acc = <String, String>{};
+        tr.forEach((k, v) {
+          final key = '$k';
+          final val = '${v ?? ''}'.trim();
+          if (val.isNotEmpty && const {'vi', 'my', 'ne', 'id'}.contains(key)) {
+            acc[key] = val;
+          }
+        });
+        if (acc.isNotEmpty) trByOrd[ord] = acc;
+      }
       final w = (m['words'] as List?) ?? const [];
       if (w.isNotEmpty) {
         wordsByOrd[ord] = [
@@ -3127,8 +3177,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         'textJp': plain,
         'tokens': tokens,
         'words': words,
-        'vi': (jsonDecode(row['translations_json'] as String? ?? '{}')
-            as Map)['vi'] ?? '',
+        // Gộp bản dịch: bản worker gửi lên ĐÈ LÊN bản cũ theo từng ngôn ngữ,
+        // ngôn ngữ nào không gửi thì giữ nguyên (không mất dữ liệu đã dịch).
+        'translations': () {
+          final cur = Map<String, dynamic>.from(
+              jsonDecode(row['translations_json'] as String? ?? '{}') as Map);
+          (trByOrd[ord] ?? const <String, String>{}).forEach((k, v) {
+            cur[k] = v;
+          });
+          return cur;
+        }(),
       });
     }
     db.replaceVideoSentences(vid, sents);
@@ -3198,6 +3256,12 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   r.post('/admin/videos/delete-bulk', (Request req) async {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Hàng rào thứ hai sau xác thực: nếu token admin lọt ra ngoài thì kẻ lấy
+    // được cũng không quét sạch kho trong vài giây. 5 lượt/phút là thừa cho
+    // thao tác tay của admin.
+    if (_limited('admdel:${_clientIp(req)}', 5, 60 * 1000)) {
+      return bad('Thao tác xoá quá nhanh, thử lại sau một phút', code: 429);
+    }
     final b = await readJson(req);
     final ids = ((b['ids'] as List?) ?? const [])
         .whereType<num>()

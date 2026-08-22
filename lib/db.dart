@@ -1411,7 +1411,11 @@ class Db {
           s['textJp'],
           jsonEncode(s['tokens'] ?? const []),
           jsonEncode(s['words'] ?? const []),
-          jsonEncode({'vi': (s['vi'] as String?) ?? ''}),
+          // Giữ ĐỦ 4 ngôn ngữ nếu caller gửi map `translations`; caller cũ chỉ
+          // gửi `vi` thì vẫn chạy y như trước (tương thích ngược).
+          jsonEncode(s['translations'] is Map
+              ? Map<String, dynamic>.from(s['translations'] as Map)
+              : {'vi': (s['vi'] as String?) ?? ''}),
         ],
       );
     }
