@@ -494,6 +494,8 @@ List<String> _splitAfterPunct(String t) {
     buf.write(ch);
     if ('。．！？!?'.contains(ch) &&
         i < t.length - 1 &&
+        // `!?` / `!!` / `？？` là MỘT đơn vị — cắt vào giữa là cắt nát dấu câu.
+        !'。．！？!?'.contains(t[i + 1]) &&
         !_closingAfterPunct.contains(t[i + 1])) {
       out.add(buf.toString());
       buf.clear();
@@ -509,12 +511,48 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
   final events = (data['events'] as List?) ?? const [];
   // 1) Gom TỪNG TỪ kèm mốc tuyệt đối.
   final words = <Map<String, dynamic>>[]; // {tMs, text}
-  for (final e in events) {
+  // Mốc bắt đầu của event CÓ CHỮ kế tiếp — trần cứng khi rải mốc cho các mảnh
+  // tách ra, để không mảnh nào nhảy qua event sau (sort sẽ đảo chữ).
+  int? nextTextEventStart(int from) {
+    for (var j = from + 1; j < events.length; j++) {
+      final ej = events[j];
+      if (ej is! Map) continue;
+      final sj = (ej['segs'] as List?) ?? const [];
+      final hasText = sj.any((x) =>
+          x is Map &&
+          (((x['utf8'] as String?) ?? '').replaceAll('\n', '').trim()).isNotEmpty);
+      if (hasText) return (ej['tStartMs'] as num?)?.round() ?? 0;
+    }
+    return null;
+  }
+
+  for (var ei = 0; ei < events.length; ei++) {
+    final e = events[ei];
     if (e is! Map) continue;
     final segs = (e['segs'] as List?) ?? const [];
     if (segs.isEmpty) continue;
     final base = (e['tStartMs'] as num?)?.round() ?? 0;
-    for (final s in segs) {
+    final eventDur = (e['dDurationMs'] as num?)?.round() ?? 0;
+    final nextStart = nextTextEventStart(ei);
+
+    /// Độ dài của seg thứ [k] (bắt đầu ở [off]). Caption thật hay ĐỂ
+    /// `dDurationMs` ở EVENT chứ không ở seg — bỏ qua là mọi mảnh tách ra nhận
+    /// chung một mốc, câu sau bắt đầu đúng lúc câu trước, sinh chồng lấn 1200ms.
+    int segDuration(int k, int off) {
+      final own = (segs[k] as Map)['dDurationMs'];
+      final ownMs = (own as num?)?.round() ?? 0;
+      if (ownMs > 0) return ownMs;
+      for (var j = k + 1; j < segs.length; j++) {
+        final sj = segs[j];
+        if (sj is! Map) continue;
+        final nextOff = (sj['tOffsetMs'] as num?)?.round() ?? 0;
+        if (nextOff > off) return nextOff - off;
+      }
+      return eventDur > off ? eventDur - off : 0;
+    }
+
+    for (var si = 0; si < segs.length; si++) {
+      final s = segs[si];
       if (s is! Map) continue;
       final raw = (s['utf8'] as String?) ?? '';
       // Bỏ marker xuống dòng / khoảng trắng thuần (event aAppend).
@@ -536,7 +574,14 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
         // hoặc giữ nguyên. Vòng MeCab/Python đã chuẩn bị sẵn word-level rồi.
         var acc = 0;
         final totalLen = t.length;
-        final totalDur = (s['dDurationMs'] as num?)?.round() ?? 0;
+        var totalDur = segDuration(si, off);
+        // KẸP TRẦN: mốc mảnh cuối phải còn nằm TRƯỚC event kế tiếp, nếu không
+        // bước sort sẽ trộn chữ của 2 event vào nhau.
+        if (nextStart != null) {
+          final room = nextStart - (base + off) - 1;
+          if (room < totalDur) totalDur = room;
+        }
+        if (totalDur < 0) totalDur = 0;
         for (final part in parts) {
           final shiftDur = totalDur > 0 ? (totalDur * acc / totalLen).round() : 0;
           words.add({
