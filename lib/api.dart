@@ -476,15 +476,25 @@ List<List<Map<String, dynamic>>> _splitRunNaturally(
   ];
 }
 
+/// Dấu ĐÓNG ngoặc: đứng ngay sau `！`/`？`/`。` thì câu CHƯA hết — dấu kết câu
+/// đó nằm BÊN TRONG lời thoại. Cắt ở đó sinh mảnh rác `」…` thừa hưởng mốc thời
+/// gian cũ → phụ đề trước vẫn sáng đè khi câu sau đã bắt đầu (QA pilot
+/// 23/08/2026: 16/913 câu chồng lấn, tất cả lệch đúng 1200ms).
+const _closingAfterPunct = '」』）】〉》］｝”’"\')]}';
+
 /// Tách một chuỗi caption thành các mảnh KẾT THÚC bằng dấu câu tiếng Nhật.
 /// "です。それで" → ["です。", "それで"]. Không có dấu câu ở giữa → trả nguyên.
+/// KHÔNG cắt khi ngay sau dấu câu là dấu đóng ngoặc: `「それだ！」と思って…` là
+/// MỘT câu, không phải hai.
 List<String> _splitAfterPunct(String t) {
   final out = <String>[];
   final buf = StringBuffer();
   for (var i = 0; i < t.length; i++) {
     final ch = t[i];
     buf.write(ch);
-    if ('。．！？!?'.contains(ch) && i < t.length - 1) {
+    if ('。．！？!?'.contains(ch) &&
+        i < t.length - 1 &&
+        !_closingAfterPunct.contains(t[i + 1])) {
       out.add(buf.toString());
       buf.clear();
     }
@@ -2723,7 +2733,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   /// furigana + dịch lô đầu → lưu → dịch trọn video ở nền.
   Future<Response> saveSubsFromSegs(
       int vid, List<Map<String, dynamic>> segs, String source,
-      {bool aiFurigana = true}) async {
+      {bool aiFurigana = true, bool serverTranslate = true}) async {
     // 3) Furigana + DỊCH tiếng Việt lô đầu (để mở xem ngay) + lưu.
     final jp = [for (final s in segs) s['text'] as String];
     // `aiFurigana: false` → bỏ hẳn lượt gọi model chính (Opus, đắt): máy ở nhà
@@ -2732,11 +2742,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final withFuri = aiFurigana ? await ai.furigana(jp) : jp;
     // Dịch NHANH phần ĐẦU (mở xem ngay); phần còn lại dịch TRỌN VIDEO ở nền
     // ngay trên máy chủ (không phụ thuộc app còn mở hay không).
+    // `serverTranslate: false` → worker (máy nhà) đã dịch bằng Ollama và sẽ đẩy
+    // bản dịch lên qua `/admin/videos/<id>/furigana`. Gọi cloud AI ở đây là TRẢ
+    // TIỀN HAI LẦN cho cùng một việc, vì bản Ollama đè lên ngay sau đó.
     const kFirstChunk = 20;
     List<String> vi = const [];
-    try {
-      vi = await ai.translate(jp.take(kFirstChunk).toList(), 'vi');
-    } catch (_) {/* lỗi dịch → để trống, nền sẽ dịch lại */}
+    if (serverTranslate) {
+      try {
+        vi = await ai.translate(jp.take(kFirstChunk).toList(), 'vi');
+      } catch (_) {/* lỗi dịch → để trống, nền sẽ dịch lại */}
+    }
     final sents = <Map<String, dynamic>>[];
     var alignedCount = 0; // số câu token được gán mốc từng từ THẬT SỰ
     for (var i = 0; i < segs.length; i++) {
@@ -2793,9 +2808,13 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     );
     
     // DỊCH TRỌN VIDEO ở nền (server) — chạy tiếp sau khi đã trả lời client.
+    // Bỏ hẳn khi worker đã mang bản dịch theo: không đặt `processing` (tránh
+    // treo trạng thái ma) và không đốt tiền cloud AI.
     final v = db.video(vid);
     final isOfficial = v != null && v['is_official'] == 1;
-    if (isOfficial) {
+    if (!serverTranslate) {
+      // không làm gì — bản dịch của worker về ở vòng /furigana
+    } else if (isOfficial) {
       db.updateVideoStatus(vid, transViStatus: 'processing', transIdStatus: 'processing', transMyStatus: 'processing', transNeStatus: 'processing');
       unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
       unawaited(_translateWholeVideo(db, ai, vid, 'id'));
@@ -3064,8 +3083,12 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     // furigana: 'ai' (mặc định, gọi model chính) | 'local' (bỏ qua — máy gửi sẽ
     // gắn offline rồi POST /admin/videos/<id>/furigana).
     final wantAi = ((b['furigana'] as String?) ?? 'ai') != 'local';
+    // translate: 'server' (mặc định, giữ nếp cũ) | 'none' (worker đã dịch sẵn
+    // bằng Ollama ở máy nhà → server đừng gọi cloud AI nữa, xem §33).
+    final wantServerTranslate =
+        ((b['translate'] as String?) ?? 'server') != 'none';
     final res = await saveSubsFromSegs(vid, segs, 'caption-push',
-        aiFurigana: wantAi);
+        aiFurigana: wantAi, serverTranslate: wantServerTranslate);
     if (wantAi || res.statusCode != 200) return res;
     // Trả lại câu ĐÃ NGẮT (server ngắt theo nhịp đọc) để máy local gắn ruby vào
     // đúng những câu này — không tự ngắt lại ở phía client.
