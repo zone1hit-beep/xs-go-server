@@ -23,6 +23,7 @@ void main() {
         version: 'test-version',
         commit: 'test-commit',
         maxRequestsPerMinute: 2,
+        maxAuthFailuresPerMinute: 2,
         now: () => DateTime.utc(2026, 8, 23, 12),
       ),
     ).call;
@@ -34,6 +35,16 @@ void main() {
             if (token != null) 'authorization': 'Bearer $token',
             if (scope != null) 'x-xsgo-scope': scope,
           })));
+
+  test('invalid authentication attempts are rate limited without secret output',
+      () async {
+    expect((await get('/snapshot', token: 'invalid-one')).statusCode, 401);
+    expect((await get('/snapshot', token: 'invalid-two')).statusCode, 401);
+    final limited = await get('/snapshot', token: 'invalid-three');
+    expect(limited.statusCode, 429);
+    expect(limited.headers['retry-after'], '60');
+    expect(await limited.readAsString(), isNot(contains('invalid-three')));
+  });
 
   test('management API fails closed for missing and invalid credentials',
       () async {

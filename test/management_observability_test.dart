@@ -119,4 +119,19 @@ void main() {
     expect(body.toString(), isNot(contains('receipt')));
     expect(body.toString(), isNot(contains('purchaseToken')));
   });
+
+  test('snapshot locale aggregate is derived from canonical video evidence',
+      () async {
+    final videos = db.managementVideos(limit: 50);
+    for (final video in videos) {
+      db.updateVideoStatus(video['id'] as int, transViStatus: 'completed');
+    }
+    db.updateVideoStatus(videos.first['id'] as int, transMyStatus: 'failed');
+    final response = await get('/snapshot', 'xsgo:observe');
+    final body =
+        jsonDecode(await response.readAsString()) as Map<String, dynamic>;
+    expect(body['video']['localeCoverage']['vi'], 'COMPLETE');
+    expect(body['video']['localeCoverage']['my'], 'QA_FAILED');
+    expect(body['video']['localeCoverage']['ne'], 'MISSING');
+  });
 }

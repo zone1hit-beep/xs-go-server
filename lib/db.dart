@@ -1283,23 +1283,19 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
-  /// Video CỘNG ĐỒNG cho mục Khám phá: video do học viên thêm (không chính thức),
-  /// chưa bị ẩn, chủ video không nằm trong danh sách mình đã chặn.
-  /// Video cộng đồng LỌC THEO NGÔN NGỮ: chỉ hiện video do học viên CÙNG
-  /// ngôn ngữ mẹ đẻ [lang] đăng (video của chính mình luôn thấy).
+  /// Video riêng do học viên thêm: chỉ chính chủ được thấy trong mục Khám phá.
+  /// Một cơ chế promote công khai sau này phải là hành động đặc quyền riêng;
+  /// không suy diễn quyền công khai từ ngôn ngữ hoặc ownership.
   List<Map<String, dynamic>> communityVideos(int? userId,
       {String lang = 'vi'}) {
     final r = _db.select(
         'SELECT v.id,v.title,v.channel,v.level,v.color,v.youtube_id,'
         'v.duration_ms,v.is_official,v.owner_user_id,v.yt_title,v.yt_channel '
         'FROM videos v '
-        'JOIN users u ON u.id = v.owner_user_id '
         'WHERE v.hidden = 0 AND v.is_official = 0 '
-        'AND (u.native_lang = ? OR v.owner_user_id = ?) '
-        'AND v.owner_user_id NOT IN '
-        '(SELECT blocked_id FROM user_blocks WHERE user_id = ?) '
+        'AND v.owner_user_id = ? '
         'ORDER BY v.id DESC',
-        [lang, userId ?? -1, userId ?? -1]);
+        [userId ?? -1]);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -1493,6 +1489,34 @@ class Db {
       LIMIT ?
     ''', args);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Map<String, String> managementLocaleCoverage() {
+    const columns = {
+      'vi': 'trans_vi_status',
+      'my': 'trans_my_status',
+      'ne': 'trans_ne_status',
+      'id': 'trans_id_status',
+    };
+    return {
+      for (final entry in columns.entries)
+        entry.key: _managementLocaleAggregate(entry.value),
+    };
+  }
+
+  String _managementLocaleAggregate(String column) {
+    final rows =
+        _db.select("SELECT LOWER(COALESCE($column, '')) state, COUNT(*) count "
+            'FROM videos GROUP BY state');
+    if (rows.isEmpty) return 'MISSING';
+    final counts = {
+      for (final row in rows) '${row['state']}': row['count'] as int,
+    };
+    if ((counts['failed'] ?? 0) > 0) return 'QA_FAILED';
+    if ((counts['stale'] ?? 0) > 0) return 'STALE';
+    final complete = (counts['completed'] ?? 0) + (counts['verified'] ?? 0);
+    final total = counts.values.fold<int>(0, (sum, value) => sum + value);
+    return complete == total && total > 0 ? 'COMPLETE' : 'MISSING';
   }
 
   Map<String, dynamic>? video(int id) {

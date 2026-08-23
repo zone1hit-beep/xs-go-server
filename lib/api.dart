@@ -1599,6 +1599,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.get('/videos/<id|[0-9]+>', (Request req, String id) {
     final v = db.video(int.parse(id));
     if (v == null) return bad('Không tìm thấy video', code: 404);
+    final requestedBy = authUserId(req);
+    final isPrivateImport =
+        (v['is_official'] as int? ?? 0) == 0 && v['owner_user_id'] != null;
+    final isPrivateOwner = v['owner_user_id'] == requestedBy;
+    if (isPrivateImport && !isPrivateOwner && adminUser(req) == null) {
+      return bad('Không tìm thấy video', code: 404);
+    }
     // Video đã ẨN (bị báo cáo/admin gỡ) chỉ chủ video hoặc admin xem được.
     if ((v['hidden'] as int? ?? 0) == 1) {
       final uid = authUserId(req);

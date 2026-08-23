@@ -14,6 +14,7 @@ class ManagementRuntime {
     required this.version,
     required this.commit,
     this.maxRequestsPerMinute = 120,
+    this.maxAuthFailuresPerMinute = 30,
     DateTime Function()? now,
   }) : now = now ?? DateTime.now;
 
@@ -37,8 +38,10 @@ class ManagementRuntime {
   final String version;
   final String commit;
   final int maxRequestsPerMinute;
+  final int maxAuthFailuresPerMinute;
   final DateTime Function() now;
   final List<int> _requestTimes = [];
+  final List<int> _authFailureTimes = [];
   int _requestSequence = 0;
 
   String nextRequestId() {
@@ -52,6 +55,14 @@ class ManagementRuntime {
     _requestTimes.removeWhere((value) => current - value >= 60000);
     if (_requestTimes.length >= maxRequestsPerMinute) return false;
     _requestTimes.add(current);
+    return true;
+  }
+
+  bool takeAuthFailureSlot() {
+    final current = now().millisecondsSinceEpoch;
+    _authFailureTimes.removeWhere((value) => current - value >= 60000);
+    if (_authFailureTimes.length >= maxAuthFailuresPerMinute) return false;
+    _authFailureTimes.add(current);
     return true;
   }
 }
@@ -191,12 +202,7 @@ Map<String, dynamic> _snapshot(
     'video': {
       'total': db.adminStats()['videos'],
       'pageSizeLimit': 50,
-      'localeCoverage': const {
-        'vi': 'MISSING',
-        'my': 'MISSING',
-        'ne': 'MISSING',
-        'id': 'MISSING',
-      },
+      'localeCoverage': db.managementLocaleCoverage(),
       'nextCursor': null,
       'supportedFilters': const ['search', 'visibility', 'locale', 'status'],
       'selectionModes': const ['EXPLICIT_IDS', 'QUERY_SNAPSHOT'],
@@ -291,6 +297,9 @@ Response? _authorize(Request request, ManagementRuntime runtime,
   final header = request.headers['authorization'] ?? '';
   final supplied = header.startsWith('Bearer ') ? header.substring(7) : '';
   if (!_constantTimeEquals(supplied, runtime.token)) {
+    if (!runtime.takeAuthFailureSlot()) {
+      return _error(429, 'RATE_LIMITED', requestId, retryAfterSeconds: 60);
+    }
     return _error(401, 'AUTHENTICATION_REQUIRED', requestId);
   }
   final requestedScope = request.headers['x-xsgo-scope'];
