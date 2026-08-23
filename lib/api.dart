@@ -12,6 +12,7 @@ import 'apple_billing.dart';
 import 'asr.dart';
 import 'billing.dart';
 import 'db.dart';
+import 'management_api.dart';
 import 'security.dart';
 import 'social_auth.dart';
 
@@ -49,7 +50,8 @@ Future<YtInfo> _youtubeInfo(String id) async {
 }
 
 /// Giữ API cũ: chỉ cần biết nhúng được hay không.
-Future<bool?> _youtubeEmbeddable(String id) async => (await _youtubeInfo(id)).ok;
+Future<bool?> _youtubeEmbeddable(String id) async =>
+    (await _youtubeInfo(id)).ok;
 
 /// Liệt kê videoId trong 1 playlist YouTube qua Data API v3 (cần biến môi
 /// trường YOUTUBE_API_KEY). Trả null nếu thiếu key; ném String nếu API lỗi
@@ -64,7 +66,8 @@ Future<List<String>?> _playlistVideoIds(String playlistId) async {
     client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     for (var page = 0; page < 8; page++) {
       // tối đa ~400 video/playlist
-      final uri = Uri.parse('https://www.googleapis.com/youtube/v3/playlistItems'
+      final uri = Uri.parse(
+          'https://www.googleapis.com/youtube/v3/playlistItems'
           '?part=contentDetails&maxResults=50&playlistId=$playlistId&key=$key'
           '${pageToken != null ? '&pageToken=$pageToken' : ''}');
       final req = await client.getUrl(uri);
@@ -135,8 +138,7 @@ void _addPlainTokens(List<Map<String, dynamic>> tokens, String sub) {
     final surface = m.group(1)!;
     final reading = m.group(2)!;
     tokens.add({'surface': surface, 'reading': reading, 'tappable': true});
-    words.add(
-        {'term': surface, 'reading': reading, 'meaning': '', 'jlpt': ''});
+    words.add({'term': surface, 'reading': reading, 'meaning': '', 'jlpt': ''});
     last = m.end;
   }
   if (last < text.length) {
@@ -185,7 +187,8 @@ List<Map<String, dynamic>> parseSubtitles(String raw) {
     if (startMs == null) continue;
     var rest = line.substring(sp + 1).trim();
     var vi = '';
-    final bar = rest.indexOf(' | '); // dấu tách bản dịch (furigana dùng | KHÔNG có khoảng trắng)
+    final bar = rest.indexOf(
+        ' | '); // dấu tách bản dịch (furigana dùng | KHÔNG có khoảng trắng)
     if (bar >= 0) {
       vi = rest.substring(bar + 3).trim();
       rest = rest.substring(0, bar).trim();
@@ -200,8 +203,9 @@ List<Map<String, dynamic>> parseSubtitles(String raw) {
     });
   }
   for (var i = 0; i < out.length; i++) {
-    out[i]['endMs'] =
-        i + 1 < out.length ? out[i + 1]['startMs'] : (out[i]['startMs'] as int) + 4000;
+    out[i]['endMs'] = i + 1 < out.length
+        ? out[i + 1]['startMs']
+        : (out[i]['startMs'] as int) + 4000;
   }
   return out;
 }
@@ -215,7 +219,8 @@ final Map<String, List<int>> _aiHits = {};
 const _aiMaxPerWindow = 40;
 const _aiWindowMs = 60 * 1000;
 
-bool _aiRateLimited(String ip) => _limited('ai:$ip', _aiMaxPerWindow, _aiWindowMs);
+bool _aiRateLimited(String ip) =>
+    _limited('ai:$ip', _aiMaxPerWindow, _aiWindowMs);
 
 /// Bộ đếm cửa sổ trượt dùng chung (rate limit theo key bất kỳ: IP, email...).
 /// Xoá toàn bộ bộ đếm tần suất. **CHỈ dùng trong test** — bộ đếm là biến cấp
@@ -352,12 +357,21 @@ Future<File?> _downloadYoutubeAudio(String ytId) async {
     // Đặt secret XSGO_PROXY=http://user:pass@host:port trên Fly.
     final proxy = Platform.environment['XSGO_PROXY'] ?? '';
     final res = await Process.run('yt-dlp', [
-      '-f', 'bestaudio/best',
-      '-x', '--audio-format', 'mp3', '--audio-quality', '5',
-      '--extractor-args', 'youtube:player_client=android,ios,tv,web',
+      '-f',
+      'bestaudio/best',
+      '-x',
+      '--audio-format',
+      'mp3',
+      '--audio-quality',
+      '5',
+      '--extractor-args',
+      'youtube:player_client=android,ios,tv,web',
       if (proxy.isNotEmpty) ...['--proxy', proxy],
-      '--no-playlist', '--no-warnings', '--quiet',
-      '-o', outTpl,
+      '--no-playlist',
+      '--no-warnings',
+      '--quiet',
+      '-o',
+      outTpl,
       'https://www.youtube.com/watch?v=$ytId',
     ]);
     if (res.exitCode != 0) {
@@ -399,13 +413,20 @@ Future<List<Map<String, dynamic>>> _fetchYoutubeCaptions(String ytId) async {
     final proxy = Platform.environment['XSGO_PROXY'] ?? '';
     final res = await Process.run('yt-dlp', [
       '--skip-download',
-      '--write-subs', '--write-auto-subs',
-      '--sub-langs', 'ja',
-      '--sub-format', 'json3',
-      '--extractor-args', 'youtube:player_client=android,ios,tv,web',
+      '--write-subs',
+      '--write-auto-subs',
+      '--sub-langs',
+      'ja',
+      '--sub-format',
+      'json3',
+      '--extractor-args',
+      'youtube:player_client=android,ios,tv,web',
       if (proxy.isNotEmpty) ...['--proxy', proxy],
-      '--no-playlist', '--no-warnings', '--quiet',
-      '-o', '${dir.path}/sub',
+      '--no-playlist',
+      '--no-warnings',
+      '--quiet',
+      '-o',
+      '${dir.path}/sub',
       'https://www.youtube.com/watch?v=$ytId',
     ]);
     final files = dir
@@ -442,10 +463,8 @@ Future<List<Map<String, dynamic>>> _fetchYoutubeCaptions(String ytId) async {
 /// - Các event là mảnh vụn cắt giữa câu (`てい` + `ます…`) → gộp lại thành câu
 ///   trọn vẹn theo dấu câu 。！？ (hoặc khi quá dài) cho dễ học.
 
-
 /// Đuôi KẾT THÚC VẾ CÂU — cắt NGAY SAU chúng nghe rất tự nhiên.
-final _endTail = RegExp(
-    r'(ます|ました|ません|ませんでした|でした|です|だった|ください|'
+final _endTail = RegExp(r'(ます|ました|ません|ませんでした|でした|です|だった|ください|'
     r'ましょう|でしょう|ですね|ますね|ますが|た|る|よ|ね|な)$');
 
 /// Đuôi NỐI VẾ — cắt sau chúng chấp nhận được (nghỉ ngắn giữa câu).
@@ -456,8 +475,7 @@ final _joinTail = RegExp(r'(て|で|が|けど|けれど|から|ので|のに|�
 /// nên cắt ở đây là cắt vào giữa một cụm đang đọc liền:
 ///   「始め | ます」「ジャパニーズ | のレーラ」「行った | 時の話」
 /// — đây chính là lỗi làm phụ đề lệch nhịp đọc.
-final _startTail = RegExp(
-    r'^(ます|ました|ません|ませんでした|でした|です|ている|ています|'
+final _startTail = RegExp(r'^(ます|ました|ません|ませんでした|でした|です|ている|ています|'
     r'ていました|た|て|られ|させ|そう|ながら|' // đuôi động từ
     r'の|を|が|は|に|へ|と|で|も|か|ね|よ|な|ら|ば|し|や|から|まで|より|'
     r'ので|のに|けど|けれど|' // trợ từ (luôn dính từ trước)
@@ -550,7 +568,8 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
       final sj = (ej['segs'] as List?) ?? const [];
       final hasText = sj.any((x) =>
           x is Map &&
-          (((x['utf8'] as String?) ?? '').replaceAll('\n', '').trim()).isNotEmpty);
+          (((x['utf8'] as String?) ?? '').replaceAll('\n', '').trim())
+              .isNotEmpty);
       if (hasText) return (ej['tStartMs'] as num?)?.round() ?? 0;
     }
     return null;
@@ -598,7 +617,12 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
       // lệ ký tự để mảnh sau vẫn khớp giọng đọc.
       final parts = _splitAfterPunct(t);
       if (parts.length == 1) {
-        words.add({'tMs': base + off, 'text': t, 'seq': words.length, 'dDurationMs': s['dDurationMs']});
+        words.add({
+          'tMs': base + off,
+          'text': t,
+          'seq': words.length,
+          'dDurationMs': s['dDurationMs']
+        });
       } else {
         // Tách nhưng không dùng fake delay 400ms nữa, chia tỉ lệ theo length
         // hoặc giữ nguyên. Vòng MeCab/Python đã chuẩn bị sẵn word-level rồi.
@@ -613,12 +637,14 @@ List<Map<String, dynamic>> parseJson3Captions(Map<String, dynamic> data) {
         }
         if (totalDur < 0) totalDur = 0;
         for (final part in parts) {
-          final shiftDur = totalDur > 0 ? (totalDur * acc / totalLen).round() : 0;
+          final shiftDur =
+              totalDur > 0 ? (totalDur * acc / totalLen).round() : 0;
           words.add({
             'tMs': base + off + shiftDur,
             'text': part,
             'seq': words.length,
-            'dDurationMs': totalDur > 0 ? (totalDur * part.length / totalLen).round() : 0,
+            'dDurationMs':
+                totalDur > 0 ? (totalDur * part.length / totalLen).round() : 0,
           });
           acc += part.length;
         }
@@ -761,7 +787,8 @@ void alignTokenTimings(List<Map<String, dynamic>> tokens, String plain,
   if (words.isEmpty || tokens.isEmpty) return;
   final joined = words.map((w) => w['text'] as String).join();
   // Bỏ furigana tags [Term|Reading] để so sánh
-  final joinedPlain = joined.replaceAllMapped(RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
+  final joinedPlain = joined.replaceAllMapped(
+      RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
   // Chỉ căn khi câu trơn khớp chuỗi từ (bỏ khoảng trắng để chịu sai lệch nhỏ).
   String norm(String s) => s.replaceAll(RegExp(r'\s+'), '');
   if (norm(joinedPlain) != norm(plain)) return;
@@ -772,7 +799,8 @@ void alignTokenTimings(List<Map<String, dynamic>> tokens, String plain,
   for (final w in words) {
     startChar.add(pos);
     startMs.add(w['tMs'] as int);
-    final textPlain = (w['text'] as String).replaceAllMapped(RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
+    final textPlain = (w['text'] as String).replaceAllMapped(
+        RegExp(r'\[([^\|\]]+)\|([^\]]+)\]'), (m) => m.group(1)!);
     pos += norm(textPlain).length;
   }
   var tokenPos = 0;
@@ -799,7 +827,6 @@ final Set<String> _bgTranslating = <String>{};
 /// Đang chạy tạo phụ đề HÀNG LOẠT (admin) — chỉ cho 1 lượt tại một thời điểm.
 bool _bulkSubsRunning = false;
 final List<int> _batchQueue = <int>[];
-
 
 /// Bản dịch THẬT hay placeholder lỗi? `ai.translate` khi fail/mock trả
 /// "[VI] <câu gốc>" (không rỗng) — tuyệt đối KHÔNG được cache thứ này, nếu
@@ -831,8 +858,12 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
         if (lang == 'id') args['transIdStatus'] = 'completed';
         if (lang == 'my') args['transMyStatus'] = 'completed';
         if (lang == 'ne') args['transNeStatus'] = 'completed';
-        db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
-        return; 
+        db.updateVideoStatus(vid,
+            transViStatus: args['transViStatus'],
+            transIdStatus: args['transIdStatus'],
+            transMyStatus: args['transMyStatus'],
+            transNeStatus: args['transNeStatus']);
+        return;
       }
       final texts = [for (final s in pending) s['text_jp'] as String];
       final out = await ai.translate(texts, lang);
@@ -852,7 +883,11 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
           if (lang == 'id') args['transIdStatus'] = 'failed';
           if (lang == 'my') args['transMyStatus'] = 'failed';
           if (lang == 'ne') args['transNeStatus'] = 'failed';
-          db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
+          db.updateVideoStatus(vid,
+              transViStatus: args['transViStatus'],
+              transIdStatus: args['transIdStatus'],
+              transMyStatus: args['transMyStatus'],
+              transNeStatus: args['transNeStatus']);
           return;
         }
         await Future.delayed(Duration(seconds: 5 * failStreak));
@@ -869,7 +904,11 @@ Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
     if (lang == 'id') args['transIdStatus'] = 'failed';
     if (lang == 'my') args['transMyStatus'] = 'failed';
     if (lang == 'ne') args['transNeStatus'] = 'failed';
-    db.updateVideoStatus(vid, transViStatus: args['transViStatus'], transIdStatus: args['transIdStatus'], transMyStatus: args['transMyStatus'], transNeStatus: args['transNeStatus']);
+    db.updateVideoStatus(vid,
+        transViStatus: args['transViStatus'],
+        transIdStatus: args['transIdStatus'],
+        transMyStatus: args['transMyStatus'],
+        transNeStatus: args['transNeStatus']);
   } finally {
     _bgTranslating.remove(key);
   }
@@ -896,18 +935,26 @@ bool blockAdminSocial({
   return !emailVerified || !adminAccountExists;
 }
 
-Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
+Router buildRouter(Db db, Ai ai, Asr asr,
+    {AppleVerifier? appleVerifier, ManagementRuntime? managementRuntime}) {
   final appleBilling =
       AppleBillingService(db, appleVerifier ?? UnconfiguredAppleVerifier());
   final r = Router();
+  r.mount(
+      '/management/xsgo/v1/',
+      buildManagementRouter(
+              db,
+              managementRuntime ??
+                  ManagementRuntime.fromEnvironment(Platform.environment))
+          .call);
 
   Response ok(Object body) => Response.ok(jsonEncode(body),
       headers: {'content-type': 'application/json; charset=utf-8'});
+
   /// [retryAfterSec] gửi header `Retry-After` — BẮT BUỘC với mọi 429 để client
   /// biết chờ bao lâu thay vì tự đoán hoặc gọi dồn lại ngay.
-  Response bad(String msg, {int code = 400, int? retryAfterSec}) => Response(code,
-      body: jsonEncode({'error': msg}),
-      headers: {
+  Response bad(String msg, {int code = 400, int? retryAfterSec}) =>
+      Response(code, body: jsonEncode({'error': msg}), headers: {
         'content-type': 'application/json; charset=utf-8',
         if (retryAfterSec != null) 'retry-after': '$retryAfterSec',
       });
@@ -927,9 +974,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   }
 
   // Email được tự cấp quyền admin (đặt qua env, mặc định admin@xsgo.app).
-  final adminEmail = (Platform.environment['XSGO_ADMIN_EMAIL'] ?? 'admin@xsgo.app')
-      .trim()
-      .toLowerCase();
+  final adminEmail =
+      (Platform.environment['XSGO_ADMIN_EMAIL'] ?? 'admin@xsgo.app')
+          .trim()
+          .toLowerCase();
 
   Map<String, dynamic> publicUser(Map<String, dynamic> u) => {
         'id': u['id'],
@@ -1108,7 +1156,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if ((p['remainingSec'] as int) < costSec) {
       return Response(429,
           body: jsonEncode({
-            'error': 'Đã hết hạn mức AI hôm nay. Nâng cấp Premium để dùng tiếp.',
+            'error':
+                'Đã hết hạn mức AI hôm nay. Nâng cấp Premium để dùng tiếp.',
             'code': 'ai_limit',
           }),
           headers: {'content-type': 'application/json'});
@@ -1219,7 +1268,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
 
   // Trang XOÁ TÀI KHOẢN công khai — Google Play BẮT BUỘC với app cho tạo tài
   // khoản: người dùng phải yêu cầu xoá được mà KHÔNG cần cài app.
-  r.get('/delete-account', (Request req) => htmlPage('Xoá tài khoản & dữ liệu', '''
+  r.get('/delete-account',
+      (Request req) => htmlPage('Xoá tài khoản & dữ liệu', '''
     <h1>Xoá tài khoản &amp; dữ liệu — XS GO</h1>
     <p>Ứng dụng: <strong>XS GO</strong> (com.xsgo.xs_go). Nhà phát triển: XS GO.</p>
     <h2>Cách 1 — xoá ngay trong ứng dụng (nhanh nhất)</h2>
@@ -1263,7 +1313,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final b = await readJson(req);
     final email = (b['email'] as String?)?.trim().toLowerCase();
     final password = b['password'] as String?;
-    if (email == null || email.isEmpty || password == null || password.length < 8) {
+    if (email == null ||
+        email.isEmpty ||
+        password == null ||
+        password.length < 8) {
       return bad('Email và mật khẩu (>= 8 ký tự) là bắt buộc');
     }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
@@ -1278,7 +1331,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         return bad('Không được phép', code: 403);
       }
     }
-    if (db.userByEmail(email) != null) return bad('Email đã tồn tại', code: 409);
+    if (db.userByEmail(email) != null)
+      return bad('Email đã tồn tại', code: 409);
     final id = db.createUser(
       email,
       hashPassword(password),
@@ -1324,7 +1378,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final b = await readJson(req);
     final provider = (b['provider'] as String?)?.trim().toLowerCase();
     final token = (b['token'] as String?)?.trim();
-    if (provider == null || provider.isEmpty || token == null || token.isEmpty) {
+    if (provider == null ||
+        provider.isEmpty ||
+        token == null ||
+        token.isEmpty) {
       return bad('Thiếu provider hoặc token');
     }
     final env = Platform.environment;
@@ -1415,8 +1472,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (res == null) {
       return bad('Chưa tra được nghĩa của từ này', code: 503);
     }
-    db.putTranslation(key, lang,
-        '${res['meaning']}' + _dictSep + '${res['reading'] ?? ''}');
+    db.putTranslation(
+        key, lang, '${res['meaning']}' + _dictSep + '${res['reading'] ?? ''}');
     return ok({
       'term': term,
       'reading': res['reading'] ?? '',
@@ -1485,7 +1542,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       final mine = v['owner_user_id'] != null && v['owner_user_id'] == uid;
       // Người xem KHÁC chủ video → tiêu đề/kênh GỐC YouTube (nếu đã lấy được);
       // chủ video vẫn thấy tên mình tự đặt.
-      final title = mine ? v['title'] : ((v['yt_title'] as String?) ?? v['title']);
+      final title =
+          mine ? v['title'] : ((v['yt_title'] as String?) ?? v['title']);
       final channel =
           mine ? v['channel'] : ((v['yt_channel'] as String?) ?? v['channel']);
       return {
@@ -1582,8 +1640,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     // Video cộng đồng xem bởi người KHÁC chủ → tiêu đề/kênh gốc YouTube.
     final vuid = authUserId(req);
     final vMine = v['owner_user_id'] != null && v['owner_user_id'] == vuid;
-    final community = (v['is_official'] as int? ?? 0) == 0 &&
-        v['owner_user_id'] != null;
+    final community =
+        (v['is_official'] as int? ?? 0) == 0 && v['owner_user_id'] != null;
     final showTitle = (community && !vMine)
         ? ((v['yt_title'] as String?) ?? v['title'])
         : v['title'];
@@ -1623,8 +1681,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
             'Nâng cấp để tự thêm video YouTube bạn thích.',
             code: 403);
       }
-      if (db.importCount(uid, dayKey()) >=
-          cfgInt('import_day_limit', 3)) {
+      if (db.importCount(uid, dayKey()) >= cfgInt('import_day_limit', 3)) {
         return bad(
             'Bạn đã nhập đủ ${cfgInt('import_day_limit', 3)} video hôm nay. '
             'Mai quay lại nhé!',
@@ -1711,12 +1768,11 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (pendingCount > 0 && !_bgTranslating.contains(key)) {
       final g = aiGuard(req);
       if (g != null) return g;
-      final gl =
-          aiLimitGuard(uid, cfgInt('ai_cost_translate_sec', 20));
+      final gl = aiLimitGuard(uid, cfgInt('ai_cost_translate_sec', 20));
       if (gl != null) return gl;
       final need = db.pendingSentences(vid, lang, limit);
-      final translated = await ai.translate(
-          [for (final s in need) s['text_jp'] as String], lang);
+      final translated = await ai
+          .translate([for (final s in need) s['text_jp'] as String], lang);
       for (var i = 0; i < need.length && i < translated.length; i++) {
         if (!_realTranslation(translated[i])) continue; // không cache lỗi
         db.cacheTranslation(need[i]['id'] as int, lang, translated[i]);
@@ -1760,7 +1816,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       return ok({'translations': texts});
     }
     if (!_supportedLangs.contains(lang)) return bad('Ngôn ngữ không hỗ trợ');
-    if (texts.length > 500) return bad('Quá nhiều chuỗi (tối đa 500)', code: 413);
+    if (texts.length > 500)
+      return bad('Quá nhiều chuỗi (tối đa 500)', code: 413);
     final result = List<String?>.filled(texts.length, null);
     final needIdx = <int>[];
     for (var i = 0; i < texts.length; i++) {
@@ -1775,7 +1832,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (needIdx.isNotEmpty) {
       final g = aiGuard(req);
       if (g != null) return g;
-      final gl = aiLimitGuard(authUserId(req), cfgInt('ai_cost_translate_sec', 20));
+      final gl =
+          aiLimitGuard(authUserId(req), cfgInt('ai_cost_translate_sec', 20));
       if (gl != null) return gl;
       final translated =
           await ai.translateTexts([for (final i in needIdx) texts[i]], lang);
@@ -2003,7 +2061,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       if (_limited('applebill-apple:u$uid', 120, 3600 * 1000)) {
         _logBilling(requestId, 'apple/verify', uid,
             transactionId: hint.isEmpty ? null : hint,
-            outcome: 'rate_limited_hourly', retryAfter: 60);
+            outcome: 'rate_limited_hourly',
+            retryAfter: 60);
         return bad('Quá nhiều yêu cầu xác minh, thử lại sau ít phút',
             code: 429, retryAfterSec: 60);
       }
@@ -2138,8 +2197,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       return bad('Giao dịch không tồn tại trên Google Play', code: 400);
     } catch (e) {
       stderr.writeln('[billing] verify lỗi: $e');
-      return bad('Không xác minh được với Google Play, thử lại sau',
-          code: 502);
+      return bad('Không xác minh được với Google Play, thử lại sau', code: 502);
     }
   });
 
@@ -2158,13 +2216,12 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       if (data != null) {
         final n = jsonDecode(utf8.decode(base64.decode(data)))
             as Map<String, dynamic>;
-        final voided =
-            n['voidedPurchaseNotification'] as Map<String, dynamic>?;
+        final voided = n['voidedPurchaseNotification'] as Map<String, dynamic>?;
         final token = ((n['subscriptionNotification']
-                    as Map<String, dynamic>?)?['purchaseToken'] ??
-                (n['oneTimeProductNotification']
-                    as Map<String, dynamic>?)?['purchaseToken'] ??
-                voided?['purchaseToken']) as String?;
+                as Map<String, dynamic>?)?['purchaseToken'] ??
+            (n['oneTimeProductNotification']
+                as Map<String, dynamic>?)?['purchaseToken'] ??
+            voided?['purchaseToken']) as String?;
         final p = token == null ? null : db.purchaseByToken(token);
         if (p != null) {
           final uid = p['user_id'] as int;
@@ -2258,7 +2315,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   r.delete('/me', (Request req) {
     final uid = authUserId(req);
     if (uid == null) return bad('Cần đăng nhập', code: 401);
-    db.deleteUser(uid); // ON DELETE CASCADE xoá luôn progress/vocab/entitlements
+    db.deleteUser(
+        uid); // ON DELETE CASCADE xoá luôn progress/vocab/entitlements
     return ok({'ok': true});
   });
 
@@ -2370,7 +2428,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     return ok({'ok': true});
   });
 
-  r.post('/admin/users/<id|[0-9]+>/entitlement', (Request req, String id) async {
+  r.post('/admin/users/<id|[0-9]+>/entitlement',
+      (Request req, String id) async {
     final g = adminGuard(req);
     if (g != null) return g;
     final uid = int.parse(id);
@@ -2559,7 +2618,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
                   'Nhập playlist cần đặt YOUTUBE_API_KEY trên server (Google Cloud → YouTube Data API v3)'
             });
           } else if (listIds.isEmpty) {
-            skipped.add({'item': tok, 'reason': 'Playlist rỗng hoặc không đọc được'});
+            skipped.add(
+                {'item': tok, 'reason': 'Playlist rỗng hoặc không đọc được'});
           } else {
             listIds.forEach(addId);
           }
@@ -2575,7 +2635,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       skipped.add({'item': tok, 'reason': 'Không nhận diện được link/ID'});
     }
     if (ids.length > 200) {
-      skipped.add({'item': '...', 'reason': 'Chỉ nhận tối đa 200 video/lần — phần dư bị bỏ'});
+      skipped.add({
+        'item': '...',
+        'reason': 'Chỉ nhận tối đa 200 video/lần — phần dư bị bỏ'
+      });
       ids.removeRange(200, ids.length);
     }
 
@@ -2599,8 +2662,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         final title = (info.title?.isNotEmpty == true) ? info.title! : ytId;
         final id = db.createVideo(
           title: title,
-          channel:
-              (info.author?.isNotEmpty == true) ? info.author! : 'XS GO',
+          channel: (info.author?.isNotEmpty == true) ? info.author! : 'XS GO',
           level: level,
           youtubeId: ytId,
           ownerUserId: null,
@@ -2701,7 +2763,6 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     return ok(db.learnStats());
   });
 
-
   /// P4 — HÀNG RÀO CHỐNG GHI ĐÈ PHỤ ĐỀ TỐT BẰNG DỮ LIỆU HỎNG/CỤT.
   ///
   /// Sự cố 22/8: nguồn phụ đề (YouTube/Groq) bị chặn IP nên có lúc trả về vài
@@ -2745,9 +2806,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       }
       return t;
     }
+
     final newSpan = span(real, 'startMs', 'endMs');
-    final curSpan = span(curReal.map((e) => e.cast<String, dynamic>()),
-        'start_ms', 'end_ms');
+    final curSpan = span(
+        curReal.map((e) => e.cast<String, dynamic>()), 'start_ms', 'end_ms');
     if (curSpan > 0 && newSpan < curSpan * 0.5) {
       return 'độ phủ thời lượng tụt mạnh: ${curSpan ~/ 1000}s → '
           '${newSpan ~/ 1000}s (dưới 50%)';
@@ -2839,11 +2901,10 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
         if (!withFuri[i].contains('[')) {
           // Nếu chưa có markup furigana, dùng mốc từ của YouTube/Whisper để chia token
           // thay vì để _parseJp gom thành 1 cục khổng lồ.
-          tokens = wordTimings.map((w) => {
-            'surface': w['text'],
-            'tappable': false,
-            'tMs': w['tMs']
-          }).toList();
+          tokens = wordTimings
+              .map((w) =>
+                  {'surface': w['text'], 'tappable': false, 'tMs': w['tMs']})
+              .toList();
           words = [];
           plain = wordTimings.map((w) => w['text'] as String).join();
         } else {
@@ -2875,13 +2936,14 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
           code: 409);
     }
     db.replaceVideoSentences(vid, sents);
-    
+
     // Đánh dấu status furigana và word timing
-    db.updateVideoStatus(vid, 
+    db.updateVideoStatus(vid,
         furiganaStatus: aiFurigana ? 'completed' : 'pending-local',
-        wordTimingStatus: alignedCount > 0 ? 'verified' : (segs.isNotEmpty ? 'estimated' : 'missing')
-    );
-    
+        wordTimingStatus: alignedCount > 0
+            ? 'verified'
+            : (segs.isNotEmpty ? 'estimated' : 'missing'));
+
     // DỊCH TRỌN VIDEO ở nền (server) — chạy tiếp sau khi đã trả lời client.
     // Bỏ hẳn khi worker đã mang bản dịch theo: không đặt `processing` (tránh
     // treo trạng thái ma) và không đốt tiền cloud AI.
@@ -2890,7 +2952,11 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     if (!serverTranslate) {
       // không làm gì — bản dịch của worker về ở vòng /furigana
     } else if (isOfficial) {
-      db.updateVideoStatus(vid, transViStatus: 'processing', transIdStatus: 'processing', transMyStatus: 'processing', transNeStatus: 'processing');
+      db.updateVideoStatus(vid,
+          transViStatus: 'processing',
+          transIdStatus: 'processing',
+          transMyStatus: 'processing',
+          transNeStatus: 'processing');
       unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
       unawaited(_translateWholeVideo(db, ai, vid, 'id'));
       unawaited(_translateWholeVideo(db, ai, vid, 'my'));
@@ -2899,7 +2965,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       db.updateVideoStatus(vid, transViStatus: 'processing');
       unawaited(_translateWholeVideo(db, ai, vid, 'vi'));
     }
-    
+
     return ok({
       'count': sents.length,
       'furigana': ai.enabled,
@@ -2916,7 +2982,9 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     db.updateVideoStatus(vid, status: 'processing', errorReason: '');
     final ytId = (v['youtube_id'] as String?) ?? '';
     if (ytId.isEmpty) {
-      db.updateVideoStatus(vid, status: 'failed', errorReason: 'Video này không có link YouTube để tạo phụ đề');
+      db.updateVideoStatus(vid,
+          status: 'failed',
+          errorReason: 'Video này không có link YouTube để tạo phụ đề');
       return bad('Video này không có link YouTube để tạo phụ đề', code: 422);
     }
 
@@ -2929,7 +2997,9 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       if (!asr.enabled) {
         final script = File('scripts/align_stable_ts.py');
         if (script.existsSync()) {
-          db.updateVideoStatus(vid, status: 'processing', errorReason: 'Đang chạy AI (stable-ts) local...');
+          db.updateVideoStatus(vid,
+              status: 'processing',
+              errorReason: 'Đang chạy AI (stable-ts) local...');
           final pr = await Process.run('bash', [
             '-c',
             '/Users/duonghong/.gemini/antigravity/brain/8f2a0f76-71a4-463c-bbc2-ee5b869b370b/venv/bin/python3 scripts/align_stable_ts.py $vid $ytId --backend-url http://127.0.0.1:8091'
@@ -2966,7 +3036,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       } catch (e) {
         final err = e.toString();
         final is403 = err.contains('403') || err.contains('Forbidden');
-        final errReason = is403 ? "YouTube 403 Forbidden (chặn IP máy chủ)" : err;
+        final errReason =
+            is403 ? "YouTube 403 Forbidden (chặn IP máy chủ)" : err;
         stderr.writeln('[SUB] tải audio lỗi (video $vid): $err');
         db.updateVideoStatus(vid, status: 'failed', errorReason: errReason);
         return bad(
@@ -3007,8 +3078,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       // CHỈ 'completed' khi trong DB thật sự có câu KHÁC câu giữ chỗ. Trước đây
       // ghi 'completed' vô điều kiện nên 4 video chỉ có "字幕はまだありません"
       // vẫn báo xong — admin tưởng đã có phụ đề.
-      final saved = db.sentences(vid).where((r) =>
-          !((r['text_jp'] as String?) ?? '').contains('字幕はまだありません'));
+      final saved = db.sentences(vid).where(
+          (r) => !((r['text_jp'] as String?) ?? '').contains('字幕はまだありません'));
       if (saved.isEmpty) {
         db.updateVideoStatus(vid,
             status: 'failed',
@@ -3071,9 +3142,9 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
           try {
             final res = await genSubtitles(vid);
             if (res.statusCode != 200) {
-              stderr.writeln(
-                  '[BULK-SUBS] video $vid bỏ qua (${res.statusCode}): '
-                  '${await res.readAsString()}');
+              stderr
+                  .writeln('[BULK-SUBS] video $vid bỏ qua (${res.statusCode}): '
+                      '${await res.readAsString()}');
             }
           } catch (e) {
             stderr.writeln('[BULK-SUBS] video $vid: $e');
@@ -3187,8 +3258,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
   // NHẬN FURIGANA LÀM SẴN Ở MÁY KHÁC: `scripts/furigana_offline.py` (SudachiPy)
   // gắn `[漢字|かな]` miễn phí, ở đây chỉ tách token lại và GIỮ mốc karaoke
   // (mốc từng từ được chuyển sang token mới theo vị trí ký tự).
-  r.post('/admin/videos/<id|[0-9]+>/furigana',
-      (Request req, String id) async {
+  r.post('/admin/videos/<id|[0-9]+>/furigana', (Request req, String id) async {
     final g = adminOrWorker(req);
     if (g != null) return g;
     final vid = int.parse(id);
@@ -3238,14 +3308,16 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       }
     }
     final rows = db.sentences(vid);
-    if (rows.isEmpty) return bad('Video chưa có phụ đề để gắn furigana', code: 422);
+    if (rows.isEmpty)
+      return bad('Video chưa có phụ đề để gắn furigana', code: 422);
     var changed = 0;
     final sents = <Map<String, dynamic>>[];
     for (final row in rows) {
       final ord = (row['ord'] as num).toInt();
-      final oldTokens = (jsonDecode(row['tokens_json'] as String? ?? '[]') as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final oldTokens =
+          (jsonDecode(row['tokens_json'] as String? ?? '[]') as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
       final ruby = byOrd[ord];
       var tokens = oldTokens;
       var words = (jsonDecode(row['words_json'] as String? ?? '[]') as List)
@@ -3315,8 +3387,7 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final vid = int.parse(id);
     final v = db.video(vid);
     if (v == null) return bad('Không tìm thấy video', code: 404);
-    final isOwner =
-        v['owner_user_id'] != null && v['owner_user_id'] == uid;
+    final isOwner = v['owner_user_id'] != null && v['owner_user_id'] == uid;
     if (!isOwner && adminGuard(req) != null) {
       return bad('Chỉ chủ video mới tạo được phụ đề cho video này', code: 403);
     }
@@ -3338,7 +3409,8 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final title = ((b['title'] as String?) ?? '').trim();
     final idRaw = b['id'];
     if (idRaw is int) {
-      if (!db.playlistExists(idRaw)) return bad('Không tìm thấy playlist', code: 404);
+      if (!db.playlistExists(idRaw))
+        return bad('Không tìm thấy playlist', code: 404);
       db.updatePlaylist(idRaw,
           title: title.isEmpty ? null : title,
           description: b['description'] as String?,
@@ -3409,10 +3481,12 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     final g = adminGuard(req);
     if (g != null) return g;
     final pid = int.parse(id);
-    if (!db.playlistExists(pid)) return bad('Không tìm thấy playlist', code: 404);
+    if (!db.playlistExists(pid))
+      return bad('Không tìm thấy playlist', code: 404);
     final b = await readJson(req);
     final vid = b['videoId'];
-    if (vid is! int || db.video(vid) == null) return bad('videoId không hợp lệ');
+    if (vid is! int || db.video(vid) == null)
+      return bad('videoId không hợp lệ');
     if (b['add'] == false) {
       db.removeVideoFromPlaylist(pid, vid);
     } else {

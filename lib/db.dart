@@ -81,7 +81,7 @@ class Db {
     _safeAddColumn('videos', 'trans_id_status', 'TEXT');
     _safeAddColumn('videos', 'trans_my_status', 'TEXT');
     _safeAddColumn('videos', 'trans_ne_status', 'TEXT');
-    
+
     // Video seed (owner null) mặc nhiên là chính thức.
     _db.execute(
         'UPDATE videos SET is_official = 1 WHERE owner_user_id IS NULL AND is_official = 0');
@@ -274,8 +274,8 @@ class Db {
         PRIMARY KEY (store, environment, transaction_id)
       );
     ''');
-    _safeAddColumn('store_transactions', 'state_changed_at',
-        'INTEGER NOT NULL DEFAULT 0');
+    _safeAddColumn(
+        'store_transactions', 'state_changed_at', 'INTEGER NOT NULL DEFAULT 0');
     _db.execute('CREATE INDEX IF NOT EXISTS idx_store_tx_original '
         'ON store_transactions(store, environment, original_transaction_id)');
     _db.execute('CREATE INDEX IF NOT EXISTS idx_store_tx_account '
@@ -395,9 +395,9 @@ class Db {
     final active30 = _db.select(
         'SELECT COUNT(DISTINCT user_id) c FROM watch_history WHERE last_seen > ?',
         [now - 30 * 86400000]).first['c'];
-    final topVideos = _db.select(
-        'SELECT title, channel, COUNT(*) views, SUM(done) dones '
-        'FROM watch_history GROUP BY vkey ORDER BY views DESC LIMIT 10');
+    final topVideos =
+        _db.select('SELECT title, channel, COUNT(*) views, SUM(done) dones '
+            'FROM watch_history GROUP BY vkey ORDER BY views DESC LIMIT 10');
     return {
       'active7d': active7,
       'active30d': active30,
@@ -411,8 +411,7 @@ class Db {
   /// - Bỏ qua video ĐÃ THỬ trong 24h (subs_attempted_at): video hỏng vĩnh viễn
   ///   (không CC + YouTube chặn tải audio) không chiếm đầu hàng mãi.
   List<Map<String, dynamic>> videosMissingSubs({int limit = 50}) {
-    final dayAgo =
-        DateTime.now().millisecondsSinceEpoch - 24 * 3600 * 1000;
+    final dayAgo = DateTime.now().millisecondsSinceEpoch - 24 * 3600 * 1000;
     final r = _db.select('''
       SELECT v.id, v.title, v.youtube_id,
              (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
@@ -432,29 +431,55 @@ class Db {
         [DateTime.now().millisecondsSinceEpoch, videoId]);
   }
 
-  void updateVideoStatus(int videoId, {
-    String? status, 
-    String? errorReason, 
-    String? subsSource,
-    String? wordTimingStatus,
-    String? furiganaStatus,
-    String? transViStatus,
-    String? transIdStatus,
-    String? transMyStatus,
-    String? transNeStatus
-  }) {
+  void updateVideoStatus(int videoId,
+      {String? status,
+      String? errorReason,
+      String? subsSource,
+      String? wordTimingStatus,
+      String? furiganaStatus,
+      String? transViStatus,
+      String? transIdStatus,
+      String? transMyStatus,
+      String? transNeStatus}) {
     final sets = <String>[];
     final args = <Object?>[];
-    if (status != null) { sets.add('status = ?'); args.add(status); }
-    if (errorReason != null) { sets.add('error_reason = ?'); args.add(errorReason); }
-    if (subsSource != null) { sets.add('subs_source = ?'); args.add(subsSource); }
-    if (wordTimingStatus != null) { sets.add('word_timing_status = ?'); args.add(wordTimingStatus); }
-    if (furiganaStatus != null) { sets.add('furigana_status = ?'); args.add(furiganaStatus); }
-    if (transViStatus != null) { sets.add('trans_vi_status = ?'); args.add(transViStatus); }
-    if (transIdStatus != null) { sets.add('trans_id_status = ?'); args.add(transIdStatus); }
-    if (transMyStatus != null) { sets.add('trans_my_status = ?'); args.add(transMyStatus); }
-    if (transNeStatus != null) { sets.add('trans_ne_status = ?'); args.add(transNeStatus); }
-    
+    if (status != null) {
+      sets.add('status = ?');
+      args.add(status);
+    }
+    if (errorReason != null) {
+      sets.add('error_reason = ?');
+      args.add(errorReason);
+    }
+    if (subsSource != null) {
+      sets.add('subs_source = ?');
+      args.add(subsSource);
+    }
+    if (wordTimingStatus != null) {
+      sets.add('word_timing_status = ?');
+      args.add(wordTimingStatus);
+    }
+    if (furiganaStatus != null) {
+      sets.add('furigana_status = ?');
+      args.add(furiganaStatus);
+    }
+    if (transViStatus != null) {
+      sets.add('trans_vi_status = ?');
+      args.add(transViStatus);
+    }
+    if (transIdStatus != null) {
+      sets.add('trans_id_status = ?');
+      args.add(transIdStatus);
+    }
+    if (transMyStatus != null) {
+      sets.add('trans_my_status = ?');
+      args.add(transMyStatus);
+    }
+    if (transNeStatus != null) {
+      sets.add('trans_ne_status = ?');
+      args.add(transNeStatus);
+    }
+
     if (sets.isEmpty) return;
     args.add(videoId);
     _db.execute('UPDATE videos SET ${sets.join(', ')} WHERE id = ?', args);
@@ -480,13 +505,11 @@ class Db {
 
   // ---------------- Seed ----------------
 
-
   void _seedIfEmpty() {
     // Chỉ seed ĐÚNG MỘT LẦN trong đời DB (gate bằng cờ config 'seeded').
     // Nếu chỉ dựa COUNT==0 thì sau khi admin "dọn sạch kho" bằng xoá hàng loạt,
     // lần restart kế tiếp video demo (có cả placeholder) sẽ tự mọc lại.
-    final seeded = _db.select(
-        "SELECT value FROM config WHERE key = 'seeded'");
+    final seeded = _db.select("SELECT value FROM config WHERE key = 'seeded'");
     if (seeded.isNotEmpty && seeded.first['value'] == '1') return;
     final n = _db.select('SELECT COUNT(*) c FROM videos').first['c'] as int;
     if (n > 0) {
@@ -535,8 +558,8 @@ class Db {
     return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
   }
 
-  int createUser(String email, String passwordHash, String nativeLang,
-      String level) {
+  int createUser(
+      String email, String passwordHash, String nativeLang, String level) {
     _db.execute(
       'INSERT INTO users (email, password, native_lang, level, created_at) VALUES (?,?,?,?,?)',
       [
@@ -570,8 +593,8 @@ class Db {
   }
 
   void setUserDisabled(int userId, bool disabled) {
-    _db.execute(
-        'UPDATE users SET disabled = ? WHERE id = ?', [disabled ? 1 : 0, userId]);
+    _db.execute('UPDATE users SET disabled = ? WHERE id = ?',
+        [disabled ? 1 : 0, userId]);
   }
 
   /// Xoá tài khoản + TOÀN BỘ dữ liệu người dùng.
@@ -596,8 +619,7 @@ class Db {
         _db.execute('DELETE FROM $t WHERE user_id = ?', [userId]);
       }
       // Chặn/bị chặn 2 chiều.
-      _db.execute(
-          'DELETE FROM user_blocks WHERE user_id = ? OR blocked_id = ?',
+      _db.execute('DELETE FROM user_blocks WHERE user_id = ? OR blocked_id = ?',
           [userId, userId]);
       // Báo cáo do người này gửi (reporter_id không có FK).
       _db.execute('DELETE FROM video_reports WHERE reporter_id = ?', [userId]);
@@ -673,16 +695,15 @@ class Db {
   }
 
   void revokeEntitlement(int userId, String courseKey) {
-    _db.execute(
-        'DELETE FROM entitlements WHERE user_id = ? AND course_key = ?',
+    _db.execute('DELETE FROM entitlements WHERE user_id = ? AND course_key = ?',
         [userId, courseKey]);
   }
 
   // ---------------- Google Play purchases ----------------
 
   Map<String, dynamic>? purchaseByToken(String token) {
-    final r = _db.select(
-        'SELECT * FROM purchases WHERE purchase_token = ?', [token]);
+    final r =
+        _db.select('SELECT * FROM purchases WHERE purchase_token = ?', [token]);
     return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
   }
 
@@ -827,9 +848,7 @@ class Db {
     required int stateChangedAt,
   }) {
     final existing = storeTransaction(
-        store: store,
-        environment: environment,
-        transactionId: transactionId);
+        store: store, environment: environment, transactionId: transactionId);
     if (existing != null &&
         (existing['user_id'] != userId ||
             existing['account_token'] != accountToken ||
@@ -863,9 +882,18 @@ class Db {
         'product_id=?, entitlement_key=?, '
         'state_changed_at=?, updated_at=? WHERE store=? AND environment=? '
         'AND original_transaction_id=?',
-        [status, expiresAt, revokedAt, productId, entitlementKey,
-          stateChangedAt, now, store, environment,
-          originalTransactionId]);
+        [
+          status,
+          expiresAt,
+          revokedAt,
+          productId,
+          entitlementKey,
+          stateChangedAt,
+          now,
+          store,
+          environment,
+          originalTransactionId
+        ]);
     _db.execute(
         'INSERT INTO store_transactions '
         '(store,environment,transaction_id,original_transaction_id,user_id,'
@@ -928,8 +956,16 @@ class Db {
         'UPDATE store_transactions SET status=?, expires_at=?, revoked_at=?, '
         'state_changed_at=?, updated_at=? WHERE store=? AND environment=? '
         'AND original_transaction_id=?',
-        [status, expiresAt, revokedAt, stateChangedAt, now, store, environment,
-          originalTransactionId]);
+        [
+          status,
+          expiresAt,
+          revokedAt,
+          stateChangedAt,
+          now,
+          store,
+          environment,
+          originalTransactionId
+        ]);
     _db.execute(
         'INSERT INTO store_transactions '
         '(store,environment,transaction_id,original_transaction_id,user_id,'
@@ -977,17 +1013,24 @@ class Db {
         'AND original_transaction_id=? AND entitlement_key=? '
         'ORDER BY state_changed_at DESC LIMIT 1',
         [store, environment, userId, originalTransactionId, entitlementKey]);
-    final current = rows.isEmpty
-        ? null
-        : Map<String, dynamic>.from(rows.first);
+    final current = rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
     if (!_newerStoreState(current, stateChangedAt, status)) return false;
     final now = DateTime.now().millisecondsSinceEpoch;
     _db.execute(
         'UPDATE store_entitlement_grants SET status=?, expires_at=?, '
         'state_changed_at=?, updated_at=? WHERE store=? AND environment=? '
         'AND user_id=? AND original_transaction_id=? AND entitlement_key=?',
-        [status, expiresAt, stateChangedAt, now, store, environment, userId,
-          originalTransactionId, entitlementKey]);
+        [
+          status,
+          expiresAt,
+          stateChangedAt,
+          now,
+          store,
+          environment,
+          userId,
+          originalTransactionId,
+          entitlementKey
+        ]);
     _db.execute(
         'INSERT INTO store_entitlement_grants '
         '(store,environment,transaction_id,original_transaction_id,user_id,'
@@ -997,8 +1040,18 @@ class Db {
         'DO UPDATE SET original_transaction_id=excluded.original_transaction_id, '
         'status=excluded.status, expires_at=excluded.expires_at, '
         'state_changed_at=excluded.state_changed_at, updated_at=excluded.updated_at',
-        [store, environment, transactionId, originalTransactionId, userId,
-          entitlementKey, status, expiresAt, stateChangedAt, now]);
+        [
+          store,
+          environment,
+          transactionId,
+          originalTransactionId,
+          userId,
+          entitlementKey,
+          status,
+          expiresAt,
+          stateChangedAt,
+          now
+        ]);
     return true;
   }
 
@@ -1033,8 +1086,18 @@ class Db {
         '(store,environment,event_id,event_type,payload_hash,signed_payload,'
         'signed_at,status,attempts,created_at,updated_at) '
         'VALUES (?,?,?,?,?,?,?,?,1,?,?)',
-        [store, environment, eventId, eventType, payloadHash, signedPayload,
-          signedAt, 'processing', now, now]);
+        [
+          store,
+          environment,
+          eventId,
+          eventType,
+          payloadHash,
+          signedPayload,
+          signedAt,
+          'processing',
+          now,
+          now
+        ]);
     return true;
   }
 
@@ -1098,7 +1161,8 @@ class Db {
     final u = userById(userId);
     if (u == null) return false;
     if (((u['trial_used'] as int?) ?? 0) == 1) return false;
-    _db.execute('UPDATE users SET premium_until = ?, trial_used = 1 WHERE id = ?',
+    _db.execute(
+        'UPDATE users SET premium_until = ?, trial_used = 1 WHERE id = ?',
         [untilMs, userId]);
     return true;
   }
@@ -1126,8 +1190,8 @@ class Db {
   }
 
   void setConfig(String key, String value) {
-    _db.execute(
-        'INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)', [key, value]);
+    _db.execute('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)',
+        [key, value]);
   }
 
   // ---------------- Admin: stats ----------------
@@ -1138,8 +1202,7 @@ class Db {
     return {
       'users': count('SELECT COUNT(*) FROM users'),
       'admins': count("SELECT COUNT(*) FROM users WHERE role = 'admin'"),
-      'premiumUsers':
-          count('SELECT COUNT(DISTINCT user_id) FROM entitlements'),
+      'premiumUsers': count('SELECT COUNT(DISTINCT user_id) FROM entitlements'),
       'videos': count('SELECT COUNT(*) FROM videos'),
       'userVideos':
           count('SELECT COUNT(*) FROM videos WHERE owner_user_id IS NOT NULL'),
@@ -1164,7 +1227,8 @@ class Db {
     final byProvider = _db.select(
         'SELECT * FROM users WHERE provider = ? AND provider_id = ?',
         [provider, providerId]);
-    if (byProvider.isNotEmpty) return Map<String, dynamic>.from(byProvider.first);
+    if (byProvider.isNotEmpty)
+      return Map<String, dynamic>.from(byProvider.first);
 
     // CHỈ tin email khi nhà cung cấp KHẲNG ĐỊNH đã xác minh. Không xác minh →
     // coi như không có email: vừa không gộp tài khoản, vừa KHÔNG ghi email đó
@@ -1185,8 +1249,7 @@ class Db {
       }
     }
 
-    final finalEmail =
-        trusted ? email : '${provider}_$providerId@xsgo.social';
+    final finalEmail = trusted ? email : '${provider}_$providerId@xsgo.social';
     _db.execute(
       'INSERT INTO users (email, password, native_lang, level, provider, provider_id, created_at) VALUES (?,?,?,?,?,?,?)',
       [
@@ -1224,7 +1287,8 @@ class Db {
   /// chưa bị ẩn, chủ video không nằm trong danh sách mình đã chặn.
   /// Video cộng đồng LỌC THEO NGÔN NGỮ: chỉ hiện video do học viên CÙNG
   /// ngôn ngữ mẹ đẻ [lang] đăng (video của chính mình luôn thấy).
-  List<Map<String, dynamic>> communityVideos(int? userId, {String lang = 'vi'}) {
+  List<Map<String, dynamic>> communityVideos(int? userId,
+      {String lang = 'vi'}) {
     final r = _db.select(
         'SELECT v.id,v.title,v.channel,v.level,v.color,v.youtube_id,'
         'v.duration_ms,v.is_official,v.owner_user_id,v.yt_title,v.yt_channel '
@@ -1352,6 +1416,55 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  /// Read model phân trang cho management API. Đây vẫn đọc trực tiếp bảng
+  /// canonical; không tạo catalog mirror hoặc authority thứ hai.
+  List<Map<String, dynamic>> managementVideos({
+    int? beforeId,
+    int limit = 20,
+    String? search,
+    String? status,
+    String? visibility,
+  }) {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (beforeId != null) {
+      where.add('v.id < ?');
+      args.add(beforeId);
+    }
+    if (search != null && search.isNotEmpty) {
+      where.add('(v.title LIKE ? OR v.channel LIKE ? OR v.youtube_id LIKE ?)');
+      final pattern = '%$search%';
+      args.addAll([pattern, pattern, pattern]);
+    }
+    if (status != null && status.isNotEmpty) {
+      where.add('v.status = ?');
+      args.add(status);
+    }
+    switch (visibility) {
+      case 'PRIVATE':
+        where.add('v.is_official = 0 AND v.owner_user_id IS NOT NULL');
+      case 'PUBLIC':
+        where.add('v.is_official = 1 AND v.hidden = 0');
+      case 'HIDDEN':
+        where.add('v.hidden = 1');
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    args.add(limit);
+    final rows = _db.select('''
+      SELECT v.id, v.title, v.channel, v.level, v.youtube_id, v.duration_ms,
+             v.owner_user_id, v.is_official, v.hidden, v.status,
+             v.error_reason, v.subs_source, v.word_timing_status,
+             v.furigana_status, v.trans_vi_status, v.trans_id_status,
+             v.trans_my_status, v.trans_ne_status,
+             (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
+      FROM videos v
+      $clause
+      ORDER BY v.id DESC
+      LIMIT ?
+    ''', args);
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   Map<String, dynamic>? video(int id) {
     final r = _db.select('''
       SELECT v.*, 
@@ -1423,8 +1536,8 @@ class Db {
 
   /// Lưu bản dịch đã sinh cho một câu (cache theo ngôn ngữ).
   void cacheTranslation(int sentenceId, String lang, String text) {
-    final r = _db
-        .select('SELECT translations_json FROM sentences WHERE id = ?', [sentenceId]);
+    final r = _db.select(
+        'SELECT translations_json FROM sentences WHERE id = ?', [sentenceId]);
     if (r.isEmpty) return;
     final map = Map<String, dynamic>.from(
         jsonDecode(r.first['translations_json'] as String) as Map);
@@ -1436,8 +1549,7 @@ class Db {
   // ---------------- Progress ----------------
 
   Map<String, dynamic> progress(int userId) {
-    final r =
-        _db.select('SELECT * FROM progress WHERE user_id = ?', [userId]);
+    final r = _db.select('SELECT * FROM progress WHERE user_id = ?', [userId]);
     if (r.isEmpty) {
       _db.execute('INSERT INTO progress (user_id) VALUES (?)', [userId]);
       return progress(userId);
@@ -1468,20 +1580,27 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
-  int vocabCount(int userId) =>
-      _db.select('SELECT COUNT(*) c FROM vocab WHERE user_id = ?', [userId])
-          .first['c'] as int;
+  int vocabCount(int userId) => _db.select(
+          'SELECT COUNT(*) c FROM vocab WHERE user_id = ?', [userId]).first['c']
+      as int;
 
   /// Thêm từ; nếu đã có (cùng term) thì trả về bản cũ, không tạo trùng.
-  Map<String, dynamic> addVocab(int userId, String term, String reading,
-      String meaning, String jlpt) {
+  Map<String, dynamic> addVocab(
+      int userId, String term, String reading, String meaning, String jlpt) {
     final dup = _db.select(
         'SELECT id, term, reading, meaning, jlpt FROM vocab WHERE user_id = ? AND term = ?',
         [userId, term]);
     if (dup.isNotEmpty) return Map<String, dynamic>.from(dup.first);
     _db.execute(
       'INSERT INTO vocab (user_id, term, reading, meaning, jlpt, created_at) VALUES (?,?,?,?,?,?)',
-      [userId, term, reading, meaning, jlpt, DateTime.now().millisecondsSinceEpoch],
+      [
+        userId,
+        term,
+        reading,
+        meaning,
+        jlpt,
+        DateTime.now().millisecondsSinceEpoch
+      ],
     );
     final id = _db.lastInsertRowId;
     return {
@@ -1551,7 +1670,18 @@ class Db {
   }) {
     _db.execute(
       'INSERT INTO videos (title, channel, level, color, youtube_id, duration_ms, owner_user_id, is_official, yt_title, yt_channel) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [title, channel, level, 0xFF0EA5E9, youtubeId, 0, ownerUserId, official ? 1 : 0, ytTitle, ytChannel],
+      [
+        title,
+        channel,
+        level,
+        0xFF0EA5E9,
+        youtubeId,
+        0,
+        ownerUserId,
+        official ? 1 : 0,
+        ytTitle,
+        ytChannel
+      ],
     );
     final vid = _db.lastInsertRowId;
     _db.execute(
@@ -1657,8 +1787,15 @@ class Db {
       String section = 'home'}) {
     _db.execute(
       'INSERT INTO playlists (title, description, level, color, position, section, created_at) VALUES (?,?,?,?,?,?,?)',
-      [title, description, level, color, position, section,
-        DateTime.now().millisecondsSinceEpoch],
+      [
+        title,
+        description,
+        level,
+        color,
+        position,
+        section,
+        DateTime.now().millisecondsSinceEpoch
+      ],
     );
     return _db.lastInsertRowId;
   }
@@ -1795,8 +1932,13 @@ class Db {
   /// pipeline `status`, `error_reason`... mà DB cũ không có).
   Map<String, dynamic> mergeFromIncoming(String path, {bool apply = false}) {
     final counts = <String, int>{
-      'users': 0, 'videos': 0, 'sentences': 0, 'playlists': 0,
-      'playlist_videos': 0, 'progress': 0, 'translation_cache': 0,
+      'users': 0,
+      'videos': 0,
+      'sentences': 0,
+      'playlists': 0,
+      'playlist_videos': 0,
+      'progress': 0,
+      'translation_cache': 0,
     };
     final conflicts = <String>[];
     if (!File(path).existsSync()) return {'error': 'Không thấy file $path'};
@@ -1816,8 +1958,8 @@ class Db {
 
     /// Dựng `INSERT INTO t (cols) SELECT ... FROM old.t WHERE <where>`.
     /// [override] : cột nào lấy giá trị truyền vào thay vì copy từ DB cũ.
-    void copyRow(String table, List<String> cols,
-        Map<String, Object?> override, String where, List<Object?> whereArgs) {
+    void copyRow(String table, List<String> cols, Map<String, Object?> override,
+        String where, List<Object?> whereArgs) {
       final names = <String>[];
       final exprs = <String>[];
       final args = <Object?>[];
@@ -1892,8 +2034,10 @@ class Db {
         liveYt[vkey(r['youtube_id'] as String?, r['title'] as String?,
             r['channel'] as String?)] = r['id'] as int;
       }
-      final liveVidIds =
-          _db.select('SELECT id FROM videos').map((r) => r['id'] as int).toSet();
+      final liveVidIds = _db
+          .select('SELECT id FROM videos')
+          .map((r) => r['id'] as int)
+          .toSet();
       final realSubs = _db
           .select("SELECT DISTINCT video_id v FROM old.sentences "
               "WHERE text_jp NOT LIKE '%字幕はまだありません%'")
@@ -1912,7 +2056,8 @@ class Db {
         final hit = liveYt[key];
         if (hit != null) {
           vmap[oldId] = hit;
-          conflicts.add('video $key đã có (#$hit) → bỏ qua, giữ phụ đề đang chạy');
+          conflicts
+              .add('video $key đã có (#$hit) → bỏ qua, giữ phụ đề đang chạy');
           continue;
         }
         final newId = liveVidIds.contains(oldId)
@@ -1937,7 +2082,8 @@ class Db {
 
       // ---- sentences: CHỈ cho video mới chèn (không đụng phụ đề đang chạy) ----
       final sentCols = common('sentences')..remove('id');
-      for (final r in _db.select('SELECT id, video_id FROM old.sentences ORDER BY id')) {
+      for (final r
+          in _db.select('SELECT id, video_id FROM old.sentences ORDER BY id')) {
         final v = vmap[r['video_id'] as int];
         if (v == null || !newVideoIds.contains(v)) continue;
         counts['sentences'] = counts['sentences']! + 1;
@@ -1953,8 +2099,10 @@ class Db {
         livePl[((r['title'] as String?) ?? '').trim().toLowerCase()] =
             r['id'] as int;
       }
-      final livePlIds =
-          _db.select('SELECT id FROM playlists').map((r) => r['id'] as int).toSet();
+      final livePlIds = _db
+          .select('SELECT id FROM playlists')
+          .map((r) => r['id'] as int)
+          .toSet();
       final pmap = <int, int>{};
       for (final r in _db.select('SELECT id,title FROM old.playlists')) {
         final oldId = r['id'] as int;
@@ -1971,7 +2119,8 @@ class Db {
         pmap[oldId] = newId;
         livePlIds.add(newId);
         counts['playlists'] = counts['playlists']! + 1;
-        if (apply) copyRow('playlists', plCols, {'id': newId}, 'id = ?', [oldId]);
+        if (apply)
+          copyRow('playlists', plCols, {'id': newId}, 'id = ?', [oldId]);
       }
 
       // ---- playlist_videos ----
@@ -1983,15 +2132,18 @@ class Db {
           .select('SELECT playlist_id p, video_id v FROM playlist_videos')) {
         pvSeen.add('${r['p']}:${r['v']}');
       }
-      for (final r
-          in _db.select('SELECT playlist_id, video_id FROM old.playlist_videos')) {
+      for (final r in _db
+          .select('SELECT playlist_id, video_id FROM old.playlist_videos')) {
         final p = pmap[r['playlist_id'] as int];
         final v = vmap[r['video_id'] as int];
         if (p == null || v == null || pvSeen.contains('$p:$v')) continue;
         pvSeen.add('$p:$v');
         counts['playlist_videos'] = counts['playlist_videos']! + 1;
         if (apply) {
-          copyRow('playlist_videos', pvCols, {'playlist_id': p, 'video_id': v},
+          copyRow(
+              'playlist_videos',
+              pvCols,
+              {'playlist_id': p, 'video_id': v},
               'playlist_id = ? AND video_id = ?',
               [r['playlist_id'], r['video_id']]);
         }
@@ -2019,9 +2171,10 @@ class Db {
       }
 
       // ---- translation_cache: khoá (hash,lang); trùng thì giữ bản đang chạy ----
-      counts['translation_cache'] = _db.select(
-          'SELECT COUNT(*) c FROM old.translation_cache o WHERE NOT EXISTS '
-          '(SELECT 1 FROM translation_cache t WHERE t.hash=o.hash AND t.lang=o.lang)')
+      counts['translation_cache'] = _db
+          .select(
+              'SELECT COUNT(*) c FROM old.translation_cache o WHERE NOT EXISTS '
+              '(SELECT 1 FROM translation_cache t WHERE t.hash=o.hash AND t.lang=o.lang)')
           .first['c'] as int;
       if (apply) {
         _db.execute(
@@ -2081,46 +2234,120 @@ const _seedVideos = <_SeedVideo>[
     17000,
     null,
     [
-      _SeedSentence(0, 3000, 'お早うございます。', [
-        {'surface': 'お早う', 'reading': 'おはよう', 'tappable': true},
-        {'surface': 'ございます', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': 'お早う', 'reading': 'おはよう', 'meaning': 'chào buổi sáng (thân mật)', 'jlpt': 'N5'},
-        {'term': 'ございます', 'reading': 'ございます', 'meaning': 'kính ngữ, thể lịch sự', 'jlpt': 'N5'},
-      ], 'Chào buổi sáng ạ.'),
-      _SeedSentence(3000, 7000, '初めまして、田中です。', [
-        {'surface': '初めまして', 'reading': 'はじめまして', 'tappable': true},
-        {'surface': '、', 'tappable': false},
-        {'surface': '田中', 'reading': 'たなか', 'tappable': true},
-        {'surface': 'です', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': '初めまして', 'reading': 'はじめまして', 'meaning': 'rất vui được gặp (lần đầu)', 'jlpt': 'N5'},
-        {'term': '田中', 'reading': 'たなか', 'meaning': 'Tanaka (tên người)', 'jlpt': 'N5'},
-        {'term': 'です', 'reading': 'です', 'meaning': 'là (thể lịch sự)', 'jlpt': 'N5'},
-      ], 'Rất vui được gặp bạn, tôi là Tanaka.'),
-      _SeedSentence(7000, 12000, '日本語を勉強しています。', [
-        {'surface': '日本語', 'reading': 'にほんご', 'tappable': true},
-        {'surface': 'を', 'tappable': false},
-        {'surface': '勉強', 'reading': 'べんきょう', 'tappable': true},
-        {'surface': 'して', 'tappable': false},
-        {'surface': 'います', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': '日本語', 'reading': 'にほんご', 'meaning': 'tiếng Nhật', 'jlpt': 'N5'},
-        {'term': '勉強', 'reading': 'べんきょう', 'meaning': 'học tập, học hành', 'jlpt': 'N5'},
-        {'term': 'しています', 'reading': 'しています', 'meaning': 'đang làm (thể tiếp diễn)', 'jlpt': 'N5'},
-      ], 'Tôi đang học tiếng Nhật.'),
-      _SeedSentence(12000, 17000, 'よろしくお願いします。', [
-        {'surface': 'よろしく', 'tappable': true},
-        {'surface': 'お願い', 'reading': 'おねがい', 'tappable': true},
-        {'surface': 'します', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': 'よろしく', 'reading': 'よろしく', 'meaning': 'mong được giúp đỡ / chiếu cố', 'jlpt': 'N5'},
-        {'term': 'お願いします', 'reading': 'おねがいします', 'meaning': 'xin nhờ, làm ơn', 'jlpt': 'N5'},
-      ], 'Rất mong được giúp đỡ.'),
+      _SeedSentence(
+          0,
+          3000,
+          'お早うございます。',
+          [
+            {'surface': 'お早う', 'reading': 'おはよう', 'tappable': true},
+            {'surface': 'ございます', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': 'お早う',
+              'reading': 'おはよう',
+              'meaning': 'chào buổi sáng (thân mật)',
+              'jlpt': 'N5'
+            },
+            {
+              'term': 'ございます',
+              'reading': 'ございます',
+              'meaning': 'kính ngữ, thể lịch sự',
+              'jlpt': 'N5'
+            },
+          ],
+          'Chào buổi sáng ạ.'),
+      _SeedSentence(
+          3000,
+          7000,
+          '初めまして、田中です。',
+          [
+            {'surface': '初めまして', 'reading': 'はじめまして', 'tappable': true},
+            {'surface': '、', 'tappable': false},
+            {'surface': '田中', 'reading': 'たなか', 'tappable': true},
+            {'surface': 'です', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': '初めまして',
+              'reading': 'はじめまして',
+              'meaning': 'rất vui được gặp (lần đầu)',
+              'jlpt': 'N5'
+            },
+            {
+              'term': '田中',
+              'reading': 'たなか',
+              'meaning': 'Tanaka (tên người)',
+              'jlpt': 'N5'
+            },
+            {
+              'term': 'です',
+              'reading': 'です',
+              'meaning': 'là (thể lịch sự)',
+              'jlpt': 'N5'
+            },
+          ],
+          'Rất vui được gặp bạn, tôi là Tanaka.'),
+      _SeedSentence(
+          7000,
+          12000,
+          '日本語を勉強しています。',
+          [
+            {'surface': '日本語', 'reading': 'にほんご', 'tappable': true},
+            {'surface': 'を', 'tappable': false},
+            {'surface': '勉強', 'reading': 'べんきょう', 'tappable': true},
+            {'surface': 'して', 'tappable': false},
+            {'surface': 'います', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': '日本語',
+              'reading': 'にほんご',
+              'meaning': 'tiếng Nhật',
+              'jlpt': 'N5'
+            },
+            {
+              'term': '勉強',
+              'reading': 'べんきょう',
+              'meaning': 'học tập, học hành',
+              'jlpt': 'N5'
+            },
+            {
+              'term': 'しています',
+              'reading': 'しています',
+              'meaning': 'đang làm (thể tiếp diễn)',
+              'jlpt': 'N5'
+            },
+          ],
+          'Tôi đang học tiếng Nhật.'),
+      _SeedSentence(
+          12000,
+          17000,
+          'よろしくお願いします。',
+          [
+            {'surface': 'よろしく', 'tappable': true},
+            {'surface': 'お願い', 'reading': 'おねがい', 'tappable': true},
+            {'surface': 'します', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': 'よろしく',
+              'reading': 'よろしく',
+              'meaning': 'mong được giúp đỡ / chiếu cố',
+              'jlpt': 'N5'
+            },
+            {
+              'term': 'お願いします',
+              'reading': 'おねがいします',
+              'meaning': 'xin nhờ, làm ơn',
+              'jlpt': 'N5'
+            },
+          ],
+          'Rất mong được giúp đỡ.'),
     ],
   ),
   _SeedVideo(
@@ -2131,22 +2358,44 @@ const _seedVideos = <_SeedVideo>[
     9000,
     null,
     [
-      _SeedSentence(0, 4000, 'お世話になっております。', [
-        {'surface': 'お世話', 'reading': 'おせわ', 'tappable': true},
-        {'surface': 'になっております', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': 'お世話', 'reading': 'おせわ', 'meaning': 'sự chăm sóc, giúp đỡ', 'jlpt': 'N3'},
-      ], 'Cảm ơn anh/chị đã luôn giúp đỡ.'),
-      _SeedSentence(4000, 9000, '本日はよろしくお願いいたします。', [
-        {'surface': '本日', 'reading': 'ほんじつ', 'tappable': true},
-        {'surface': 'は', 'tappable': false},
-        {'surface': 'よろしく', 'tappable': true},
-        {'surface': 'お願いいたします', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': '本日', 'reading': 'ほんじつ', 'meaning': 'hôm nay (trang trọng)', 'jlpt': 'N3'},
-      ], 'Hôm nay rất mong được hợp tác.'),
+      _SeedSentence(
+          0,
+          4000,
+          'お世話になっております。',
+          [
+            {'surface': 'お世話', 'reading': 'おせわ', 'tappable': true},
+            {'surface': 'になっております', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': 'お世話',
+              'reading': 'おせわ',
+              'meaning': 'sự chăm sóc, giúp đỡ',
+              'jlpt': 'N3'
+            },
+          ],
+          'Cảm ơn anh/chị đã luôn giúp đỡ.'),
+      _SeedSentence(
+          4000,
+          9000,
+          '本日はよろしくお願いいたします。',
+          [
+            {'surface': '本日', 'reading': 'ほんじつ', 'tappable': true},
+            {'surface': 'は', 'tappable': false},
+            {'surface': 'よろしく', 'tappable': true},
+            {'surface': 'お願いいたします', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': '本日',
+              'reading': 'ほんじつ',
+              'meaning': 'hôm nay (trang trọng)',
+              'jlpt': 'N3'
+            },
+          ],
+          'Hôm nay rất mong được hợp tác.'),
     ],
   ),
   // Video có YouTube thật để test player. ⚠️ youtubeId là PLACEHOLDER (video
@@ -2159,23 +2408,50 @@ const _seedVideos = <_SeedVideo>[
     17000,
     'dQw4w9WgXcQ',
     [
-      _SeedSentence(0, 3000, 'お早うございます。', [
-        {'surface': 'お早う', 'reading': 'おはよう', 'tappable': true},
-        {'surface': 'ございます', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': 'お早う', 'reading': 'おはよう', 'meaning': 'chào buổi sáng', 'jlpt': 'N5'},
-      ], 'Chào buổi sáng ạ.'),
-      _SeedSentence(3000, 8000, '日本語を勉強しています。', [
-        {'surface': '日本語', 'reading': 'にほんご', 'tappable': true},
-        {'surface': 'を', 'tappable': false},
-        {'surface': '勉強', 'reading': 'べんきょう', 'tappable': true},
-        {'surface': 'しています', 'tappable': false},
-        {'surface': '。', 'tappable': false},
-      ], [
-        {'term': '日本語', 'reading': 'にほんご', 'meaning': 'tiếng Nhật', 'jlpt': 'N5'},
-        {'term': '勉強', 'reading': 'べんきょう', 'meaning': 'học tập', 'jlpt': 'N5'},
-      ], 'Tôi đang học tiếng Nhật.'),
+      _SeedSentence(
+          0,
+          3000,
+          'お早うございます。',
+          [
+            {'surface': 'お早う', 'reading': 'おはよう', 'tappable': true},
+            {'surface': 'ございます', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': 'お早う',
+              'reading': 'おはよう',
+              'meaning': 'chào buổi sáng',
+              'jlpt': 'N5'
+            },
+          ],
+          'Chào buổi sáng ạ.'),
+      _SeedSentence(
+          3000,
+          8000,
+          '日本語を勉強しています。',
+          [
+            {'surface': '日本語', 'reading': 'にほんご', 'tappable': true},
+            {'surface': 'を', 'tappable': false},
+            {'surface': '勉強', 'reading': 'べんきょう', 'tappable': true},
+            {'surface': 'しています', 'tappable': false},
+            {'surface': '。', 'tappable': false},
+          ],
+          [
+            {
+              'term': '日本語',
+              'reading': 'にほんご',
+              'meaning': 'tiếng Nhật',
+              'jlpt': 'N5'
+            },
+            {
+              'term': '勉強',
+              'reading': 'べんきょう',
+              'meaning': 'học tập',
+              'jlpt': 'N5'
+            },
+          ],
+          'Tôi đang học tiếng Nhật.'),
     ],
   ),
 ];
