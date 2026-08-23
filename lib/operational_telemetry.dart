@@ -309,6 +309,48 @@ class OperationalTelemetry {
 
   List<AiTaskEvent> get aiEvents => List.unmodifiable(_aiEvents);
 
+  Map<String, dynamic> aiSummary() {
+    final cloud = _aiEvents.where((event) => event.engine == 'CLOUD').toList();
+    final cacheHits = _aiEvents.where((event) => event.cacheHit).length;
+    final reported = cloud.where((event) =>
+        event.amount != null &&
+        event.currency != null &&
+        const {'PROVIDER_REPORTED', 'RECONCILED'}.contains(event.costEvidence));
+    final currencies = reported.map((event) => event.currency!).toSet();
+    final amount = reported.isNotEmpty && currencies.length == 1
+        ? reported.fold<double>(0, (sum, event) => sum + event.amount!)
+        : null;
+    return {
+      'events': _aiEvents.length,
+      'cache': {
+        'hits': cacheHits,
+        'misses': _aiEvents.length - cacheHits,
+      },
+      'cloud': {
+        'calls': cloud.length,
+        'fallbacks': cloud.where((event) => event.cloudFallback).length,
+        'cost': amount,
+        'currency': amount == null ? null : currencies.single,
+        'evidence': amount == null ? 'UNKNOWN' : 'PROVIDER_REPORTED',
+      },
+      'local': const {
+        'status': 'NOT_CONNECTED',
+        'engine': null,
+        'model': null,
+      },
+      'duplicateChargeAnomalies': duplicateCloudChargeAnomalies()
+          .map((item) => {
+                'traceId': item.traceId,
+                'contentId': item.contentId,
+                'taskType': item.taskType,
+                'locale': item.locale,
+                'amount': item.amount,
+                'currency': item.currency,
+              })
+          .toList(growable: false),
+    };
+  }
+
   List<DuplicateChargeAnomaly> duplicateCloudChargeAnomalies() {
     final supplied = <String>{};
     for (final event in _aiEvents) {

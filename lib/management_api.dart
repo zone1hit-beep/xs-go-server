@@ -5,6 +5,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import 'db.dart';
+import 'operational_telemetry.dart';
 
 class ManagementRuntime {
   ManagementRuntime({
@@ -67,8 +68,15 @@ class ManagementRuntime {
   }
 }
 
-Router buildManagementRouter(Db db, ManagementRuntime runtime) {
+Router buildManagementRouter(Db db, ManagementRuntime runtime,
+    {OperationalTelemetry? telemetry}) {
   final router = Router();
+  final operations = telemetry ??
+      OperationalTelemetry(
+        workerId: 'backend-subtitle-worker',
+        workerType: 'IN_PROCESS',
+        now: runtime.now,
+      );
 
   router.get('/snapshot', (Request request) {
     final requestId = runtime.nextRequestId();
@@ -174,8 +182,118 @@ Router buildManagementRouter(Db db, ManagementRuntime runtime) {
     });
   });
 
+  router.get('/queue/summary', (Request request) {
+    final requestId = runtime.nextRequestId();
+    final denied = _authorize(request, runtime, 'xsgo:queue:read', requestId);
+    if (denied != null) return denied;
+    if (!runtime.takeRateLimitSlot()) {
+      return _error(429, 'RATE_LIMITED', requestId, retryAfterSeconds: 60);
+    }
+    return _json(
+        200,
+        _envelope(runtime, requestId, {
+          'queue': operations.queueSummary(),
+          'staleAfter': operations.staleAfter.inSeconds,
+        }));
+  });
+
+  router.get('/queue/jobs', (Request request) {
+    final requestId = runtime.nextRequestId();
+    final denied = _authorize(request, runtime, 'xsgo:queue:read', requestId);
+    if (denied != null) return denied;
+    if (!runtime.takeRateLimitSlot()) {
+      return _error(429, 'RATE_LIMITED', requestId, retryAfterSeconds: 60);
+    }
+    final query = request.url.queryParameters;
+    final limit = int.tryParse(query['limit'] ?? '20');
+    final cursor = query['cursor'];
+    const statuses = {
+      'QUEUED',
+      'CLAIMED',
+      'PROCESSING',
+      'WAITING',
+      'READY_FOR_REVIEW',
+      'SUCCEEDED',
+      'FAILED',
+      'RETRYABLE',
+      'CANCELLED',
+      'UNKNOWN'
+    };
+    final status = query['status'];
+    if (limit == null ||
+        limit < 1 ||
+        limit > 50 ||
+        (cursor != null && int.tryParse(cursor) == null) ||
+        (status != null && !statuses.contains(status))) {
+      return _error(400, 'INVALID_QUERY', requestId);
+    }
+    final page = operations.jobs(limit: limit, cursor: cursor, status: status);
+    return _json(
+        200,
+        _envelope(runtime, requestId, {
+          'items':
+              page.items.map((job) => job.toJson()).toList(growable: false),
+          'pageSize': limit,
+          'nextCursor': page.nextCursor,
+        }));
+  });
+
+  router.get('/workers', (Request request) {
+    final requestId = runtime.nextRequestId();
+    final denied = _authorize(request, runtime, 'xsgo:worker:read', requestId);
+    if (denied != null) return denied;
+    if (!runtime.takeRateLimitSlot()) {
+      return _error(429, 'RATE_LIMITED', requestId, retryAfterSeconds: 60);
+    }
+    return _json(
+        200,
+        _envelope(runtime, requestId, {
+          'items': [operations.workerSnapshot().toJson()],
+          'externalWorker': const {
+            'status': 'NOT_CONNECTED',
+            'lastHeartbeatAt': null,
+            'currentJobId': null,
+            'currentVideoId': null,
+            'currentStage': null,
+          },
+          'staleAfter': operations.staleAfter.inSeconds,
+        }));
+  });
+
+  router.get('/workers/<id|[A-Za-z0-9:_-]{1,80}>',
+      (Request request, String id) {
+    final requestId = runtime.nextRequestId();
+    final denied = _authorize(request, runtime, 'xsgo:worker:read', requestId);
+    if (denied != null) return denied;
+    if (id != operations.workerId) return _error(404, 'NOT_FOUND', requestId);
+    return _json(
+        200,
+        _envelope(runtime, requestId,
+            {'worker': operations.workerSnapshot().toJson()}));
+  });
+
+  router.get('/ai/summary', (Request request) {
+    final requestId = runtime.nextRequestId();
+    final denied = _authorize(request, runtime, 'xsgo:ai:read', requestId);
+    if (denied != null) return denied;
+    if (!runtime.takeRateLimitSlot()) {
+      return _error(429, 'RATE_LIMITED', requestId, retryAfterSeconds: 60);
+    }
+    return _json(200, _envelope(runtime, requestId, operations.aiSummary()));
+  });
+
   return router;
 }
+
+Map<String, dynamic> _envelope(ManagementRuntime runtime, String requestId,
+        Map<String, dynamic> payload) =>
+    {
+      'source': 'XS GO Backend management API',
+      'status': 'LIVE',
+      'observedAt': runtime.now().toUtc().toIso8601String(),
+      'requestId': requestId,
+      ...payload,
+    };
 
 Map<String, dynamic> _snapshot(
     Db db, ManagementRuntime runtime, String requestId) {

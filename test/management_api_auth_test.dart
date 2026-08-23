@@ -7,6 +7,7 @@ import 'package:xs_go_server/api.dart';
 import 'package:xs_go_server/asr.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/management_api.dart';
+import 'package:xs_go_server/operational_telemetry.dart';
 
 void main() {
   late Db db;
@@ -101,5 +102,38 @@ void main() {
           'x-xsgo-scope': 'xsgo:observe',
         }));
     expect(response.statusCode, 200);
+  });
+
+  test('canonical router exposes the same telemetry instance used by runtime',
+      () async {
+    final telemetry = OperationalTelemetry(
+      workerId: 'backend-subtitle-worker',
+      workerType: 'IN_PROCESS',
+      now: () => DateTime.utc(2026, 8, 23, 12),
+    )..enqueue(videoId: 77);
+    final mounted = buildRouter(
+      db,
+      Ai(),
+      Asr(),
+      operationalTelemetry: telemetry,
+      managementRuntime: ManagementRuntime(
+        token: 'test-management-token-with-32-bytes',
+        scopes: const {'xsgo:queue:read'},
+        environment: 'test',
+        version: 'test-version',
+        commit: 'test-commit',
+      ),
+    ).call;
+    final response = await mounted(Request(
+      'GET',
+      Uri.parse('http://localhost/management/xsgo/v1/queue/summary'),
+      headers: const {
+        'authorization': 'Bearer test-management-token-with-32-bytes',
+        'x-xsgo-scope': 'xsgo:queue:read',
+      },
+    ));
+    expect(response.statusCode, 200);
+    final body = jsonDecode(await response.readAsString());
+    expect(body['queue']['queued'], 1);
   });
 }

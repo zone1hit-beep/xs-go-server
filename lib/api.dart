@@ -13,6 +13,7 @@ import 'asr.dart';
 import 'billing.dart';
 import 'db.dart';
 import 'management_api.dart';
+import 'operational_telemetry.dart';
 import 'security.dart';
 import 'social_auth.dart';
 
@@ -936,7 +937,14 @@ bool blockAdminSocial({
 }
 
 Router buildRouter(Db db, Ai ai, Asr asr,
-    {AppleVerifier? appleVerifier, ManagementRuntime? managementRuntime}) {
+    {AppleVerifier? appleVerifier,
+    ManagementRuntime? managementRuntime,
+    OperationalTelemetry? operationalTelemetry}) {
+  final operations = operationalTelemetry ??
+      OperationalTelemetry(
+        workerId: 'backend-subtitle-worker',
+        workerType: 'IN_PROCESS',
+      );
   final appleBilling =
       AppleBillingService(db, appleVerifier ?? UnconfiguredAppleVerifier());
   final r = Router();
@@ -945,7 +953,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       buildManagementRouter(
               db,
               managementRuntime ??
-                  ManagementRuntime.fromEnvironment(Platform.environment))
+                  ManagementRuntime.fromEnvironment(Platform.environment),
+              telemetry: operations)
           .call);
 
   Response ok(Object body) => Response.ok(jsonEncode(body),
@@ -3110,14 +3119,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       try {
         while (_batchQueue.isNotEmpty) {
           final vid = _batchQueue.removeAt(0);
+          operations.claim(videoId: vid, stage: 'FETCH');
           try {
             final res = await genSubtitles(vid);
             if (res.statusCode != 200) {
+              operations.fail(videoId: vid, errorCode: 'PIPELINE_HTTP_ERROR');
               stderr.writeln(
                   '[BATCH-WORKER] video $vid bỏ qua (${res.statusCode}): '
                   '${await res.readAsString()}');
             }
+            if (res.statusCode == 200) operations.succeed(videoId: vid);
           } catch (e) {
+            operations.fail(videoId: vid, errorCode: 'PIPELINE_EXCEPTION');
             stderr.writeln('[BATCH-WORKER] video $vid: $e');
           }
           await Future.delayed(const Duration(seconds: 3));
@@ -3178,6 +3191,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       db.updateVideoStatus(id, status: 'pending');
       if (!_batchQueue.contains(id)) {
         _batchQueue.add(id);
+        operations.enqueue(videoId: id);
       }
     }
     startBatchWorker();
@@ -3195,6 +3209,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       if (_batchQueue.contains(id)) {
         _batchQueue.remove(id);
         db.updateVideoStatus(id, status: 'cancelled');
+        operations.cancel(videoId: id);
         count++;
       }
     }
