@@ -1424,6 +1424,7 @@ class Db {
     String? search,
     String? status,
     String? visibility,
+    String? locale,
   }) {
     final where = <String>[];
     final args = <Object?>[];
@@ -1437,8 +1438,37 @@ class Db {
       args.addAll([pattern, pattern, pattern]);
     }
     if (status != null && status.isNotEmpty) {
-      where.add('v.status = ?');
-      args.add(status);
+      final rawStatuses = switch (status) {
+        'ADDED' => ['added'],
+        'QUEUED' => ['pending', 'queued'],
+        'PROCESSING' => ['processing'],
+        'QA' => ['qa'],
+        'READY_FOR_REVIEW' => ['completed', 'ready_for_review'],
+        'PUBLISHED' => ['published'],
+        'FAILED' => ['failed'],
+        'REVIEW_REQUIRED' => ['review_required'],
+        'HIDDEN' => ['hidden'],
+        _ => <String>[],
+      };
+      if (rawStatuses.isEmpty) {
+        where.add("LOWER(COALESCE(v.status, '')) NOT IN "
+            "('added','pending','queued','processing','qa','completed',"
+            "'ready_for_review','published','failed','review_required','hidden')");
+      } else {
+        where.add(
+            'LOWER(v.status) IN (${List.filled(rawStatuses.length, '?').join(',')})');
+        args.addAll(rawStatuses);
+      }
+    }
+    const localeColumns = {
+      'vi': 'trans_vi_status',
+      'my': 'trans_my_status',
+      'ne': 'trans_ne_status',
+      'id': 'trans_id_status',
+    };
+    if (locale != null) {
+      where.add(
+          "LOWER(COALESCE(v.${localeColumns[locale]}, '')) IN ('completed','verified')");
     }
     switch (visibility) {
       case 'PRIVATE':

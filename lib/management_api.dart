@@ -95,12 +95,34 @@ Router buildManagementRouter(Db db, ManagementRuntime runtime) {
     if (visibility != null && !visibilities.contains(visibility)) {
       return _error(400, 'INVALID_QUERY', requestId);
     }
+    const statuses = {
+      'ADDED',
+      'QUEUED',
+      'PROCESSING',
+      'QA',
+      'READY_FOR_REVIEW',
+      'PUBLISHED',
+      'FAILED',
+      'REVIEW_REQUIRED',
+      'HIDDEN',
+      'UNKNOWN'
+    };
+    final status = query['status'];
+    if (status != null && !statuses.contains(status)) {
+      return _error(400, 'INVALID_QUERY', requestId);
+    }
+    const locales = {'vi', 'my', 'ne', 'id'};
+    final locale = query['locale'];
+    if (locale != null && !locales.contains(locale)) {
+      return _error(400, 'INVALID_QUERY', requestId);
+    }
     final rows = db.managementVideos(
       beforeId: cursor,
       limit: pageSize + 1,
       search: search,
-      status: query['status'],
+      status: status,
       visibility: visibility,
+      locale: locale,
     );
     final hasNext = rows.length > pageSize;
     final page = rows.take(pageSize).map(_videoSummary).toList();

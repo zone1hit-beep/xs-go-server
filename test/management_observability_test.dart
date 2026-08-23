@@ -13,13 +13,15 @@ void main() {
   setUp(() {
     db = Db.open(':memory:');
     final owner = db.createUser('owner@example.com', 'x', 'vi', 'N5');
-    db.createVideo(
+    final videoId = db.createVideo(
       title: 'Private imported video',
       channel: 'Owner channel',
       level: 'N4',
       youtubeId: 'private00001',
       ownerUserId: owner,
     );
+    db.updateVideoStatus(videoId,
+        status: 'completed', transViStatus: 'completed');
     api = buildManagementRouter(
       db,
       ManagementRuntime(
@@ -76,6 +78,26 @@ void main() {
     final malformed =
         await get('/videos?cursor=not-a-number', 'xsgo:videos:read');
     expect(malformed.statusCode, 400);
+  });
+
+  test(
+      'video list filters canonical status and locale at the database boundary',
+      () async {
+    final matching = await get(
+        '/videos?status=READY_FOR_REVIEW&locale=vi', 'xsgo:videos:read');
+    expect(matching.statusCode, 200);
+    final body =
+        jsonDecode(await matching.readAsString()) as Map<String, dynamic>;
+    expect(body['items'], hasLength(1));
+
+    final absent =
+        await get('/videos?status=PUBLISHED&locale=my', 'xsgo:videos:read');
+    final absentBody =
+        jsonDecode(await absent.readAsString()) as Map<String, dynamic>;
+    expect(absentBody['items'], isEmpty);
+
+    final invalid = await get('/videos?locale=en', 'xsgo:videos:read');
+    expect(invalid.statusCode, 400);
   });
 
   test('video detail returns four-locale evidence and never payment secrets',
