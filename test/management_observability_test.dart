@@ -112,6 +112,9 @@ void main() {
     expect(detail.statusCode, 200);
     final body =
         jsonDecode(await detail.readAsString()) as Map<String, dynamic>;
+    expect(body['source'], 'XS GO Backend management API');
+    expect(body['connectionStatus'], 'LIVE');
+    expect(body['observedAt'], isNotEmpty);
     expect(body['localeCoverage'].keys, containsAll(['vi', 'my', 'ne', 'id']));
     expect(body.toString(), isNot(contains('receipt')));
     expect(body.toString(), isNot(contains('purchaseToken')));

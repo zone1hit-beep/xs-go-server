@@ -147,6 +147,10 @@ Router buildManagementRouter(Db db, ManagementRuntime runtime) {
     final row = db.video(int.parse(id));
     if (row == null) return _error(404, 'NOT_FOUND', requestId);
     return _json(200, {
+      'source': 'XS GO Backend management API',
+      'connectionStatus': 'LIVE',
+      'observedAt': runtime.now().toUtc().toIso8601String(),
+      'version': runtime.version,
       ..._videoSummary(row),
       'localeCoverage': _localeCoverage(row),
       'qa': {
