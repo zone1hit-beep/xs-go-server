@@ -176,7 +176,15 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
     if (g != null) return g;
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);
-    db.retryVideoJob(int.parse(id));
+    // Từ chối chạy lại job đã PUBLISHED (video đang phát cho học viên) hoặc
+    // job đang có worker giữ thuê còn hạn (sẽ thành chạy TRÙNG).
+    if (!db.retryVideoJob(int.parse(id))) {
+      return _bad(
+          'Không cho chạy lại job đang ở trạng thái ${job['status']}'
+          '${job['status'] == 'PUBLISHED' ? ' — gỡ xuất bản trước đã' : ''}'
+          '${job['status'] == 'PROCESSING' ? ' — worker vẫn đang giữ, chờ hết hạn thuê' : ''}',
+          code: 409);
+    }
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
@@ -191,7 +199,9 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
       return _bad('Chỉ publish được job đang CHỜ DUYỆT '
           '(hiện tại: ${job['status']})', code: 409);
     }
-    db.publishVideoJob(int.parse(id));
+    if (!db.publishVideoJob(int.parse(id))) {
+      return _bad('Trạng thái job vừa đổi, thử lại', code: 409);
+    }
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
@@ -201,8 +211,11 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
     final b = await _body(req);
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);
-    db.rejectVideoJob(int.parse(id),
-        reason: (b['reason'] as String?) ?? 'Admin từ chối');
+    if (!db.rejectVideoJob(int.parse(id),
+        reason: (b['reason'] as String?) ?? 'Admin từ chối')) {
+      return _bad('Không từ chối được job đã PUBLISHED — gỡ xuất bản trước đã',
+          code: 409);
+    }
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 

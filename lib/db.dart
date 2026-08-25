@@ -2449,33 +2449,65 @@ class Db {
     return true;
   }
 
-  /// Admin cho chạy lại một job hỏng: về PENDING và ĐẶT LẠI số lần thử.
-  void retryVideoJob(int id) {
+  /// Admin cho chạy lại một job: về PENDING và ĐẶT LẠI số lần thử.
+  ///
+  /// Trả `false` khi việc chạy lại sẽ gây hại, và có đúng hai trường hợp như
+  /// vậy:
+  ///
+  /// * **Đã PUBLISHED.** Video đang phát cho học viên. Kéo nó về hàng đợi
+  ///   nghĩa là nội dung có thể đổi dưới chân người đang học giữa buổi.
+  ///   Muốn làm lại thật thì gỡ xuất bản trước — một hành động riêng, có ý
+  ///   thức, chứ không phải hệ quả phụ của nút "chạy lại".
+  /// * **Đang PROCESSING mà hạn thuê CÒN.** Có worker đang thật sự làm. Đưa
+  ///   job về PENDING thì worker thứ hai nhận ngay trong lúc worker thứ nhất
+  ///   vẫn đang dịch — chạy TRÙNG, đốt đôi tiền, hai bên ghi đè nhau. Hạn thuê
+  ///   HẾT rồi thì ngược lại: đó chính là đường cứu job kẹt.
+  bool retryVideoJob(int id) {
+    final job = videoJob(id);
+    if (job == null) return false;
+    if (job['status'] == 'PUBLISHED') return false;
+    if (job['status'] == 'PROCESSING' &&
+        (job['lease_expires_at'] as int? ?? 0) > _now()) return false;
     final now = _now();
     _db.execute(
         "UPDATE video_jobs SET status = 'PENDING', attempt = 0, "
         'lease_owner = NULL, lease_expires_at = NULL, error_code = NULL, '
-        'last_error = NULL, completed_at = NULL, updated_at = ? WHERE id = ?',
+        'last_error = NULL, error_stage = NULL, completed_at = NULL, '
+        'updated_at = ? WHERE id = ?',
         [now, id]);
+    return true;
   }
 
   /// Admin duyệt và ĐƯA RA cho học viên. **Chỉ admin** — worker không có
   /// đường nào tới đây.
-  void publishVideoJob(int id) {
+  /// Chỉ đi được từ READY_FOR_REVIEW. Điều kiện này đã có ở tầng HTTP, nhưng
+  /// nó phải nằm ở ĐÂY nữa: tầng HTTP là thứ dễ mọc thêm route mới nhất, và
+  /// một route quên kiểm sẽ đưa thẳng video chưa ai xem ra cho học viên.
+  bool publishVideoJob(int id) {
+    final job = videoJob(id);
+    if (job == null || job['status'] != 'READY_FOR_REVIEW') return false;
     final now = _now();
     _db.execute(
         "UPDATE video_jobs SET status = 'PUBLISHED', completed_at = ?, "
-        'updated_at = ? WHERE id = ?',
+        "updated_at = ? WHERE id = ? AND status = 'READY_FOR_REVIEW'",
         [now, now, id]);
+    return _db.updatedRows > 0;
   }
 
   /// Admin từ chối — job thành FAILED kèm lý do để còn lần theo.
-  void rejectVideoJob(int id, {required String reason}) {
+  /// Admin từ chối — job thành FAILED kèm lý do để còn lần theo.
+  ///
+  /// Không từ chối được job ĐÃ PUBLISHED: nó đang phát cho học viên, và đánh
+  /// dấu FAILED sau lưng chỉ làm bảng trạng thái nói dối chứ không gỡ nó xuống.
+  bool rejectVideoJob(int id, {required String reason}) {
+    final job = videoJob(id);
+    if (job == null || job['status'] == 'PUBLISHED') return false;
     final now = _now();
     _db.execute(
         "UPDATE video_jobs SET status = 'FAILED', error_code = 'REJECTED', "
         'last_error = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [reason, now, now, id]);
+    return true;
   }
 
   void dispose() => _db.dispose();
