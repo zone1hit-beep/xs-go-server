@@ -12,6 +12,7 @@ import 'apple_billing.dart';
 import 'asr.dart';
 import 'billing.dart';
 import 'db.dart';
+import 'job_queue.dart';
 import 'management_api.dart';
 import 'operational_telemetry.dart';
 import 'security.dart';
@@ -2850,6 +2851,22 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   /// Cho phép admin HOẶC worker. Dùng cho các route nạp kết quả xử lý video.
   Response? adminOrWorker(Request req) =>
       _isWorker(req) ? null : adminGuard(req);
+
+  // HÀNG ĐỢI VIDEO (Checkpoint 2). Hai cửa TÁCH HẲN: worker chỉ có claim/
+  // heartbeat/complete/fail; publish nằm ở cửa admin và worker không có đường
+  // nào tới đó. Định nghĩa ở `job_queue.dart` — file riêng, vì ranh giới quyền
+  // phải nhìn thấy được bằng mắt.
+  r.mount(
+      '/worker/',
+      buildWorkerJobRouter(db,
+          guard: (req) => _isWorker(req)
+              ? null
+              : Response.forbidden(jsonEncode(
+                  {'error': 'Chỉ worker có token mới gọi được'}),
+                  headers: {
+                      'content-type': 'application/json; charset=utf-8'
+                    })).call);
+  r.mount('/admin/', buildAdminJobRouter(db, guard: adminGuard).call);
 
   // Đặt/ghi đè phụ đề cho 1 video (admin dán, hoặc lớp AI sinh ra ghi vào đây).
   // Nhận {lines: "mm:ss <câu JP [漢字|かな]> [ | dịch VI]"} — mỗi dòng 1 câu.

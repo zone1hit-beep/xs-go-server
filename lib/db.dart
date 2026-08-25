@@ -98,6 +98,44 @@ class Db {
         translations_json TEXT NOT NULL DEFAULT '{}'
       );
     ''');
+    // HÀNG ĐỢI VIDEO có THUÊ (Checkpoint 2). Bảng MỚI HOÀN TOÀN — không đụng
+    // một cột nào của `videos`, nên app đang chạy ngoài kia không thấy gì đổi.
+    //
+    // Vì sao cần: hàng đợi cũ là `List<int>` trong RAM, mất sạch mỗi lần deploy
+    // (§44b). Và worker THẬT chạy ở máy nhà chứ không phải trên Fly — YouTube
+    // với Groq chặn IP trung tâm dữ liệu (§31c) — nên hàng đợi phải NHẬN VIỆC
+    // ĐƯỢC TỪ BÊN NGOÀI, không phải một vòng lặp trong tiến trình.
+    //
+    // THUÊ chứ không "gán việc": worker giữ job kèm hạn. Máy nhà chết giữa
+    // chừng thì hết hạn thuê job tự về PENDING, không cần ai dọn tay.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS video_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        stage TEXT,
+        attempt INTEGER NOT NULL DEFAULT 0,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        priority INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_expires_at INTEGER,
+        last_error TEXT,
+        error_code TEXT,
+        error_stage TEXT,
+        qa_summary TEXT,
+        created_at INTEGER NOT NULL,
+        started_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        completed_at INTEGER
+      );
+    ''');
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_video_jobs_claim '
+        'ON video_jobs(status, priority DESC, id)');
+    // Một video chỉ được có MỘT job còn sống — chặn xếp hàng trùng ngay ở DB,
+    // không dựa vào lời hứa của tầng trên.
+    _db.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_video_jobs_active '
+        "ON video_jobs(video_id) WHERE status IN "
+        "('PENDING','PROCESSING','QA','READY_FOR_REVIEW')");
     _db.execute('''
       CREATE TABLE IF NOT EXISTS progress (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -2253,6 +2291,191 @@ class Db {
       'conflicts': conflicts.length,
       'conflictDetails': conflicts.take(20).toList(),
     };
+  }
+
+
+  // ---------------- HÀNG ĐỢI VIDEO (Checkpoint 2) ----------------
+
+  static const _jobAlive =
+      "('PENDING','PROCESSING','QA','READY_FOR_REVIEW')";
+
+  int _now() => DateTime.now().millisecondsSinceEpoch;
+
+  /// Xếp video vào hàng. Đã có job còn sống thì TRẢ LẠI job đó, không tạo thêm.
+  int enqueueVideoJob(int videoId, {int priority = 0, int maxAttempts = 3}) {
+    final existing = _db.select(
+        'SELECT id FROM video_jobs WHERE video_id = ? AND status IN $_jobAlive',
+        [videoId]);
+    if (existing.isNotEmpty) return existing.first['id'] as int;
+    final now = _now();
+    _db.execute(
+        'INSERT INTO video_jobs (video_id, status, priority, max_attempts, '
+        "created_at, updated_at) VALUES (?, 'PENDING', ?, ?, ?, ?)",
+        [videoId, priority, maxAttempts, now, now]);
+    return _db.lastInsertRowId;
+  }
+
+  Map<String, dynamic>? videoJob(int id) {
+    final r = _db.select('SELECT * FROM video_jobs WHERE id = ?', [id]);
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  List<Map<String, dynamic>> listVideoJobs({String? status, int limit = 100}) {
+    final r = status == null
+        ? _db.select('SELECT * FROM video_jobs ORDER BY id DESC LIMIT ?', [limit])
+        : _db.select(
+            'SELECT * FROM video_jobs WHERE status = ? ORDER BY id DESC LIMIT ?',
+            [status, limit]);
+    return r.map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  /// Nhận MỘT job và giữ thuê tới [leaseSeconds] giây.
+  ///
+  /// Cả bước chọn lẫn bước đánh dấu nằm trong MỘT giao dịch: hai worker gọi
+  /// cùng lúc thì chỉ một bên nhận được, bên kia thấy hàng đợi rỗng.
+  Map<String, dynamic>? claimVideoJob(
+      {required String worker, int leaseSeconds = 900}) {
+    Map<String, dynamic>? out;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final r = _db.select(
+          "SELECT id FROM video_jobs WHERE status = 'PENDING' "
+          'ORDER BY priority DESC, id ASC LIMIT 1');
+      if (r.isNotEmpty) {
+        final id = r.first['id'] as int;
+        final now = _now();
+        _db.execute(
+            "UPDATE video_jobs SET status = 'PROCESSING', lease_owner = ?, "
+            'lease_expires_at = ?, attempt = attempt + 1, '
+            'started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ?',
+            [worker, now + leaseSeconds * 1000, now, now, id]);
+        out = videoJob(id);
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return out;
+  }
+
+  /// Gia hạn thuê. Chỉ CHỦ THUÊ mới gia hạn được.
+  bool heartbeatVideoJob(int id,
+      {required String worker, int leaseSeconds = 900, String? stage}) {
+    final now = _now();
+    _db.execute(
+        'UPDATE video_jobs SET lease_expires_at = ?, updated_at = ?, '
+        'stage = COALESCE(?, stage) WHERE id = ? AND lease_owner = ? '
+        "AND status = 'PROCESSING'",
+        [now + leaseSeconds * 1000, now, stage, id, worker]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Job hết hạn thuê → trả về PENDING (hoặc FAILED nếu đã hết lượt thử).
+  ///
+  /// Không có bước này thì worker chết giữa chừng để job kẹt PROCESSING vĩnh
+  /// viễn — đúng thứ đã xảy ra với #232 khi DNS chớp một nhịp.
+  int releaseStaleVideoJobs() {
+    final now = _now();
+    final stale = _db.select(
+        "SELECT id, attempt, max_attempts FROM video_jobs "
+        "WHERE status = 'PROCESSING' AND lease_expires_at IS NOT NULL "
+        'AND lease_expires_at < ?',
+        [now]);
+    for (final row in stale) {
+      final done = (row['attempt'] as int) >= (row['max_attempts'] as int);
+      _db.execute(
+          'UPDATE video_jobs SET status = ?, lease_owner = NULL, '
+          'lease_expires_at = NULL, error_code = ?, last_error = ?, '
+          'updated_at = ?, completed_at = ? WHERE id = ?',
+          [
+            done ? 'FAILED' : 'PENDING',
+            'LEASE_EXPIRED',
+            'Worker mất liên lạc, hết hạn thuê',
+            now,
+            done ? now : null,
+            row['id']
+          ]);
+    }
+    return stale.length;
+  }
+
+  /// Worker báo XONG. Trạng thái cuối là READY_FOR_REVIEW — **worker không có
+  /// quyền publish**, việc đó phải do admin quyết.
+  ///
+  /// Gọi nhiều lần vẫn ra một kết quả: đẩy trùng là chuyện thường khi mạng chập
+  /// chờn, không được coi là lỗi.
+  bool completeVideoJob(int id, {required String worker, String? qaSummary}) {
+    final job = videoJob(id);
+    if (job == null) return false;
+    if (job['status'] == 'READY_FOR_REVIEW' && job['lease_owner'] == worker) {
+      return true; // đã xong rồi — không làm gì thêm
+    }
+    final now = _now();
+    _db.execute(
+        "UPDATE video_jobs SET status = 'READY_FOR_REVIEW', stage = 'QA', "
+        'qa_summary = COALESCE(?, qa_summary), completed_at = ?, '
+        "updated_at = ? WHERE id = ? AND lease_owner = ? AND status = 'PROCESSING'",
+        [qaSummary, now, now, id, worker]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Worker báo LỖI. [retryable] false ⇒ FAILED ngay, không thử lại.
+  bool failVideoJob(int id,
+      {required String worker,
+      required String errorCode,
+      String? message,
+      String? stage,
+      bool retryable = true}) {
+    final job = videoJob(id);
+    if (job == null || job['lease_owner'] != worker) return false;
+    final done = !retryable ||
+        (job['attempt'] as int) >= (job['max_attempts'] as int);
+    final now = _now();
+    _db.execute(
+        'UPDATE video_jobs SET status = ?, lease_owner = NULL, '
+        'lease_expires_at = NULL, error_code = ?, last_error = ?, '
+        'error_stage = COALESCE(?, stage), updated_at = ?, completed_at = ? '
+        'WHERE id = ?',
+        [
+          done ? 'FAILED' : 'PENDING',
+          errorCode,
+          message,
+          stage,
+          now,
+          done ? now : null,
+          id
+        ]);
+    return true;
+  }
+
+  /// Admin cho chạy lại một job hỏng: về PENDING và ĐẶT LẠI số lần thử.
+  void retryVideoJob(int id) {
+    final now = _now();
+    _db.execute(
+        "UPDATE video_jobs SET status = 'PENDING', attempt = 0, "
+        'lease_owner = NULL, lease_expires_at = NULL, error_code = NULL, '
+        'last_error = NULL, completed_at = NULL, updated_at = ? WHERE id = ?',
+        [now, id]);
+  }
+
+  /// Admin duyệt và ĐƯA RA cho học viên. **Chỉ admin** — worker không có
+  /// đường nào tới đây.
+  void publishVideoJob(int id) {
+    final now = _now();
+    _db.execute(
+        "UPDATE video_jobs SET status = 'PUBLISHED', completed_at = ?, "
+        'updated_at = ? WHERE id = ?',
+        [now, now, id]);
+  }
+
+  /// Admin từ chối — job thành FAILED kèm lý do để còn lần theo.
+  void rejectVideoJob(int id, {required String reason}) {
+    final now = _now();
+    _db.execute(
+        "UPDATE video_jobs SET status = 'FAILED', error_code = 'REJECTED', "
+        'last_error = ?, completed_at = ?, updated_at = ? WHERE id = ?',
+        [reason, now, now, id]);
   }
 
   void dispose() => _db.dispose();
