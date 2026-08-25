@@ -8,6 +8,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
@@ -34,22 +35,43 @@ Future<Map<String, dynamic>> _body(Request req) async {
   }
 }
 
-Map<String, dynamic> _view(Map<String, dynamic> job) => {
-      'id': job['id'],
-      'videoId': job['video_id'],
-      'status': job['status'],
-      'stage': job['stage'],
-      'attempt': job['attempt'],
-      'maxAttempts': job['max_attempts'],
-      'leaseOwner': job['lease_owner'],
-      'leaseExpiresAt': job['lease_expires_at'],
-      'lastError': job['last_error'],
-      'errorCode': job['error_code'],
-      'qaSummary': job['qa_summary'],
-      'createdAt': job['created_at'],
-      'startedAt': job['started_at'],
-      'completedAt': job['completed_at'],
-    };
+/// Những gì nhìn thấy được về một job.
+///
+/// Cố ý KHÔNG có: token, tiêu đề xác thực, hay bất cứ thứ gì đọc từ môi
+/// trường. Bảng này hay được dán vào chat lúc gỡ lỗi, nên thứ gì lọt vào đây
+/// là coi như đã công khai.
+Map<String, dynamic> _view(Map<String, dynamic> job) {
+  final started = job['started_at'] as int?;
+  final completed = job['completed_at'] as int?;
+  return {
+    'id': job['id'],
+    'videoId': job['video_id'],
+    'status': job['status'],
+    'stage': job['stage'],
+    'attempt': job['attempt'],
+    'maxAttempts': job['max_attempts'],
+    'leaseOwner': job['lease_owner'],
+    'leaseExpiresAt': job['lease_expires_at'],
+    // Chỉ có nghĩa khi job ĐANG CHẠY. Không có cột nhịp tim riêng, nhưng với
+    // một job PROCESSING thì lần ghi gần nhất chính là nhịp tim — claim rồi
+    // sau đó chỉ có nhịp tim đụng vào nó. Với job đã yên vị thì con số đó là
+    // lần đổi trạng thái, không phải nhịp tim, nên trả null còn hơn nói dối.
+    'lastHeartbeatAt':
+        job['status'] == 'PROCESSING' ? job['updated_at'] : null,
+    // Đếm từ lúc NHẬN VIỆC. Job nằm chờ ba ngày rồi chạy 20 phút thì thời
+    // gian xử lý là 20 phút — trộn thời gian xếp hàng vào làm con số vô nghĩa.
+    'durationMs': started == null
+        ? null
+        : (completed ?? DateTime.now().millisecondsSinceEpoch) - started,
+    'lastError': job['last_error'],
+    'errorCode': job['error_code'],
+    'errorStage': job['error_stage'],
+    'qaSummary': job['qa_summary'],
+    'createdAt': job['created_at'],
+    'startedAt': started,
+    'completedAt': completed,
+  };
+}
 
 /// Cửa WORKER — chỉ đủ để làm việc, không hơn.
 Router buildWorkerJobRouter(Db db, {required Guard guard}) {
@@ -121,7 +143,43 @@ Router buildWorkerJobRouter(Db db, {required Guard guard}) {
 }
 
 /// Cửa ADMIN — nơi DUY NHẤT có publish.
-Router buildAdminJobRouter(Db db, {required Guard guard}) {
+/// Ghi lại một việc admin vừa làm. Mặc định in ra stdout — Fly thu sẵn, và
+/// không phải thêm bảng vào production chỉ để có dấu vết.
+typedef Audit = void Function(Map<String, dynamic> ban_ghi);
+
+void _auditRaStdout(Map<String, dynamic> e) =>
+    stdout.writeln('AUDIT ${jsonEncode(e)}');
+
+/// Cắt bỏ thứ trông giống credential trước khi ghi.
+///
+/// Lý do rất cụ thể: ô "lý do từ chối" là ô văn bản tự do. Người ta dán vào đó
+/// đủ thứ, kể cả đoạn lỗi có token trong đó, mà không nghĩ là mình đang ghi
+/// vĩnh viễn vào nhật ký.
+String? _sachSe(String? s) {
+  if (s == null) return null;
+  return s.replaceAll(
+      // Dart không nhận cờ nội tuyến `(?i)` — phải khai báo bằng tham số,
+      // nếu không nó ném lỗi ngay lúc dựng regex và làm hỏng cả route.
+      RegExp(r'\b(token|secret|password|bearer|api_?key)\b\s*[:=]?\s*\S+',
+          caseSensitive: false),
+      '‹đã che›');
+}
+
+Router buildAdminJobRouter(Db db, {required Guard guard, Audit? audit}) {
+  final ghi = audit ?? _auditRaStdout;
+  void ghiNhat(String hanhDong, Map<String, dynamic>? truoc,
+      {String? sang, String? lyDo, bool tuChoi = false, int? videoId}) {
+    ghi({
+      'hanh_dong': hanhDong,
+      'jobId': truoc?['id'],
+      'videoId': videoId ?? truoc?['video_id'],
+      'tu': truoc?['status'],
+      'sang': tuChoi ? null : sang,
+      if (lyDo != null) 'ly_do': _sachSe(lyDo),
+      'tu_choi': tuChoi,
+      'luc': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
   final r = Router();
 
   r.post('/jobs', (Request req) async {
@@ -143,6 +201,9 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
       for (final v in ids)
         db.videoJob(db.enqueueVideoJob(v, priority: priority))!
     ];
+    for (final j in jobs) {
+      ghiNhat('enqueue', j, sang: j['status'] as String?);
+    }
     if (jobs.length == 1) return _ok(_view(jobs.first));
     return _ok({'queued': jobs.length, 'jobs': jobs.map(_view).toList()});
   });
@@ -179,12 +240,14 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
     // Từ chối chạy lại job đã PUBLISHED (video đang phát cho học viên) hoặc
     // job đang có worker giữ thuê còn hạn (sẽ thành chạy TRÙNG).
     if (!db.retryVideoJob(int.parse(id))) {
+      ghiNhat('retry', job, tuChoi: true);
       return _bad(
           'Không cho chạy lại job đang ở trạng thái ${job['status']}'
           '${job['status'] == 'PUBLISHED' ? ' — gỡ xuất bản trước đã' : ''}'
           '${job['status'] == 'PROCESSING' ? ' — worker vẫn đang giữ, chờ hết hạn thuê' : ''}',
           code: 409);
     }
+    ghiNhat('retry', job, sang: 'PENDING');
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
@@ -196,12 +259,15 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
     // Chỉ publish được từ READY_FOR_REVIEW: chưa ai xem thì chưa được đưa ra
     // cho học viên.
     if (job['status'] != 'READY_FOR_REVIEW') {
+      ghiNhat('publish', job, tuChoi: true);
       return _bad('Chỉ publish được job đang CHỜ DUYỆT '
           '(hiện tại: ${job['status']})', code: 409);
     }
     if (!db.publishVideoJob(int.parse(id))) {
+      ghiNhat('publish', job, tuChoi: true);
       return _bad('Trạng thái job vừa đổi, thử lại', code: 409);
     }
+    ghiNhat('publish', job, sang: 'PUBLISHED');
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
@@ -211,11 +277,13 @@ Router buildAdminJobRouter(Db db, {required Guard guard}) {
     final b = await _body(req);
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);
-    if (!db.rejectVideoJob(int.parse(id),
-        reason: (b['reason'] as String?) ?? 'Admin từ chối')) {
+    final lyDo = (b['reason'] as String?) ?? 'Admin từ chối';
+    if (!db.rejectVideoJob(int.parse(id), reason: lyDo)) {
+      ghiNhat('reject', job, lyDo: lyDo, tuChoi: true);
       return _bad('Không từ chối được job đã PUBLISHED — gỡ xuất bản trước đã',
           code: 409);
     }
+    ghiNhat('reject', job, sang: 'FAILED', lyDo: lyDo);
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
