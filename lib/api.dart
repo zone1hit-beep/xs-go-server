@@ -1011,6 +1011,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   Map<String, dynamic> publicUser(Map<String, dynamic> u) => {
         'id': u['id'],
         'email': u['email'],
+        'displayName': u['display_name'],
+        
         'nativeLang': u['native_lang'],
         'level': u['level'],
         'role': u['role'] ?? 'user',
@@ -2364,6 +2366,43 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   });
 
   // -------- entitlements của chính mình (app kéo về sau login) --------
+  // Đổi tên hiển thị của CHÍNH MÌNH. Không có tham số userId — không tồn tại
+  // đường để sửa hồ sơ người khác, nên cũng không có gì để quên kiểm.
+  r.post('/me/display-name', (Request req) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    final b = await readJson(req);
+    final ten = b['displayName'] as String?;
+    if (!db.setDisplayName(uid, ten)) {
+      return bad('Tên quá dài (tối đa ${Db.maxDisplayName} ký tự)');
+    }
+    return ok({'displayName': db.displayName(uid)});
+  });
+
+  // Danh sách id video đã thích — client dùng để vẽ tim và lọc.
+  r.get('/me/favorites', (Request req) {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    return ok({'videoIds': db.favoriteVideoIds(uid)});
+  });
+
+  // Bật/tắt tim. Gọi lại cùng một hướng vẫn ra một kết quả.
+  r.post('/me/favorites/<id|[0-9]+>', (Request req, String id) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    if (_limited('fav:u$uid', 120, 60 * 1000)) {
+      return bad('Quá nhiều yêu cầu', code: 429);
+    }
+    final b = await readJson(req);
+    final thich = b['favorite'] != false;
+    // `setFavorite` từ chối video riêng của NGƯỜI KHÁC — chốt nằm cạnh dữ liệu,
+    // không phải ở đây.
+    if (!db.setFavorite(uid, int.parse(id), thich)) {
+      return bad('Không tìm thấy video', code: 404);
+    }
+    return ok({'favorite': db.isFavorite(uid, int.parse(id))});
+  });
+
   r.get('/me/entitlements', (Request req) async {
     final uid = authUserId(req);
     if (uid == null) return bad('Cần đăng nhập', code: 401);

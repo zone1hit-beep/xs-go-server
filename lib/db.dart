@@ -46,6 +46,10 @@ class Db {
     // nào còn đọc nó. Thêm ở đây để DB MỚI cũng có; trên production `_safeAddColumn`
     // là lệnh rỗng nên không đụng gì tới dữ liệu đang có.
     _safeAddColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
+    // Tên người dùng TỰ ĐẶT. `null` = chưa đặt, và lời chào dùng bản chung —
+    // suy tên từ email là đoán, mà đoán sai thì Trang chủ gọi người ta bằng một
+    // chuỗi họ chưa từng chọn.
+    _safeAddColumn('users', 'display_name', 'TEXT');
     // MFA cho admin. Thêm mới thuần — ảnh cũ không đọc các cột này.
     _safeAddColumn('users', 'totp_secret', 'TEXT');
     _safeAddColumn('users', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
@@ -122,6 +126,22 @@ class Db {
     // hai ngày chạy tạo phụ đề, không phải lúc duyệt. Bịa mốc từ đó là dựng ra
     // một lịch sử không có thật.
     _safeAddColumn('videos', 'published_at', 'INTEGER');
+    // Yêu thích là dữ liệu THEO NGƯỜI DÙNG, nên nằm ở bảng riêng chứ không phải
+    // một cờ trong `videos`. Video là của chung; ai thích nó là chuyện riêng
+    // từng người. Nhét cờ vào `videos` thì người này bấm tim là người kia thấy.
+    //
+    // Khoá chính `(user_id, video_id)` làm việc bấm hai lần thành vô hại ngay ở
+    // tầng dữ liệu, thay vì phải nhớ kiểm ở mọi chỗ gọi.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS video_favorites (
+        user_id INTEGER NOT NULL,
+        video_id INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, video_id)
+      );
+    ''');
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_fav_user '
+        'ON video_favorites(user_id, created_at DESC);');
     _safeAddColumn('videos', 'yt_title', 'TEXT');
     _safeAddColumn('videos', 'yt_channel', 'TEXT');
     // subs_attempted_at: mốc lần cuối THỬ tạo phụ đề hàng loạt (ms epoch) —
@@ -720,6 +740,10 @@ class Db {
       _db.execute('DELETE FROM video_reports WHERE reporter_id = ?', [userId]);
       // Feedback: xoá hẳn phản hồi + email đính kèm của người này.
       _db.execute('DELETE FROM feedback WHERE user_id = ?', [userId]);
+    // Yêu thích không có khoá ngoại tới users — phải xoá tay, nếu không thì
+    // sau khi xoá tài khoản, một tài khoản mới trùng id sẽ thừa hưởng danh sách
+    // thích của người cũ.
+    _db.execute('DELETE FROM video_favorites WHERE user_id = ?', [userId]);
       // Cuối cùng xoá user — CASCADE dọn progress/vocab/entitlements/purchases.
       _db.execute('DELETE FROM users WHERE id = ?', [userId]);
       _db.execute('COMMIT');
@@ -2638,6 +2662,85 @@ class Db {
         [reason, now, now, id]);
     return true;
   }
+
+  // ---------------- Tên hiển thị ----------------
+
+  String? displayName(int userId) {
+    final r = _db.select(
+        'SELECT display_name FROM users WHERE id = ?', [userId]);
+    if (r.isEmpty) return null;
+    final v = (r.first['display_name'] as String?)?.trim();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  /// Đặt tên. Chuỗi rỗng ⇒ XOÁ tên (quay về lời chào chung).
+  ///
+  /// Quá dài thì TỪ CHỐI chứ không cắt cụt: cắt tạo ra một cái tên người ta
+  /// không chọn, còn từ chối thì họ tự sửa. Ký tự điều khiển bị bỏ — không để
+  /// ai chèn xuống dòng vào lời chào trên Trang chủ.
+  static const maxDisplayName = 60;
+
+  bool setDisplayName(int userId, String? ten) {
+    if (userById(userId) == null) return false;
+    final sach = (ten ?? '')
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (sach.length > maxDisplayName) return false;
+    _db.execute('UPDATE users SET display_name = ? WHERE id = ?',
+        [sach.isEmpty ? null : sach, userId]);
+    return true;
+  }
+
+  // ---------------- Yêu thích ----------------
+
+  /// Video này có nằm trong tầm với của người dùng không?
+  ///
+  /// Video CHÍNH THỨC thì ai cũng chạm được; video RIÊNG chỉ chủ của nó. Kiểm ở
+  /// đây chứ không ở route: thích một video là ghi vào DB, và nếu chốt nằm xa
+  /// dữ liệu thì một route mới quên kiểm sẽ để người này đụng vào thư viện
+  /// riêng của người kia.
+  bool _videoTrongTamVoi(int userId, int videoId) {
+    final r = _db.select(
+        'SELECT owner_user_id FROM videos WHERE id = ?', [videoId]);
+    if (r.isEmpty) return false;
+    final chu = r.first['owner_user_id'] as int?;
+    return chu == null || chu == userId;
+  }
+
+  /// Đặt/bỏ yêu thích. Trả `false` khi video không tồn tại hoặc không được phép.
+  ///
+  /// Gọi nhiều lần cùng một hướng vẫn ra một kết quả — bấm nhanh hai cái hay
+  /// mạng chập rồi client gửi lại đều là chuyện thường.
+  bool setFavorite(int userId, int videoId, bool thich) {
+    if (!_videoTrongTamVoi(userId, videoId)) return false;
+    if (thich) {
+      _db.execute(
+          'INSERT OR IGNORE INTO video_favorites (user_id, video_id, created_at) '
+          'VALUES (?,?,?)',
+          [userId, videoId, _now()]);
+    } else {
+      _db.execute(
+          'DELETE FROM video_favorites WHERE user_id = ? AND video_id = ?',
+          [userId, videoId]);
+    }
+    return true;
+  }
+
+  bool isFavorite(int userId, int videoId) => _db
+      .select(
+          'SELECT 1 FROM video_favorites WHERE user_id = ? AND video_id = ?',
+          [userId, videoId])
+      .isNotEmpty;
+
+  /// Id video đã thích, MỚI NHẤT trước.
+  List<int> favoriteVideoIds(int userId) => _db
+      .select(
+          'SELECT video_id FROM video_favorites WHERE user_id = ? '
+          'ORDER BY created_at DESC, video_id DESC',
+          [userId])
+      .map((r) => r['video_id'] as int)
+      .toList();
 
   // ---------------- Mốc xuất bản ----------------
 
