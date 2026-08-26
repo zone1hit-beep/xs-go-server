@@ -2831,6 +2831,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         'status': v['status'],
         'errorReason': v['error_reason'],
         'subsSource': v['subs_source'],
+        'publishedAt': v['published_at'],
         'wordTimingStatus': v['word_timing_status'],
         'furiganaStatus': v['furigana_status'],
         'transViStatus': v['trans_vi_status'],
@@ -2840,6 +2841,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       };
 
   // Liệt kê video CHÍNH THỨC (video user là riêng tư, không cần kiểm duyệt).
+  // Video CÔNG KHAI mới được duyệt. Rỗng cho tới khi admin duyệt qua hàng đợi —
+  // 96 video cũ không có mốc, và thà mục này ngắn còn hơn xếp sai bằng mốc bịa.
+  r.get('/videos/recent', (Request req) {
+    final list = db.recentlyPublished().map(videoJson).toList();
+    return ok({'videos': list});
+  });
+
   r.get('/admin/videos', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;

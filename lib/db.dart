@@ -114,6 +114,14 @@ class Db {
     _safeAddColumn('videos', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
     // Tiêu đề/kênh GỐC từ YouTube (oEmbed) — người xem KHÁC chủ video thấy
     // tên gốc này thay vì tên tự đặt của người thêm (chống tiêu đề misleading).
+    // Mốc XS GO DUYỆT ĐƯA RA — khác hẳn mốc YouTube đăng video. Một video quay
+    // năm 2019 mà hôm nay mới duyệt thì với học viên nó là video MỚI.
+    //
+    // `null` với mọi video có trước cột này, và cố ý để nguyên như vậy: nguồn
+    // duy nhất trông giống mốc là `subs_attempted_at`, nhưng nó nằm gọn trong
+    // hai ngày chạy tạo phụ đề, không phải lúc duyệt. Bịa mốc từ đó là dựng ra
+    // một lịch sử không có thật.
+    _safeAddColumn('videos', 'published_at', 'INTEGER');
     _safeAddColumn('videos', 'yt_title', 'TEXT');
     _safeAddColumn('videos', 'yt_channel', 'TEXT');
     // subs_attempted_at: mốc lần cuối THỬ tạo phụ đề hàng loạt (ms epoch) —
@@ -2599,7 +2607,20 @@ class Db {
         "UPDATE video_jobs SET status = 'PUBLISHED', completed_at = ?, "
         "updated_at = ? WHERE id = ? AND status = 'READY_FOR_REVIEW'",
         [now, now, id]);
-    return _db.updatedRows > 0;
+    final ok = _db.updatedRows > 0;
+    if (ok) {
+      // COALESCE: lần duyệt ĐẦU TIÊN đặt mốc, các lần sau giữ nguyên. Sửa một
+      // lỗi chính tả rồi duyệt lại không được biến video thành "mới" và đẩy
+      // một video thật sự mới ra khỏi danh sách.
+      //
+      // `owner_user_id IS NULL` — video RIÊNG của người dùng không bao giờ
+      // nhận mốc xuất bản công khai.
+      _db.execute(
+          'UPDATE videos SET published_at = COALESCE(published_at, ?) '
+          'WHERE id = ? AND owner_user_id IS NULL',
+          [now, job['video_id']]);
+    }
+    return ok;
   }
 
   /// Admin từ chối — job thành FAILED kèm lý do để còn lần theo.
@@ -2617,6 +2638,36 @@ class Db {
         [reason, now, now, id]);
     return true;
   }
+
+  // ---------------- Mốc xuất bản ----------------
+
+  /// Ẩn một video. Dùng trong test để kiểm mục "Video mới" loại video ẩn.
+  void hideVideoForTest(int videoId) =>
+      _db.execute('UPDATE videos SET hidden = 1 WHERE id = ?', [videoId]);
+
+  int? publishedAt(int videoId) {
+    final r = _db.select(
+        'SELECT published_at FROM videos WHERE id = ?', [videoId]);
+    return r.isEmpty ? null : r.first['published_at'] as int?;
+  }
+
+  /// Video CÔNG KHAI mới duyệt, mới nhất trước.
+  ///
+  /// Chỉ lấy video đã có mốc: video cũ mang `null` nên vắng mặt ở đây, và
+  /// **thà mục này ngắn còn hơn xếp sai thứ tự bằng một mốc bịa**.
+  ///
+  /// Loại video riêng và video ẩn ngay trong câu truy vấn, không lọc ở client:
+  /// một mục trên Trang chủ mà rò video riêng của người khác là lỗi nặng, và
+  /// chỗ chặn phải nằm cạnh dữ liệu.
+  List<Map<String, dynamic>> recentlyPublished({int limit = 20}) => _db
+      .select(
+          'SELECT * FROM videos '
+          'WHERE published_at IS NOT NULL AND owner_user_id IS NULL '
+          'AND is_official = 1 AND hidden = 0 '
+          'ORDER BY published_at DESC, id DESC LIMIT ?',
+          [limit])
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
 
   // ---------------- Đặt lại mật khẩu ----------------
 
