@@ -176,7 +176,12 @@ String? _sachSe(String? s) {
       '‹đã che›');
 }
 
-Router buildAdminJobRouter(Db db, {required Guard guard, Audit? audit}) {
+/// [reauthGuard] chặn những việc KHÔNG LÙI LẠI ĐƯỢC: publish đưa video ra
+/// trước mặt học viên, reject chôn nó. Token admin sống 12 tiếng, và trong 12
+/// tiếng đó máy có thể bị mượn — nên hai việc này đòi chứng minh lại gần thời
+/// điểm bấm, không chỉ dựa vào "đã đăng nhập từ sáng".
+Router buildAdminJobRouter(Db db,
+    {required Guard guard, Audit? audit, Guard? reauthGuard}) {
   final ghi = audit ?? _auditRaStdout;
   void ghiNhat(String hanhDong, Map<String, dynamic>? truoc,
       {String? sang, String? lyDo, bool tuChoi = false, int? videoId}) {
@@ -271,6 +276,8 @@ Router buildAdminJobRouter(Db db, {required Guard guard, Audit? audit}) {
   r.post('/jobs/<id|[0-9]+>/publish', (Request req, String id) {
     final g = guard(req);
     if (g != null) return g;
+    final ra = reauthGuard?.call(req);
+    if (ra != null) return ra;
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);
     // Chỉ publish được từ READY_FOR_REVIEW: chưa ai xem thì chưa được đưa ra
@@ -291,6 +298,8 @@ Router buildAdminJobRouter(Db db, {required Guard guard, Audit? audit}) {
   r.post('/jobs/<id|[0-9]+>/reject', (Request req, String id) async {
     final g = guard(req);
     if (g != null) return g;
+    final ra = reauthGuard?.call(req);
+    if (ra != null) return ra;
     final b = await _body(req);
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);

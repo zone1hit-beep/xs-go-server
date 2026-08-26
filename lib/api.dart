@@ -16,6 +16,7 @@ import 'job_queue.dart';
 import 'management_api.dart';
 import 'operational_telemetry.dart';
 import 'security.dart';
+import 'totp.dart';
 import 'social_auth.dart';
 
 /// oEmbed YouTube: vừa kiểm tra CHO PHÉP NHÚNG, vừa lấy TIÊU ĐỀ + KÊNH.
@@ -963,8 +964,26 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
   /// [retryAfterSec] gửi header `Retry-After` — BẮT BUỘC với mọi 429 để client
   /// biết chờ bao lâu thay vì tự đoán hoặc gọi dồn lại ngay.
-  Response bad(String msg, {int code = 400, int? retryAfterSec}) =>
-      Response(code, body: jsonEncode({'error': msg}), headers: {
+  /// Nhật ký các việc NHẠY CẢM về bảo mật.
+  ///
+  /// Cùng khuôn `AUDIT` với nhật ký hàng đợi video (§54g) để đọc chung một chỗ.
+  /// **Không bao giờ** ghi secret, mã OTP, hay mã khôi phục — chỉ ghi việc gì
+  /// xảy ra với ai, lúc nào. Một dòng "sai mã MFA" có kèm mã bị gõ sai là đã
+  /// tự tay đưa nửa bí mật vào log.
+  void _auditBaoMat(String hanhDong, {int? userId, String? chiTiet}) {
+    stdout.writeln('AUDIT ${jsonEncode({
+          'hanh_dong': hanhDong,
+          'userId': userId,
+          if (chiTiet != null) 'chi_tiet': chiTiet,
+          'luc': DateTime.now().toUtc().toIso8601String(),
+        })}');
+  }
+
+  Response bad(String msg,
+          {int code = 400,
+          int? retryAfterSec,
+          Map<String, dynamic>? extra}) =>
+      Response(code, body: jsonEncode({'error': msg, ...?extra}), headers: {
         'content-type': 'application/json; charset=utf-8',
         if (retryAfterSec != null) 'retry-after': '$retryAfterSec',
       });
@@ -1381,10 +1400,34 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       return bad('Tài khoản đã bị khoá', code: 403);
     }
     final u = ensureRole(u0);
+    final uid = u['id'] as int;
+
+    // Admin đã bật MFA thì mật khẩu chưa đủ. Chấp nhận mã TOTP HOẶC một mã
+    // khôi phục — mất điện thoại không được là mất quyền admin.
+    if (db.mfaEnabled(uid)) {
+      final otp = ((b['otp'] as String?) ?? '').trim();
+      if (otp.isEmpty) {
+        return bad('Cần mã xác thực hai lớp', code: 401, extra: {'mfaRequired': true});
+      }
+      if (_limited('mfa:$uid', 10, 15 * 60 * 1000)) {
+        return bad('Sai mã quá nhiều lần, thử lại sau', code: 429);
+      }
+      final qua = db.verifyMfa(uid, otp) || db.useRecoveryCode(uid, otp);
+      if (!qua) {
+        _auditBaoMat('mfa_failed', userId: uid);
+        return bad('Mã xác thực không đúng', code: 401);
+      }
+    }
+
     // MỘT TÀI KHOẢN = MỘT THIẾT BỊ. Đăng nhập ở đây làm mọi token cũ của tài
     // khoản này chết ngay ở lần gọi API kế tiếp của máy kia.
-    final ver = db.bumpTokenVersion(u['id'] as int);
-    final token = signJwt({'sub': u['id'], 'email': email, 'ver': ver});
+    final ver = db.bumpTokenVersion(uid);
+    // Phiên ADMIN ngắn hơn hẳn phiên học viên. Học viên 30 ngày là tiện; admin
+    // 30 ngày nghĩa là một token lọt ra mở toàn quyền suốt một tháng.
+    final token = signJwt({'sub': uid, 'email': email, 'ver': ver},
+        ttl: u['role'] == 'admin'
+            ? const Duration(hours: 12)
+            : const Duration(days: 30));
     return ok({'token': token, 'user': publicUser(u)});
   });
 
@@ -2257,8 +2300,29 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.post('/billing/google/rtdn', (Request req) async {
     final secret = Platform.environment['XSGO_RTDN_TOKEN'];
     if (secret == null || secret.isEmpty) return bad('RTDN tắt', code: 404);
-    if (req.url.queryParameters['token'] != secret) {
+
+    // Ưu tiên HEADER. Secret trong query string bị ghi lại ở access log của
+    // Fly, ở mọi proxy trên đường, và ở lịch sử của bất cứ công cụ nào từng
+    // gọi thử — nghĩa là nó rò rỉ liên tục mà không ai làm gì sai cả.
+    //
+    // Vẫn CHẤP NHẬN query string: Pub/Sub đang trỏ vào URL cũ, và tắt nó trước
+    // khi Owner kịp đổi cấu hình là làm hỏng đường ghi nhận thanh toán. Khi đã
+    // chuyển sang header xong thì đặt XSGO_RTDN_REQUIRE_HEADER=1 để khoá lại.
+    final tuHeader = (req.headers['x-rtdn-token'] ?? '').trim();
+    final tuQuery = req.url.queryParameters['token'] ?? '';
+    final batBuocHeader =
+        (Platform.environment['XSGO_RTDN_REQUIRE_HEADER'] ?? '') == '1';
+    final hopLe = _constantTimeEquals(tuHeader, secret) ||
+        (!batBuocHeader && _constantTimeEquals(tuQuery, secret));
+    if (!hopLe) {
+      if (tuQuery.isNotEmpty && batBuocHeader) {
+        _auditBaoMat('rtdn_query_token_rejected');
+      }
       return bad('Sai token', code: 403);
+    }
+    if (tuQuery.isNotEmpty) {
+      // Nhắc mỗi lần còn dùng đường cũ, để việc chuyển đổi không bị quên.
+      _auditBaoMat('rtdn_query_token_deprecated');
     }
     try {
       final b = await readJson(req);
@@ -2429,6 +2493,183 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final g = adminGuard(req);
     if (g != null) return g;
     return ok(db.adminStats());
+  });
+
+  // -------- Xác thực lại cho thao tác nhạy cảm --------
+  //
+  // "Đã đăng nhập" không đủ cho những việc không lùi lại được. Token admin
+  // sống 12 tiếng; trong 12 tiếng đó máy có thể bị mượn, bị để mở, hoặc token
+  // bị chép đi. Nên các việc nặng đòi chứng minh lại — nhưng đòi mật khẩu ở
+  // MỖI lần publish thì người ta sẽ tìm cách đi vòng, nên dùng CỬA SỔ: xác
+  // nhận một lần, giá trị trong ít phút.
+  final _reauthLuc = <int, int>{};
+
+  /// Cửa sổ 10 phút: đủ để duyệt một loạt video, ngắn hơn nhiều so với một
+  /// buổi ngồi máy.
+  const reauthWindowMs = 10 * 60 * 1000;
+
+  bool _reauthConHan(int uid) {
+    final t = _reauthLuc[uid];
+    return t != null &&
+        DateTime.now().millisecondsSinceEpoch - t < reauthWindowMs;
+  }
+
+  Response? requireReauth(Request req) {
+    final u = adminUser(req);
+    if (u == null) return bad('Chỉ dành cho admin', code: 403);
+    if (_reauthConHan(u['id'] as int)) return null;
+    return bad('Cần xác thực lại trước khi làm việc này',
+        code: 403, extra: {'code': 'REAUTH_REQUIRED'});
+  }
+
+  r.post('/admin/reauth', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final me = adminUser(req)!;
+    final uid = me['id'] as int;
+    if (_limited('reauth:$uid', 10, 15 * 60 * 1000)) {
+      return bad('Thử lại sau ít phút', code: 429);
+    }
+    final b = await readJson(req);
+    if (!verifyPassword((b['password'] as String?) ?? '',
+        me['password'] as String)) {
+      _auditBaoMat('reauth_failed', userId: uid);
+      return bad('Sai mật khẩu', code: 401);
+    }
+    // Đã bật MFA thì đòi luôn mã — xác thực lại mà yếu hơn lúc đăng nhập thì
+    // nó thành cửa sau.
+    if (db.mfaEnabled(uid)) {
+      final otp = ((b['otp'] as String?) ?? '').trim();
+      if (!(db.verifyMfa(uid, otp) || db.useRecoveryCode(uid, otp))) {
+        _auditBaoMat('reauth_failed', userId: uid);
+        return bad('Cần mã xác thực hai lớp', code: 401);
+      }
+    }
+    _reauthLuc[uid] = DateTime.now().millisecondsSinceEpoch;
+    _auditBaoMat('reauth_ok', userId: uid);
+    return ok({'ok': true, 'validMs': reauthWindowMs});
+  });
+
+  // -------- Đặt lại mật khẩu --------
+  //
+  // ⚠️ CHƯA DÙNG ĐƯỢC: hệ thống KHÔNG có đường gửi email (không SMTP, không
+  // nhà cung cấp nào). Cơ chế bên dưới đã xong và đã kiểm, nhưng token không
+  // có cách nào tới tay người dùng. Nên route fail-closed bằng 503 thay vì trả
+  // 200 "đã gửi thư" — nói dối người đang cuống vì mất mật khẩu là tệ hơn nói
+  // thẳng là chưa làm được. Đặt XSGO_RESET_DELIVERY khi đã có kênh gửi.
+
+  r.post('/auth/password/forgot', (Request req) async {
+    final b = await readJson(req);
+    final email = ((b['email'] as String?) ?? '').trim().toLowerCase();
+    // Giới hạn theo IP VÀ theo email — chống cả quét hàng loạt lẫn nhắm một người.
+    if (_limited('reset:${_clientIp(req)}', 5, 3600 * 1000) ||
+        _limited('resetmail:$email', 3, 3600 * 1000)) {
+      return bad('Thử lại sau ít phút', code: 429);
+    }
+    if ((Platform.environment['XSGO_RESET_DELIVERY'] ?? '').isEmpty) {
+      return bad('Chức năng đặt lại mật khẩu chưa mở. Liên hệ hỗ trợ.',
+          code: 503);
+    }
+    final u = db.userByEmail(email);
+    if (u != null) {
+      final token = db.createPasswordReset(u['id'] as int);
+      _auditBaoMat('password_reset_requested', userId: u['id'] as int);
+      // TODO(kênh gửi): gửi `token` qua email. TUYỆT ĐỐI không ghi log nó.
+      unawaited(Future.value(token));
+    }
+    // Trả y hệt nhau dù email có tồn tại hay không — nếu khác nhau thì đây
+    // thành công cụ dò xem ai có tài khoản.
+    return ok({'ok': true});
+  });
+
+  r.post('/auth/password/reset', (Request req) async {
+    if (_limited('resetdo:${_clientIp(req)}', 10, 3600 * 1000)) {
+      return bad('Thử lại sau ít phút', code: 429);
+    }
+    final b = await readJson(req);
+    final token = ((b['token'] as String?) ?? '').trim();
+    final mk = (b['password'] as String?) ?? '';
+    if (mk.length < 8) return bad('Mật khẩu phải từ 8 ký tự');
+    final uid = db.consumePasswordReset(token, hashPassword(mk));
+    if (uid == null) return bad('Liên kết đã hết hạn hoặc đã dùng', code: 400);
+    _auditBaoMat('password_reset_done', userId: uid);
+    // Phiên cũ đã bị thu hồi trong `consumePasswordReset` — người dùng đăng
+    // nhập lại bằng mật khẩu mới.
+    return ok({'ok': true});
+  });
+
+  // -------- MFA cho admin --------
+  //
+  // Ghi danh chia HAI BƯỚC. Bật ngay lúc cấp secret thì một cái QR quét hỏng
+  // hay một đồng hồ lệch giờ sẽ khoá Owner ra khỏi chính hệ thống của mình,
+  // và cách sửa duy nhất là mở DB production lúc nửa đêm.
+
+  /// Bước 1: cấp secret + URI để dựng QR. CHƯA bật gì.
+  /// Đòi nhập lại mật khẩu — chỉ "đang đăng nhập" là chưa đủ cho việc này.
+  r.post('/admin/mfa/enroll', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final me = adminUser(req)!;
+    final b = await readJson(req);
+    if (!verifyPassword((b['password'] as String?) ?? '',
+        me['password'] as String)) {
+      return bad('Sai mật khẩu', code: 401);
+    }
+    final secret = db.beginMfaEnrollment(me['id'] as int);
+    _auditBaoMat('mfa_enroll_begin', userId: me['id'] as int);
+    // Secret ĐI RA ĐÂY một lần duy nhất, cho người dùng quét. Không ghi log.
+    return ok({
+      'secret': secret,
+      'uri': totpUri(secret: secret, account: me['email'] as String),
+    });
+  });
+
+  /// Bước 2: chứng minh đọc được mã. Bật MFA và trả bộ mã khôi phục.
+  r.post('/admin/mfa/confirm', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final me = adminUser(req)!;
+    final b = await readJson(req);
+    final uid = me['id'] as int;
+    if (!db.confirmMfaEnrollment(uid, ((b['otp'] as String?) ?? '').trim())) {
+      return bad('Mã không đúng — chưa bật MFA', code: 400);
+    }
+    final codes = db.issueRecoveryCodes(uid);
+    _auditBaoMat('mfa_enabled', userId: uid);
+    // Mã khôi phục hiện MỘT LẦN duy nhất; DB chỉ giữ bản băm.
+    return ok({'enabled': true, 'recoveryCodes': codes});
+  });
+
+  /// Tắt MFA — đòi CẢ mật khẩu LẪN một mã hợp lệ.
+  r.post('/admin/mfa/disable', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final me = adminUser(req)!;
+    final b = await readJson(req);
+    final uid = me['id'] as int;
+    if (!verifyPassword((b['password'] as String?) ?? '',
+        me['password'] as String)) {
+      return bad('Sai mật khẩu', code: 401);
+    }
+    final otp = ((b['otp'] as String?) ?? '').trim();
+    if (db.mfaEnabled(uid) &&
+        !(db.verifyMfa(uid, otp) || db.useRecoveryCode(uid, otp))) {
+      return bad('Cần mã xác thực hợp lệ để tắt', code: 401);
+    }
+    db.disableMfa(uid);
+    _auditBaoMat('mfa_disabled', userId: uid);
+    return ok({'enabled': false});
+  });
+
+  /// Xem trạng thái MFA của chính mình.
+  r.get('/admin/mfa', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final me = adminUser(req)!;
+    return ok({
+      'enabled': db.mfaEnabled(me['id'] as int),
+      'recoveryCodesLeft': db.recoveryCodeHashes(me['id'] as int).length,
+    });
   });
 
   // Admin ép một tài khoản đăng xuất khỏi mọi thiết bị — dùng khi máy bị mất
@@ -2910,7 +3151,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
                   headers: {
                       'content-type': 'application/json; charset=utf-8'
                     })).call);
-  r.mount('/admin/', buildAdminJobRouter(db, guard: adminGuard).call);
+  r.mount('/admin/',
+      buildAdminJobRouter(db, guard: adminGuard, reauthGuard: requireReauth)
+          .call);
 
   // Đặt/ghi đè phụ đề cho 1 video (admin dán, hoặc lớp AI sinh ra ghi vào đây).
   // Nhận {lines: "mm:ss <câu JP [漢字|かな]> [ | dịch VI]"} — mỗi dòng 1 câu.

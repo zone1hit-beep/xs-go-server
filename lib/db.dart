@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
+import 'totp.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// Lớp truy cập SQLite. File DB mặc định `xs_go.db` cạnh binary.
@@ -43,6 +44,37 @@ class Db {
     // nào còn đọc nó. Thêm ở đây để DB MỚI cũng có; trên production `_safeAddColumn`
     // là lệnh rỗng nên không đụng gì tới dữ liệu đang có.
     _safeAddColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
+    // MFA cho admin. Thêm mới thuần — ảnh cũ không đọc các cột này.
+    _safeAddColumn('users', 'totp_secret', 'TEXT');
+    _safeAddColumn('users', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    // Mã dùng-một-lần đã tiêu, để chặn PHÁT LẠI: mã TOTP sống 30 giây, ai đọc
+    // trộm được qua vai là dùng lại kịp.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS mfa_used_codes (
+        user_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        step INTEGER NOT NULL,
+        PRIMARY KEY (user_id, code, step)
+      );
+    ''');
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+        user_id INTEGER NOT NULL,
+        code_hash TEXT NOT NULL,
+        used_at INTEGER,
+        PRIMARY KEY (user_id, code_hash)
+      );
+    ''');
+    // Đặt lại mật khẩu. Lưu BĂM của token, không lưu token: bảng này rò ra thì
+    // kẻ đọc được vẫn không đặt lại được mật khẩu của ai.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS password_resets (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+    ''');
     // Chống ghi trùng tiến độ. Thêm mới thuần: ảnh cũ không biết bảng này nên
     // quay về không cần đụng gì tới nó.
     _db.execute('''
@@ -2582,6 +2614,149 @@ class Db {
         'last_error = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [reason, now, now, id]);
     return true;
+  }
+
+  // ---------------- Đặt lại mật khẩu ----------------
+
+  /// Tạo token đặt lại. Trả token TRẦN — gọi một lần, gửi đi, rồi quên.
+  ///
+  /// DB chỉ giữ bản băm: nếu bảng này rò ra, kẻ đọc được vẫn không đặt lại
+  /// được mật khẩu của ai. Hạn ngắn vì token đặt lại là chìa khoá vạn năng vào
+  /// tài khoản — càng sống lâu càng nhiều thời gian để bị chặn đường thư.
+  String createPasswordReset(int userId, {Duration ttl = const Duration(minutes: 30)}) {
+    final token = base32Encode(
+        List<int>.generate(32, (_) => Random.secure().nextInt(256))).replaceAll('=', '');
+    // Mỗi lần yêu cầu mới thì token cũ chết — không để nhiều chìa cùng mở.
+    _db.execute('DELETE FROM password_resets WHERE user_id = ?', [userId]);
+    _db.execute(
+        'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?,?,?)',
+        [hashRecoveryCode(token), userId, _now() + ttl.inMilliseconds]);
+    return token;
+  }
+
+  /// Tiêu token và đổi mật khẩu. Trả id người dùng, hoặc null nếu token hỏng.
+  ///
+  /// Dùng một lần: token đã tiêu thì lần sau trượt, kể cả còn hạn. Và đổi mật
+  /// khẩu xong thì THU HỒI mọi phiên — nếu ai đó đã vào được bằng mật khẩu cũ,
+  /// việc đổi mật khẩu phải đá họ ra, không thì đặt lại chẳng để làm gì.
+  int? consumePasswordReset(String token, String newPasswordHash) {
+    final h = hashRecoveryCode(token);
+    final r = _db.select(
+        'SELECT user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?',
+        [h]);
+    if (r.isEmpty) return null;
+    final row = r.first;
+    if (row['used_at'] != null) return null;
+    if ((row['expires_at'] as int) < _now()) return null;
+    final uid = row['user_id'] as int;
+    _db.execute('UPDATE password_resets SET used_at = ? WHERE token_hash = ?',
+        [_now(), h]);
+    _db.execute('UPDATE users SET password = ? WHERE id = ?',
+        [newPasswordHash, uid]);
+    revokeSessions(uid);
+    return uid;
+  }
+
+  int prunePasswordResets() {
+    _db.execute('DELETE FROM password_resets WHERE expires_at < ?', [_now()]);
+    return _db.updatedRows;
+  }
+
+  // ---------------- MFA cho admin ----------------
+
+  bool mfaEnabled(int userId) {
+    final r = _db.select(
+        'SELECT totp_enabled FROM users WHERE id = ?', [userId]);
+    return r.isNotEmpty && (r.first['totp_enabled'] as int? ?? 0) == 1;
+  }
+
+  String? totpSecret(int userId) {
+    final r = _db.select('SELECT totp_secret FROM users WHERE id = ?', [userId]);
+    if (r.isEmpty) return null;
+    final v = r.first['totp_secret'] as String?;
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  /// Cấp secret mới nhưng CHƯA bật MFA.
+  ///
+  /// Tách ghi danh làm hai bước là điều quan trọng nhất ở đây: bật ngay lúc
+  /// cấp secret thì một cái QR quét hỏng, một app cài nhầm, hay một đồng hồ
+  /// lệch giờ sẽ khoá Owner ra khỏi chính hệ thống của mình. Chỉ bật sau khi
+  /// họ đọc được một mã và gõ lại đúng.
+  String beginMfaEnrollment(int userId) {
+    final u = userById(userId);
+    if (u == null || u['role'] != 'admin') {
+      throw StateError('MFA chỉ dành cho tài khoản admin');
+    }
+    final secret = newTotpSecret();
+    _db.execute(
+        'UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?',
+        [secret, userId]);
+    _db.execute('DELETE FROM mfa_recovery_codes WHERE user_id = ?', [userId]);
+    return secret;
+  }
+
+  bool confirmMfaEnrollment(int userId, String code, {int? now}) {
+    final s = totpSecret(userId);
+    if (s == null) return false;
+    if (!verifyTotp(base32Decode(s), code, now: now)) return false;
+    _db.execute('UPDATE users SET totp_enabled = 1 WHERE id = ?', [userId]);
+    return true;
+  }
+
+  /// Kiểm mã lúc đăng nhập. Mã đã dùng thì KHÔNG dùng lại được.
+  bool verifyMfa(int userId, String code, {int? now}) {
+    final s = totpSecret(userId);
+    if (s == null || !mfaEnabled(userId)) return false;
+    if (!verifyTotp(base32Decode(s), code, now: now)) return false;
+    final sach = code.replaceAll(RegExp(r'[\s-]'), '');
+    final step = (now ?? _now() ~/ 1000) ~/ 30;
+    try {
+      _db.execute(
+          'INSERT INTO mfa_used_codes (user_id, code, step) VALUES (?,?,?)',
+          [userId, sach, step]);
+    } catch (_) {
+      return false; // đã dùng rồi
+    }
+    // Dọn mã cũ — chỉ cần chặn phát lại trong vòng đời của mã.
+    _db.execute('DELETE FROM mfa_used_codes WHERE user_id = ? AND step < ?',
+        [userId, step - 3]);
+    return true;
+  }
+
+  /// Cấp bộ mã khôi phục MỚI. Mã cũ chết hết — không thể có hai bộ cùng sống.
+  List<String> issueRecoveryCodes(int userId) {
+    final codes = newRecoveryCodes();
+    _db.execute('DELETE FROM mfa_recovery_codes WHERE user_id = ?', [userId]);
+    for (final c in codes) {
+      _db.execute(
+          'INSERT INTO mfa_recovery_codes (user_id, code_hash) VALUES (?,?)',
+          [userId, hashRecoveryCode(c)]);
+    }
+    return codes;
+  }
+
+  List<String> recoveryCodeHashes(int userId) => _db
+      .select('SELECT code_hash FROM mfa_recovery_codes WHERE user_id = ?',
+          [userId])
+      .map((r) => r['code_hash'] as String)
+      .toList();
+
+  /// Tiêu một mã khôi phục. Dùng một lần rồi thôi.
+  bool useRecoveryCode(int userId, String code) {
+    final h = hashRecoveryCode(code);
+    _db.execute(
+        'DELETE FROM mfa_recovery_codes WHERE user_id = ? AND code_hash = ?',
+        [userId, h]);
+    return _db.updatedRows > 0;
+  }
+
+  void disableMfa(int userId) {
+    _db.execute(
+        'UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?',
+        [userId]);
+    _db.execute('DELETE FROM mfa_recovery_codes WHERE user_id = ?', [userId]);
+    _db.execute('DELETE FROM mfa_used_codes WHERE user_id = ?', [userId]);
   }
 
   // ---------------- Chống ghi trùng tiến độ ----------------
