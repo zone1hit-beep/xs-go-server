@@ -1886,7 +1886,9 @@ class Db {
   int deleteVideo(int id, int userId) {
     _db.execute(
         'DELETE FROM videos WHERE id = ? AND owner_user_id = ?', [id, userId]);
-    return _db.updatedRows;
+    final n = _db.updatedRows;
+    if (n > 0) _donFavoriteTheoVideo(id);
+    return n;
   }
 
   // ---------------- Admin: videos (kiểm duyệt mọi video) ----------------
@@ -1894,6 +1896,7 @@ class Db {
   /// Admin xoá BẤT KỲ video nào (kể cả seed/của user khác).
   void adminDeleteVideo(int id) {
     _db.execute('DELETE FROM videos WHERE id = ?', [id]);
+    _donFavoriteTheoVideo(id);
   }
 
   /// Admin sửa video: đổi tiêu đề/kênh/level, gắn/bỏ cờ official, ẩn/hiện.
@@ -1983,6 +1986,7 @@ class Db {
       for (final id in ids) {
         _db.execute('DELETE FROM videos WHERE id = ?', [id]);
         n += _db.updatedRows;
+        _donFavoriteTheoVideo(id);
       }
       _db.execute('COMMIT');
     } catch (_) {
@@ -2726,6 +2730,21 @@ class Db {
     }
     return true;
   }
+
+  /// Dọn tim của một video vừa bị xoá.
+  ///
+  /// `video_favorites` không có khoá ngoại tới `videos` — thêm FK vào bảng đang
+  /// có phải dựng lại bảng, không phải thay đổi thêm-mới-thuần. Nên dọn tay ở
+  /// MỌI chỗ xoá video; bỏ sót một chỗ là `favoriteVideoIds` trả về id của video
+  /// đã biến mất, và số mục Yêu thích người dùng thấy không khớp số thẻ hiện ra.
+  void _donFavoriteTheoVideo(int videoId) => _db.execute(
+      'DELETE FROM video_favorites WHERE video_id = ?', [videoId]);
+
+  /// Số bản ghi tim trỏ tới video không còn tồn tại. Phải luôn bằng 0.
+  int orphanFavoriteCount() => _db.select(
+          'SELECT COUNT(*) c FROM video_favorites f '
+          'WHERE NOT EXISTS (SELECT 1 FROM videos v WHERE v.id = f.video_id)')
+      .first['c'] as int;
 
   bool isFavorite(int userId, int videoId) => _db
       .select(
