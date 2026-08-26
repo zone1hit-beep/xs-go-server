@@ -1016,6 +1016,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         'lastStudyDay': p['last_study_day'],
       };
 
+  /// Id người dùng từ token, HOẶC null nếu phiên đã bị thu hồi.
+  ///
+  /// Chữ ký đúng và chưa hết hạn vẫn chưa đủ: token còn phải thuộc về phiên
+  /// đang hoạt động. Không có bước này thì một token lọt ra ngoài sống trọn
+  /// 30 ngày và không có cách nào cắt, ngoài việc đổi khoá ký — mà đổi khoá là
+  /// đăng xuất tất cả mọi người.
   int? authUserId(Request req) {
     final h = req.headers['authorization'];
     if (h == null || !h.startsWith('Bearer ')) return null;
@@ -1026,6 +1032,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // (admin khoá là chặn NGAY, không đợi token hết hạn 30 ngày).
     final u = db.userById(uid);
     if (u == null || (u['disabled'] as int? ?? 0) == 1) return null;
+    // Phiên còn hiệu lực không? Token CŨ (không có claim `ver`) hiểu là 0, nên
+    // người dùng đang ở version 0 vẫn dùng tiếp — bản deploy không đá ai ra.
+    if (!db.sessionValid(uid, claims!)) return null;
     return uid;
   }
 
@@ -1350,7 +1359,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       (b['level'] as String?) ?? 'N5',
     );
     final u = ensureRole(db.userById(id)!);
-    final token = signJwt({'sub': id, 'email': email});
+    final token = signJwt({'sub': id, 'email': email, 'ver': db.tokenVersion(id)});
     return ok({'token': token, 'user': publicUser(u)});
   });
 
@@ -1372,7 +1381,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       return bad('Tài khoản đã bị khoá', code: 403);
     }
     final u = ensureRole(u0);
-    final token = signJwt({'sub': u['id'], 'email': email});
+    // MỘT TÀI KHOẢN = MỘT THIẾT BỊ. Đăng nhập ở đây làm mọi token cũ của tài
+    // khoản này chết ngay ở lần gọi API kế tiếp của máy kia.
+    final ver = db.bumpTokenVersion(u['id'] as int);
+    final token = signJwt({'sub': u['id'], 'email': email, 'ver': ver});
     return ok({'token': token, 'user': publicUser(u)});
   });
 
@@ -1380,6 +1392,16 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   // App gửi TOKEN gốc do SDK của nhà cung cấp phát; server XÁC THỰC ngược với
   // nhà cung cấp rồi mới lấy providerId đáng tin → không thể mạo danh bằng
   // cách bịa providerId. Nền tảng nào chưa cấu hình khoá (env) thì tự tắt.
+  // Đăng xuất: tăng phiên bản phiên ⇒ token trên máy này (và mọi máy khác của
+  // cùng tài khoản) chết ngay. Không có route này thì "đăng xuất" chỉ là app tự
+  // quên token, còn token vẫn dùng được thêm 30 ngày nếu ai đó chép được nó.
+  r.post('/auth/logout', (Request req) {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    db.revokeSessions(uid);
+    return ok({'ok': true});
+  });
+
   r.post('/auth/social', (Request req) async {
     // Chống dò/spam: 20 lượt/phút mỗi IP.
     if (_limited('social:${_clientIp(req)}', 20, 60 * 1000)) {
@@ -1447,7 +1469,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     // KHÔNG gọi ensureRole ở đây — quyền admin chỉ cấp qua /auth/register có
     // bootstrap secret hoặc do admin sẵn có nâng quyền trong tab Quản trị.
-    final jwt = signJwt({'sub': u['id'], 'email': u['email']});
+    final ver = db.bumpTokenVersion(u['id'] as int);
+    final jwt = signJwt({'sub': u['id'], 'email': u['email'], 'ver': ver});
     return ok({'token': jwt, 'user': publicUser(u)});
   });
 
@@ -2396,6 +2419,17 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final g = adminGuard(req);
     if (g != null) return g;
     return ok(db.adminStats());
+  });
+
+  // Admin ép một tài khoản đăng xuất khỏi mọi thiết bị — dùng khi máy bị mất
+  // hoặc nghi token bị lộ. Khác `disabled`: tài khoản vẫn đăng nhập lại được.
+  r.post('/admin/users/<id|[0-9]+>/revoke-sessions', (Request req, String id) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final uid = int.parse(id);
+    if (db.userById(uid) == null) return bad('Không tìm thấy', code: 404);
+    final ver = db.revokeSessions(uid);
+    return ok({'ok': true, 'tokenVersion': ver});
   });
 
   r.get('/admin/users', (Request req) {

@@ -38,6 +38,11 @@ class Db {
     _safeAddColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user'");
     _safeAddColumn('users', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
     _safeAddColumn('users', 'billing_account_token', 'TEXT');
+    // Phiên bản phiên đăng nhập. Cột này ĐÃ tồn tại trên production (do một
+    // phiên bản cũ để lại — có tài khoản đang ở version 5) nhưng không dòng mã
+    // nào còn đọc nó. Thêm ở đây để DB MỚI cũng có; trên production `_safeAddColumn`
+    // là lệnh rỗng nên không đụng gì tới dữ liệu đang có.
+    _safeAddColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
     _db.execute(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_billing_token ON users(billing_account_token);');
     // Premium: premium_until = mốc hết hạn (ms epoch; 0 = không; sentinel lớn =
@@ -2567,6 +2572,45 @@ class Db {
         'last_error = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [reason, now, now, id]);
     return true;
+  }
+
+  // ---------------- Phiên đăng nhập ----------------
+
+  /// Phiên bản phiên hiện tại của một tài khoản. Không có tài khoản → 0.
+  int tokenVersion(int userId) {
+    final r = _db.select(
+        'SELECT token_version FROM users WHERE id = ?', [userId]);
+    if (r.isEmpty) return 0;
+    return (r.first['token_version'] as int?) ?? 0;
+  }
+
+  /// Tăng phiên bản và trả về giá trị MỚI — mọi token cũ chết ngay.
+  ///
+  /// Làm trong MỘT câu lệnh để hai lần đăng nhập gần như cùng lúc không thể
+  /// cùng đọc một giá trị rồi cùng ghi đè: nếu xảy ra, hai thiết bị sẽ cùng
+  /// hợp lệ và luật một-thiết-bị thành vô nghĩa.
+  int bumpTokenVersion(int userId) {
+    _db.execute(
+        'UPDATE users SET token_version = COALESCE(token_version, 0) + 1 '
+        'WHERE id = ?', [userId]);
+    return tokenVersion(userId);
+  }
+
+  /// Ép đăng xuất: mọi thiết bị của tài khoản này phải đăng nhập lại.
+  int revokeSessions(int userId) => bumpTokenVersion(userId);
+
+  /// Token này còn thuộc về phiên đang hoạt động không?
+  ///
+  /// Token CŨ không mang claim `ver` — hiểu là 0. Người dùng đang ở version 0
+  /// thì token cũ vẫn dùng được, nên bản deploy không đá ai ra khỏi app.
+  ///
+  /// So sánh BẰNG chứ không phải "đủ lớn": chữ ký JWT đã chặn việc bịa claim,
+  /// nhưng nếu chấp nhận `ver` lớn hơn thì một lần rò secret sẽ thành quyền
+  /// vĩnh viễn không thu hồi nổi.
+  bool sessionValid(int userId, Map<String, dynamic> claims) {
+    final v = claims['ver'];
+    final tuToken = v is int ? v : 0;
+    return tuToken == tokenVersion(userId);
   }
 
   void dispose() => _db.dispose();
