@@ -1938,8 +1938,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       p['goal_words'] = g;
     }
 
+    // Chống ghi trùng: client gắn `opId` ổn định cho mỗi lần ghi nhận. Thấy
+    // opId đã xử lý thì BỎ QUA phần cộng nhưng vẫn trả tiến độ hiện tại —
+    // client cần con số đúng, và cần biết "đã nhận rồi" để xoá khỏi hàng đợi.
+    final opId = (b['opId'] as String?)?.trim() ?? '';
+    if (opId.length > 64) return bad('opId quá dài');
+    var daXuLy = false;
+    if (opId.isNotEmpty) {
+      daXuLy = !db.claimProgressOp(uid, opId);
+    }
+
     // Ghi nhận phiên học: cộng từ + cập nhật streak theo ngày.
-    if (b['wordsLearned'] != null) {
+    if (b['wordsLearned'] != null && !daXuLy) {
       final now = DateTime.now();
       String dayKey(DateTime d) =>
           '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

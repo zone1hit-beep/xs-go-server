@@ -43,6 +43,16 @@ class Db {
     // nào còn đọc nó. Thêm ở đây để DB MỚI cũng có; trên production `_safeAddColumn`
     // là lệnh rỗng nên không đụng gì tới dữ liệu đang có.
     _safeAddColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
+    // Chống ghi trùng tiến độ. Thêm mới thuần: ảnh cũ không biết bảng này nên
+    // quay về không cần đụng gì tới nó.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS progress_ops (
+        user_id INTEGER NOT NULL,
+        op_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, op_id)
+      );
+    ''');
     _db.execute(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_billing_token ON users(billing_account_token);');
     // Premium: premium_until = mốc hết hạn (ms epoch; 0 = không; sentinel lớn =
@@ -2572,6 +2582,35 @@ class Db {
         'last_error = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [reason, now, now, id]);
     return true;
+  }
+
+  // ---------------- Chống ghi trùng tiến độ ----------------
+
+  /// Ghi nhận một thao tác tiến độ. Trả `false` nếu ĐÃ xử lý rồi.
+  ///
+  /// `POST /progress` CỘNG DỒN số từ chứ không đặt giá trị, nên ca "server ghi
+  /// xong rồi client mới hết giờ chờ" sẽ thành cộng đôi khi client gửi lại. Với
+  /// hàng đợi bền phía app, gửi lại là chuyện thường ngày chứ không phải hi hữu.
+  ///
+  /// Khoá chính gồm CẢ `user_id`: hai người dùng tình cờ trùng chuỗi opId là
+  /// hai việc khác nhau, không được để việc của người này nuốt việc của người kia.
+  bool claimProgressOp(int userId, String opId) {
+    try {
+      _db.execute(
+          'INSERT INTO progress_ops (user_id, op_id, created_at) VALUES (?,?,?)',
+          [userId, opId, _now()]);
+      return true;
+    } catch (_) {
+      return false; // trùng khoá chính = đã xử lý
+    }
+  }
+
+  /// Dọn bản ghi cũ. Giữ 30 ngày là quá đủ: một mục trong hàng đợi mà 30 ngày
+  /// chưa gửi được thì cái hỏng không phải ở đây.
+  int pruneProgressOps({int keepDays = 30}) {
+    _db.execute('DELETE FROM progress_ops WHERE created_at < ?',
+        [_now() - keepDays * 86400000]);
+    return _db.updatedRows;
   }
 
   // ---------------- Phiên đăng nhập ----------------
