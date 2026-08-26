@@ -12,6 +12,22 @@ import 'package:test/test.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/job_queue.dart';
 
+/// Nạp câu có ĐỦ bốn ngôn ngữ — xem ghi chú ở `video_jobs_test.dart`.
+void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
+  db.replaceVideoSentences(videoId, [
+    for (var i = 0; i < n; i++)
+      {
+        'ord': i,
+        'startMs': i * 1000,
+        'endMs': i * 1000 + 900,
+        'textJp': '文$i。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'vi$i', 'my': 'my$i', 'ne': 'ne$i', 'id': 'id$i'},
+      }
+  ]);
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -24,6 +40,7 @@ void main() {
         title: 'v', channel: 'c', level: 'N5', youtubeId: 'yt1', official: true);
     nhatKy = [];
     r = buildAdminJobRouter(db, guard: (_) => null, audit: nhatKy.add);
+    _seedDuBonNgonNgu(db, vid);
   });
 
   tearDown(() => db.dispose());

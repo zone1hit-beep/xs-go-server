@@ -27,6 +27,27 @@ const _daHetHan = -1;
   return (db, vid);
 }
 
+/// Nạp câu có ĐỦ bốn ngôn ngữ.
+///
+/// Từ 26/8/2026 `completeVideoJob` đếm lại dữ liệu đã lưu và từ chối cho job
+/// lên CHỜ DUYỆT nếu thiếu vi/my/ne/id. Các test dưới đây không nói về ngôn
+/// ngữ — chúng nói về thuê, nhịp tim, gọi trùng — nên phải dựng dữ liệu ĐẠT
+/// cổng, chứ không phải nới cổng ra cho vừa test.
+void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
+  db.replaceVideoSentences(videoId, [
+    for (var i = 0; i < n; i++)
+      {
+        'ord': i,
+        'startMs': i * 1000,
+        'endMs': i * 1000 + 900,
+        'textJp': '文$i。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'vi$i', 'my': 'my$i', 'ne': 'ne$i', 'id': 'id$i'},
+      }
+  ]);
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -35,6 +56,7 @@ void main() {
     final r = _dbWithVideo();
     db = r.$1;
     vid = r.$2;
+    _seedDuBonNgonNgu(db, vid);
   });
 
   tearDown(() => db.dispose());
@@ -59,7 +81,7 @@ void main() {
 
       final lai = db.claimVideoJob(worker: 'may-song');
       expect(lai!['id'], id);
-      expect(db.completeVideoJob(id, worker: 'may-song'), isTrue);
+      expect(db.completeVideoJob(id, worker: 'may-song').ok, isTrue);
       expect(st(id), 'READY_FOR_REVIEW');
     });
 
@@ -95,8 +117,8 @@ void main() {
     test('báo XONG hai lần vẫn ra một kết quả', () {
       final id = db.enqueueVideoJob(vid);
       db.claimVideoJob(worker: 'w1');
-      expect(db.completeVideoJob(id, worker: 'w1'), isTrue);
-      expect(db.completeVideoJob(id, worker: 'w1'), isTrue);
+      expect(db.completeVideoJob(id, worker: 'w1').ok, isTrue);
+      expect(db.completeVideoJob(id, worker: 'w1').ok, isTrue);
       expect(st(id), 'READY_FOR_REVIEW');
     });
 
@@ -130,7 +152,7 @@ void main() {
     test('worker KHÁC không báo xong hộ được', () {
       final id = db.enqueueVideoJob(vid);
       db.claimVideoJob(worker: 'w1');
-      expect(db.completeVideoJob(id, worker: 'ke-la'), isFalse);
+      expect(db.completeVideoJob(id, worker: 'ke-la').ok, isFalse);
       expect(st(id), 'PROCESSING');
     });
 

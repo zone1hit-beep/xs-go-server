@@ -10,6 +10,22 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'dart:convert';
 
+/// Nạp câu có ĐỦ bốn ngôn ngữ — xem ghi chú ở `video_jobs_test.dart`.
+void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
+  db.replaceVideoSentences(videoId, [
+    for (var i = 0; i < n; i++)
+      {
+        'ord': i,
+        'startMs': i * 1000,
+        'endMs': i * 1000 + 900,
+        'textJp': '文$i。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'vi$i', 'my': 'my$i', 'ne': 'ne$i', 'id': 'id$i'},
+      }
+  ]);
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -25,6 +41,7 @@ void main() {
     vid = db.createVideo(
         title: 'v', channel: 'c', level: 'N5', youtubeId: 'yt1', official: true);
     r = buildAdminJobRouter(db, guard: (_) => null);
+    _seedDuBonNgonNgu(db, vid);
   });
 
   tearDown(() => db.dispose());
@@ -102,5 +119,27 @@ void main() {
     for (final k in ['id', 'status', 'stage', 'durationMs', 'lastHeartbeatAt']) {
       expect((list.first as Map).containsKey(k), isTrue, reason: 'thiếu $k');
     }
+  });
+
+  test('chi tiết job phơi NGÔN NGỮ CÒN THIẾU', () async {
+    // Harness và người vận hành đều cần biết vì sao job chưa lên CHỜ DUYỆT.
+    // Để máy chủ tính một lần rồi phơi ra, thay vì mỗi nơi tự đếm một kiểu.
+    db.replaceVideoSentences(vid, [
+      {
+        'ord': 0, 'startMs': 0, 'endMs': 900, 'textJp': '文。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'có'},
+      }
+    ]);
+    final id = db.enqueueVideoJob(vid);
+    final j = await get('/jobs/$id');
+    expect(j['missingLocales'], ['my', 'ne', 'id']);
+  });
+
+  test('đủ bốn thì danh sách thiếu RỖNG', () async {
+    final id = db.enqueueVideoJob(vid);
+    final j = await get('/jobs/$id');
+    expect(j['missingLocales'], isEmpty);
   });
 }

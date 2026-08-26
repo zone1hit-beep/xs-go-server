@@ -2405,19 +2405,78 @@ class Db {
   ///
   /// Gọi nhiều lần vẫn ra một kết quả: đẩy trùng là chuyện thường khi mạng chập
   /// chờn, không được coi là lỗi.
-  bool completeVideoJob(int id, {required String worker, String? qaSummary}) {
-    final job = videoJob(id);
-    if (job == null) return false;
-    if (job['status'] == 'READY_FOR_REVIEW' && job['lease_owner'] == worker) {
-      return true; // đã xong rồi — không làm gì thêm
+  /// Ngôn ngữ mà nội dung CHÍNH THỨC bắt buộc phải có đủ.
+  ///
+  /// Bốn thứ tiếng này là lời hứa của XS GO với học viên, không phải tuỳ chọn.
+  /// Ai cần chính sách khác (nhập video riêng chẳng hạn) thì truyền
+  /// [required] — nhưng đường nội dung chính thức không được hạ xuống.
+  static const requiredLocales = ['vi', 'my', 'ne', 'id'];
+
+  /// Ngôn ngữ nào CHƯA dịch xong cho video này, đọc từ DỮ LIỆU ĐÃ LƯU.
+  ///
+  /// Cố ý không nhận báo cáo của worker làm bằng chứng. Ngày 26/8 worker báo
+  /// "xong" hoàn toàn thật thà — nó dịch trọn vẹn đúng những gì được bảo dịch,
+  /// mà nó chỉ được bảo dịch tiếng Việt. Lời khai đúng vẫn dẫn tới kết luận
+  /// sai; thứ duy nhất đáng tin là đếm cái đang nằm trong bảng.
+  ///
+  /// Một ngôn ngữ chỉ tính là XONG khi MỌI câu đều có bản dịch không rỗng —
+  /// dịch được 90/113 câu không phải là xong.
+  List<String> missingRequiredLocales(int videoId, {List<String>? required}) {
+    final want = required ?? requiredLocales;
+    final rows = _db.select(
+        'SELECT translations_json FROM sentences WHERE video_id = ?', [videoId]);
+    if (rows.isEmpty) return List<String>.from(want);
+    final co = {for (final l in want) l: 0};
+    for (final r in rows) {
+      final m = jsonDecode((r['translations_json'] as String?) ?? '{}');
+      if (m is! Map) continue;
+      for (final l in want) {
+        if (((m[l] as String?) ?? '').trim().isNotEmpty) co[l] = co[l]! + 1;
+      }
     }
+    return [for (final l in want) if (co[l]! < rows.length) l];
+  }
+
+  /// Worker báo XONG. Trạng thái cuối là READY_FOR_REVIEW — **worker không có
+  /// quyền publish**, việc đó phải do admin quyết.
+  ///
+  /// Trước khi cho qua, ĐẾM LẠI dữ liệu đã lưu. Sửa cờ `--langs` của worker chỉ
+  /// vá đúng một đường đi sai; cổng ở đây chặn mọi đường — worker cũ, worker bị
+  /// sửa, hay ai đó gọi thẳng bằng `curl`.
+  ///
+  /// Gọi nhiều lần vẫn ra một kết quả: đẩy trùng là chuyện thường khi mạng chập
+  /// chờn, không được coi là lỗi.
+  ({bool ok, List<String> missingLocales}) completeVideoJob(int id,
+      {required String worker,
+      String? qaSummary,
+      List<String>? requiredLocalesOverride}) {
+    final job = videoJob(id);
+    if (job == null) return (ok: false, missingLocales: const <String>[]);
+    if (job['status'] == 'READY_FOR_REVIEW' && job['lease_owner'] == worker) {
+      return (ok: true, missingLocales: const <String>[]); // đã xong rồi
+    }
+    if (job['lease_owner'] != worker || job['status'] != 'PROCESSING') {
+      return (ok: false, missingLocales: const <String>[]);
+    }
+    final thieu = missingRequiredLocales(job['video_id'] as int,
+        required: requiredLocalesOverride);
     final now = _now();
+    if (thieu.isNotEmpty) {
+      // Giữ nguyên PROCESSING và GHI LẠI lý do. Job biến mất khỏi hàng đợi mà
+      // không để lại dấu vết là thứ không ai gỡ nổi lúc 2 giờ sáng.
+      _db.execute(
+          "UPDATE video_jobs SET error_code = 'INCOMPLETE_REQUIRED_LOCALES', "
+          "last_error = ?, error_stage = 'QA', updated_at = ? WHERE id = ?",
+          ['Thiếu ngôn ngữ bắt buộc: ${thieu.join(', ')}', now, id]);
+      return (ok: false, missingLocales: thieu);
+    }
     _db.execute(
         "UPDATE video_jobs SET status = 'READY_FOR_REVIEW', stage = 'QA', "
         'qa_summary = COALESCE(?, qa_summary), completed_at = ?, '
+        'error_code = NULL, last_error = NULL, error_stage = NULL, '
         "updated_at = ? WHERE id = ? AND lease_owner = ? AND status = 'PROCESSING'",
         [qaSummary, now, now, id, worker]);
-    return _db.updatedRows > 0;
+    return (ok: _db.updatedRows > 0, missingLocales: const <String>[]);
   }
 
   /// Worker báo LỖI. [retryable] false ⇒ FAILED ngay, không thử lại.

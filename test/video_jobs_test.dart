@@ -19,6 +19,27 @@ import 'package:xs_go_server/db.dart';
   return (db, vid);
 }
 
+/// Nạp câu có ĐỦ bốn ngôn ngữ.
+///
+/// Từ 26/8/2026 `completeVideoJob` đếm lại dữ liệu đã lưu và từ chối cho job
+/// lên CHỜ DUYỆT nếu thiếu vi/my/ne/id. Các test dưới đây không nói về ngôn
+/// ngữ — chúng nói về thuê, nhịp tim, gọi trùng — nên phải dựng dữ liệu ĐẠT
+/// cổng, chứ không phải nới cổng ra cho vừa test.
+void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
+  db.replaceVideoSentences(videoId, [
+    for (var i = 0; i < n; i++)
+      {
+        'ord': i,
+        'startMs': i * 1000,
+        'endMs': i * 1000 + 900,
+        'textJp': '文$i。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'vi$i', 'my': 'my$i', 'ne': 'ne$i', 'id': 'id$i'},
+      }
+  ]);
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -27,6 +48,7 @@ void main() {
     final r = _dbWithVideo();
     db = r.$1;
     vid = r.$2;
+    _seedDuBonNgonNgu(db, vid);
   });
   tearDown(() => db.dispose());
 
@@ -169,15 +191,15 @@ void main() {
       final job = db.claimVideoJob(worker: 'w1', leaseSeconds: 60)!;
       final a = db.completeVideoJob(job['id'] as int, worker: 'w1');
       final b = db.completeVideoJob(job['id'] as int, worker: 'w1');
-      expect(a, isTrue);
-      expect(b, isTrue, reason: 'lần hai là không-làm-gì, không phải lỗi');
+      expect(a.ok, isTrue);
+      expect(b.ok, isTrue, reason: 'lần hai là không-làm-gì, không phải lỗi');
       expect(db.videoJob(job['id'] as int)!['status'], 'READY_FOR_REVIEW');
     });
 
     test('worker KHÁC không kết thúc hộ job được', () {
       db.enqueueVideoJob(vid);
       final job = db.claimVideoJob(worker: 'w1', leaseSeconds: 60)!;
-      expect(db.completeVideoJob(job['id'] as int, worker: 'kẻ-lạ'), isFalse);
+      expect(db.completeVideoJob(job['id'] as int, worker: 'kẻ-lạ').ok, isFalse);
       expect(db.videoJob(job['id'] as int)!['status'], 'PROCESSING');
     });
 

@@ -20,9 +20,10 @@ typedef Guard = Response? Function(Request req);
 Response _ok(Object body) => Response.ok(jsonEncode(body),
     headers: {'content-type': 'application/json; charset=utf-8'});
 
-Response _bad(String msg, {int code = 400}) => Response(code,
-    body: jsonEncode({'error': msg}),
-    headers: {'content-type': 'application/json; charset=utf-8'});
+Response _bad(String msg, {int code = 400, Map<String, dynamic>? extra}) =>
+    Response(code,
+        body: jsonEncode({'error': msg, ...?extra}),
+        headers: {'content-type': 'application/json; charset=utf-8'});
 
 Future<Map<String, dynamic>> _body(Request req) async {
   final raw = await req.readAsString();
@@ -115,11 +116,21 @@ Router buildWorkerJobRouter(Db db, {required Guard guard}) {
     final worker = (b['workerId'] as String?)?.trim() ?? '';
     if (worker.isEmpty) return _bad('Thiếu workerId');
     final qa = b['qaSummary'];
-    final ok = db.completeVideoJob(int.parse(id),
+    final r0 = db.completeVideoJob(int.parse(id),
         worker: worker, qaSummary: qa == null ? null : jsonEncode(qa));
+    // Thiếu ngôn ngữ bắt buộc: KHÔNG cho lên CHỜ DUYỆT. Nói rõ thiếu những gì
+    // để worker (hoặc người) đi dịch nốt rồi báo lại, thay vì phải đoán.
+    if (r0.missingLocales.isNotEmpty) {
+      return _bad('Thiếu ngôn ngữ bắt buộc: ${r0.missingLocales.join(', ')}',
+          code: 409,
+          extra: {
+            'code': 'INCOMPLETE_REQUIRED_LOCALES',
+            'missingLocales': r0.missingLocales,
+          });
+    }
     // Gọi lại lần hai vẫn 200: mạng chập chờn thì worker đẩy trùng là chuyện
     // thường, coi đó là lỗi thì nó sẽ đi thử lại cả video đã xong.
-    if (!ok) return _bad('Job không còn thuộc worker này', code: 409);
+    if (!r0.ok) return _bad('Job không còn thuộc worker này', code: 409);
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
@@ -229,7 +240,13 @@ Router buildAdminJobRouter(Db db, {required Guard guard, Audit? audit}) {
     if (g != null) return g;
     final job = db.videoJob(int.parse(id));
     if (job == null) return _bad('Không tìm thấy job', code: 404);
-    return _ok(_view(job));
+    // Phơi luôn ngôn ngữ còn thiếu: harness và người vận hành đều cần biết
+    // vì sao job chưa lên CHỜ DUYỆT, và để máy chủ tính MỘT lần thay vì mỗi
+    // nơi tự đếm một kiểu.
+    return _ok({
+      ..._view(job),
+      'missingLocales': db.missingRequiredLocales(job['video_id'] as int),
+    });
   });
 
   r.post('/jobs/<id|[0-9]+>/retry', (Request req, String id) {

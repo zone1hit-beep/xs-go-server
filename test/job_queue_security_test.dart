@@ -24,6 +24,22 @@ bool _giongToken(String got) {
   return d == 0;
 }
 
+/// Nạp câu có ĐỦ bốn ngôn ngữ — xem ghi chú ở `video_jobs_test.dart`.
+void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
+  db.replaceVideoSentences(videoId, [
+    for (var i = 0; i < n; i++)
+      {
+        'ord': i,
+        'startMs': i * 1000,
+        'endMs': i * 1000 + 900,
+        'textJp': '文$i。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': {'vi': 'vi$i', 'my': 'my$i', 'ne': 'ne$i', 'id': 'id$i'},
+      }
+  ]);
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -32,6 +48,7 @@ void main() {
     db = Db.open(':memory:');
     vid = db.createVideo(
         title: 'v', channel: 'c', level: 'N5', youtubeId: 'yt1', official: true);
+    _seedDuBonNgonNgu(db, vid);
   });
 
   tearDown(() => db.dispose());
