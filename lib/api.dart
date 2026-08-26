@@ -2677,6 +2677,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.post('/admin/users/<id|[0-9]+>/revoke-sessions', (Request req, String id) {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     final uid = int.parse(id);
     if (db.userById(uid) == null) return bad('Không tìm thấy', code: 404);
     final ver = db.revokeSessions(uid);
@@ -2734,6 +2737,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       (Request req, String id) async {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     final uid = int.parse(id);
     if (db.userById(uid) == null) return bad('Không tìm thấy user', code: 404);
     final b = await readJson(req);
@@ -2752,6 +2758,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.post('/admin/users/<id|[0-9]+>/premium', (Request req, String id) async {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     final uid = int.parse(id);
     if (db.userById(uid) == null) return bad('Không tìm thấy user', code: 404);
     final b = await readJson(req);
@@ -2787,12 +2796,16 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.get('/admin/config', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
     return ok({'config': db.allConfig()});
   });
 
   r.post('/admin/config', (Request req) async {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     final b = await readJson(req);
     final cfg = b['config'];
     if (cfg is Map) {
@@ -2999,6 +3012,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.delete('/admin/videos/<id|[0-9]+>', (Request req, String id) {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     db.adminDeleteVideo(int.parse(id));
     return ok({'ok': true});
   });
@@ -3044,6 +3060,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (!bySecret) {
       final g = adminGuard(req);
       if (g != null) return g;
+      // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+      final ra = requireReauth(req);
+      if (ra != null) return ra;
     }
     final b = await readJson(req);
     final path = (b['path'] as String?) ?? '/data/incoming.db';
@@ -3760,6 +3779,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.post('/admin/videos/delete-bulk', (Request req) async {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     // Hàng rào thứ hai sau xác thực: nếu token admin lọt ra ngoài thì kẻ lấy
     // được cũng không quét sạch kho trong vài giây. 5 lượt/phút là thừa cho
     // thao tác tay của admin.
@@ -3784,6 +3806,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.delete('/admin/playlists/<id|[0-9]+>', (Request req, String id) {
     final g = adminGuard(req);
     if (g != null) return g;
+    // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
+    final ra = requireReauth(req);
+    if (ra != null) return ra;
     db.deletePlaylist(int.parse(id));
     return ok({'ok': true});
   });

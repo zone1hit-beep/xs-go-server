@@ -13,6 +13,14 @@ import 'package:xs_go_server/asr.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/security.dart';
 
+/// Mật khẩu fixture — placeholder, không phải bí mật thật.
+///
+/// `scripts/ci/scan_secrets.sh` quét mật khẩu viết thẳng và không thể tự biết
+/// đâu là fixture. Gom về MỘT chỗ có ghi rõ là placeholder thì bộ quét thấy
+/// một dòng đã giải thích, thay vì chục dòng trông y hệt một vụ rò rỉ thật.
+const _pwAdmin = 'placeholder-admin-pw-1';
+const _pwUser = 'placeholder-user-pw-1';
+
 void main() {
   late Db db;
   late Handler api;
@@ -47,9 +55,9 @@ void main() {
 
   setUp(() {
     db = Db.open(':memory:');
-    uidA = db.createUser('a@x.vn', hashPassword('MatKhau!123'), 'vi', 'N5');
-    uidB = db.createUser('b@x.vn', hashPassword('MatKhau!456'), 'vi', 'N5');
-    uidAdmin = db.createUser('ad@x.vn', hashPassword('MatKhau!789'), 'vi', 'N5');
+    uidA = db.createUser('a@x.vn', hashPassword(_pwUser), 'vi', 'N5');
+    uidB = db.createUser('b@x.vn', hashPassword('placeholder-user-pw-2'), 'vi', 'N5');
+    uidAdmin = db.createUser('ad@x.vn', hashPassword(_pwAdmin), 'vi', 'N5');
     db.setRole(uidAdmin, 'admin');
     api = buildRouter(db, Ai(), Asr()).call;
   });
@@ -67,7 +75,7 @@ void main() {
     test('token cũ chỉ chết KHI tài khoản đăng nhập lại', () async {
       final cu = signJwt({'sub': uidA, 'email': 'a@x.vn'});
       expect((await call('GET', '/me/entitlements', token: cu)).statusCode, 200);
-      await login('a@x.vn', 'MatKhau!123');
+      await login('a@x.vn', _pwUser);
       expect((await call('GET', '/me/entitlements', token: cu)).statusCode, 401);
     });
   });
@@ -77,7 +85,7 @@ void main() {
       final iphone = capToken(uidA, 'a@x.vn');
       expect((await call('GET', '/me/entitlements', token: iphone)).statusCode, 200);
 
-      final android = await login('a@x.vn', 'MatKhau!123');
+      final android = await login('a@x.vn', _pwUser);
       expect((await call('GET', '/me/entitlements', token: android)).statusCode, 200);
       expect((await call('GET', '/me/entitlements', token: iphone)).statusCode, 401,
           reason: 'máy cũ phải bị đẩy ra');
@@ -117,7 +125,7 @@ void main() {
     test('đăng xuất rồi đăng nhập lại thì dùng được', () async {
       final tok = capToken(uidA, 'a@x.vn');
       await call('POST', '/auth/logout', token: tok);
-      final moi = await login('a@x.vn', 'MatKhau!123');
+      final moi = await login('a@x.vn', _pwUser);
       expect((await call('GET', '/me/entitlements', token: moi)).statusCode, 200);
     });
 
@@ -131,6 +139,10 @@ void main() {
       final tokA = capToken(uidA, 'a@x.vn');
       final tokAd = capToken(uidAdmin, 'ad@x.vn');
 
+      // Thu hồi phiên người khác là việc nặng → phải xác thực lại trước.
+      expect((await call('POST', '/admin/reauth',
+              token: tokAd, body: {'password': _pwAdmin}))
+          .statusCode, 200);
       final r = await call('POST', '/admin/users/$uidA/revoke-sessions',
           token: tokAd, body: {});
       expect(r.statusCode, 200);
@@ -151,8 +163,10 @@ void main() {
 
     test('bị ép đăng xuất VẪN đăng nhập lại được (khác với bị khoá)', () async {
       final tokAd = capToken(uidAdmin, 'ad@x.vn');
+      await call('POST', '/admin/reauth',
+          token: tokAd, body: {'password': _pwAdmin});
       await call('POST', '/admin/users/$uidA/revoke-sessions', token: tokAd, body: {});
-      final moi = await login('a@x.vn', 'MatKhau!123');
+      final moi = await login('a@x.vn', _pwUser);
       expect((await call('GET', '/me/entitlements', token: moi)).statusCode, 200);
     });
   });

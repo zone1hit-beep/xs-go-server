@@ -13,6 +13,14 @@ import 'package:xs_go_server/asr.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/security.dart';
 
+/// Mật khẩu fixture — placeholder, không phải bí mật thật.
+///
+/// `scripts/ci/scan_secrets.sh` quét mật khẩu viết thẳng và không thể tự biết
+/// đâu là fixture. Gom về MỘT chỗ có ghi rõ là placeholder thì bộ quét thấy
+/// một dòng đã giải thích, thay vì chục dòng trông y hệt một vụ rò rỉ thật.
+const _pwAdmin = 'placeholder-admin-pw-1';
+const _pwUser = 'placeholder-user-pw-1';
+
 void main() {
   late Db db;
   late Handler api;
@@ -34,7 +42,7 @@ void main() {
 
   setUp(() {
     db = Db.open(':memory:');
-    uidAd = db.createUser('ad@x.vn', hashPassword('MatKhau!789'), 'vi', 'N5');
+    uidAd = db.createUser('ad@x.vn', hashPassword(_pwAdmin), 'vi', 'N5');
     db.setRole(uidAd, 'admin');
     tokAd = signJwt({'sub': uidAd, 'email': 'ad@x.vn', 'ver': 0});
     vid = db.createVideo(
@@ -77,7 +85,7 @@ void main() {
 
   test('xác thực lại xong thì publish được', () async {
     final (st1, _) = await call('POST', '/admin/reauth',
-        token: tokAd, body: {'password': 'MatKhau!789'});
+        token: tokAd, body: {'password': _pwAdmin});
     expect(st1, 200);
     final (st2, _) = await call('POST', '/admin/jobs/$jobId/publish',
         token: tokAd, body: {});
@@ -86,10 +94,10 @@ void main() {
   });
 
   test('người dùng THƯỜNG không xác thực lại được', () async {
-    final u = db.createUser('u@x.vn', hashPassword('MatKhau!123'), 'vi', 'N5');
+    final u = db.createUser('u@x.vn', hashPassword(_pwUser), 'vi', 'N5');
     final t = signJwt({'sub': u, 'email': 'u@x.vn', 'ver': 0});
     final (st, _) = await call('POST', '/admin/reauth',
-        token: t, body: {'password': 'MatKhau!123'});
+        token: t, body: {'password': _pwUser});
     expect(st, 403);
   });
 

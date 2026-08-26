@@ -4,6 +4,8 @@
 // ngoài.** MFA làm sai cách thì mất điện thoại = mất quyền admin, và cách sửa
 // duy nhất là mở DB production lúc nửa đêm. Nên: mã khôi phục có từ đầu, chúng
 // dùng một lần, và MFA chỉ bật khi đã chứng minh được là đọc mã thành công.
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/security.dart';
@@ -148,10 +150,58 @@ void main() {
     });
   });
 
+  _canhMaHoa();
+
   group('người dùng thường', () {
     test('MFA chỉ dành cho admin — người thường không bật được', () {
       final thuong = db.createUser('u@x.vn', hashPassword('MatKhau!123'), 'vi', 'N5');
       expect(() => db.beginMfaEnrollment(thuong), throwsA(isA<StateError>()));
+    });
+  });
+}
+
+/// Cột trong DB KHÔNG được chứa secret ở dạng đọc được.
+void _canhMaHoa() {
+  group('mã hoá at-rest', () {
+    late Db db;
+    late int uid;
+
+    setUp(() {
+      db = Db.open(':memory:');
+      uid = db.createUser('ad2@x.vn', hashPassword('MatKhau!123'), 'vi', 'N5');
+      db.setRole(uid, 'admin');
+    });
+    tearDown(() => db.dispose());
+
+    test('cột totp_secret KHÔNG chứa bản rõ', () {
+      final s = db.beginMfaEnrollment(uid);
+      final tho = db.rawTotpSecret(uid)!;
+      expect(tho, isNot(s),
+          reason: 'ai cầm được bản sao DB là tự sinh được mã hợp lệ');
+      expect(tho.contains(s), isFalse);
+    });
+
+    test('nhưng máy chủ vẫn đọc lại được để kiểm mã', () {
+      final s = db.beginMfaEnrollment(uid);
+      expect(db.totpSecret(uid), s);
+    });
+
+    test('vẫn kiểm được mã sau khi MỞ LẠI DB (giả lập restart)', () {
+      // Ổ nhớ thật, để chứng minh nó sống qua lần khởi động sau.
+      final f = '${Directory.systemTemp.path}/xsgo_mfa_'
+          '${DateTime.now().microsecondsSinceEpoch}.db';
+      var d = Db.open(f);
+      final u = d.createUser('r@x.vn', hashPassword('MatKhau!123'), 'vi', 'N5');
+      d.setRole(u, 'admin');
+      final s = d.beginMfaEnrollment(u);
+      d.confirmMfaEnrollment(u, totpAt(base32Decode(s), 1000), now: 1000);
+      d.dispose();
+
+      d = Db.open(f);
+      expect(d.mfaEnabled(u), isTrue);
+      expect(d.verifyMfa(u, totpAt(base32Decode(s), 2000), now: 2000), isTrue);
+      d.dispose();
+      File(f).deleteSync();
     });
   });
 }

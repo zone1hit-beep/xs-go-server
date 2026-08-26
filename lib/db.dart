@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
+import 'security.dart';
+import 'secret_box.dart';
 import 'totp.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -2670,11 +2672,34 @@ class Db {
     return r.isNotEmpty && (r.first['totp_enabled'] as int? ?? 0) == 1;
   }
 
+  /// Khoá mã hoá TOTP secret. Ưu tiên `XSGO_TOTP_KEY`; không có thì dẫn xuất
+  /// từ `XSGO_JWT_SECRET` với nhãn riêng.
+  ///
+  /// Dẫn xuất có cái giá của nó: đổi khoá ký JWT sẽ làm mọi TOTP secret không
+  /// giải được nữa. Nhưng mã khôi phục băm riêng nên vẫn dùng được — Owner
+  /// không bị khoá ra ngoài, chỉ phải ghi danh lại. Đó là đánh đổi có ý thức
+  /// để lần deploy này không cần thêm một secret bắt buộc.
+  SecretBox get _hopBiMat => _hopCache ??= SecretBox(
+      Platform.environment['XSGO_TOTP_KEY']?.trim().isNotEmpty == true
+          ? Platform.environment['XSGO_TOTP_KEY']!
+          : 'totp-v1:${Platform.environment['XSGO_JWT_SECRET'] ?? kDefaultJwtSecret}');
+  SecretBox? _hopCache;
+
+  /// TOTP secret ĐÃ GIẢI MÃ, sẵn sàng để tính mã. `null` nếu chưa ghi danh
+  /// hoặc không giải được (đổi khoá) — không giải được thì coi như chưa có,
+  /// và người dùng dùng mã khôi phục rồi ghi danh lại.
   String? totpSecret(int userId) {
     final r = _db.select('SELECT totp_secret FROM users WHERE id = ?', [userId]);
     if (r.isEmpty) return null;
     final v = r.first['totp_secret'] as String?;
-    return (v == null || v.isEmpty) ? null : v;
+    if (v == null || v.isEmpty) return null;
+    return _hopBiMat.mo(v);
+  }
+
+  /// Giá trị THÔ trong cột — chỉ dùng để test rằng nó KHÔNG phải bản rõ.
+  String? rawTotpSecret(int userId) {
+    final r = _db.select('SELECT totp_secret FROM users WHERE id = ?', [userId]);
+    return r.isEmpty ? null : r.first['totp_secret'] as String?;
   }
 
   /// Cấp secret mới nhưng CHƯA bật MFA.
@@ -2689,9 +2714,11 @@ class Db {
       throw StateError('MFA chỉ dành cho tài khoản admin');
     }
     final secret = newTotpSecret();
+    // Vào DB ở dạng MÃ HOÁ. Trả về bản rõ cho người dùng quét QR — đó là lần
+    // duy nhất nó rời khỏi máy chủ.
     _db.execute(
         'UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?',
-        [secret, userId]);
+        [_hopBiMat.dong(secret), userId]);
     _db.execute('DELETE FROM mfa_recovery_codes WHERE user_id = ?', [userId]);
     return secret;
   }
