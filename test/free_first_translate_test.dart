@@ -41,6 +41,20 @@ void main() {
         reason: 'api.dart phải xếp việc cho worker khi tự mình không dịch');
   });
 
+  test('video chính thức được xếp ưu tiên cao hơn (§16)', () {
+    final db = Db.open(':memory:');
+    final rieng = db.createVideo(
+        title: 'r', channel: 'c', level: 'N5', youtubeId: 'y1', official: false);
+    final chinh = db.createVideo(
+        title: 'c', channel: 'c', level: 'N5', youtubeId: 'y2', official: true);
+    db.enqueueVideoJob(rieng, priority: 0);
+    db.enqueueVideoJob(chinh, priority: 10);
+    // Xếp sau nhưng ưu tiên cao ⇒ phải được phát trước.
+    final dau = db.claimVideoJob(worker: 'w', leaseSeconds: 60);
+    expect(dau!['video_id'], chinh);
+    db.dispose();
+  });
+
   test('xếp hàng hai lần cùng một video chỉ ra MỘT việc', () {
     final db = Db.open(':memory:');
     final vid = db.createVideo(

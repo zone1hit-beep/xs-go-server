@@ -3360,7 +3360,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       // miễn phí, đẩy kết quả về; video dừng ở CHỜ DUYỆT cho tới khi sếp bấm
       // publish. Không xếp hàng ở đây thì server không dịch (đúng ý) mà worker
       // cũng không biết có việc — video nằm im mãi.
-      db.enqueueVideoJob(vid);
+      // §16: video CHÍNH THỨC lên trước. Hàng đợi đã xếp theo
+      // `priority DESC, id ASC`, nên chỉ cần đặt đúng số — video sếp tự thêm
+      // vào thư viện riêng không nên chen trước nội dung sắp phát hành.
+      db.enqueueVideoJob(vid, priority: isOfficial ? 10 : 0);
     } else if (!serverTranslate) {
       // không làm gì — bản dịch của worker về ở vòng /furigana
     } else if (isOfficial) {
