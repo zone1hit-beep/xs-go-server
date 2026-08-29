@@ -93,8 +93,11 @@ const _kToiDaKyTuMotBanDich = 4000;
 const _kToiDaByteThan = 512 * 1024;
 
 Router buildWorkerJobRouter(Db db,
-    {required Guard guard, bool Function()? translationIntakeEnabled}) {
+    {required Guard guard,
+    bool Function()? translationIntakeEnabled,
+    void Function(Map<String, dynamic>)? audit}) {
   final r = Router();
+  final ghiNhatKy = audit ?? _auditRaStdout;
 
   r.post('/jobs/claim', (Request req) async {
     final g = guard(req);
@@ -166,6 +169,68 @@ Router buildWorkerJobRouter(Db db,
         retryable: (b['retryable'] as bool?) ?? true);
     if (!ok) return _bad('Job không còn thuộc worker này', code: 409);
     return _ok(_view(db.videoJob(int.parse(id))!));
+  });
+
+  // ĐỌC CÂU NGUỒN cho worker.
+  //
+  // Không có đường này thì cửa nộp ở dưới không dùng được: worker không tự
+  // đoán ra `stableId` hay vân tay nguồn, mà hai thứ đó lại là điều kiện để
+  // được ghi. Cùng một hàm `Db` sinh ra khoá ở cả hai đầu — nếu tách ra tự
+  // tính mỗi bên một kiểu thì sẽ có ngày lệch nhau mà không ai biết.
+  //
+  // Chỉ trả câu CÒN THIẾU: câu đã đủ bảy thứ tiếng mà vẫn giao cho worker thì
+  // vừa tốn hạn mức miễn phí, vừa đẻ ra một lượt nộp bị bỏ qua toàn bộ.
+  r.get('/video-jobs/<id|[0-9]+>/source', (Request req, String id) {
+    final g = guard(req);
+    if (g != null) return g;
+    if (!(translationIntakeEnabled?.call() ?? false)) {
+      return _bad('Cửa nhận bản dịch đang tắt', code: 404,
+          extra: {'code': 'INTAKE_DISABLED'});
+    }
+    final jobId = int.parse(id);
+    final job = db.videoJob(jobId);
+    if (job == null) {
+      return _bad('Không có job này', code: 404, extra: {'code': 'NO_JOB'});
+    }
+    final workerId = (req.url.queryParameters['workerId'] ?? '').trim();
+    if (workerId.isEmpty) return _bad('Thiếu workerId');
+    if (job['status'] != 'PROCESSING' || job['lease_owner'] != workerId) {
+      return _bad('Job không thuộc worker này', code: 409,
+          extra: {'code': 'NOT_LEASE_OWNER'});
+    }
+    final videoId = job['video_id'] as int;
+    final ra = <Map<String, dynamic>>[];
+    for (final c in db.sentences(videoId)) {
+      final da = <String>{};
+      final raw = c['translations_json'] as String? ?? '{}';
+      try {
+        for (final e in (jsonDecode(raw) as Map).entries) {
+          if (e.value is String && (e.value as String).trim().isNotEmpty) {
+            da.add(e.key as String);
+          }
+        }
+      } catch (_) {/* JSON hỏng ⇒ coi như chưa có gì, dịch lại */}
+      final thieu = kNgonNguChoPhep.difference(da).toList()..sort();
+      if (thieu.isEmpty) continue;
+      ra.add({
+        'stableId':
+            Db.stableIdCua(videoId, c['ord'] as int, c['text_jp'] as String),
+        'ord': c['ord'],
+        'jp': c['text_jp'],
+        'missing': thieu,
+      });
+      if (ra.length >= kToiDaCauMoiLuot) break;
+    }
+    return _ok({
+      'jobId': jobId,
+      'videoId': videoId,
+      // Vân tay đọc CÙNG LÚC với câu. Worker phải gửi lại đúng chuỗi này; nguồn
+      // đổi giữa chừng thì lượt nộp bị từ chối chứ không ghi đè nhầm.
+      'sourceRevision': db.sourceRevision(videoId),
+      'maxSentencesPerSubmit': kToiDaCauMoiLuot,
+      'locales': kNgonNguChoPhep.toList()..sort(),
+      'sentences': ra,
+    });
   });
 
   // NHẬN BẢN DỊCH DO WORKER NGOÀI SINH RA (§3).
@@ -329,6 +394,24 @@ Router buildWorkerJobRouter(Db db,
       validatorVersion: b['validatorVersion'] as String?,
       batchPolicyVersion: policy.isEmpty ? null : policy,
     );
+    // §17: để lại dấu vết cho câu hỏi "bản dịch này ở đâu ra, ai đưa vào, lúc
+    // nào". Chỉ CON SỐ và nhãn — không có nội dung bản dịch, không có token:
+    // nhật ký hay bị dán vào chat lúc gỡ lỗi, thứ gì lọt vào đây coi như đã
+    // công khai.
+    ghiNhatKy({
+      'hanh_dong': 'worker_translations',
+      'jobId': jobId,
+      'videoId': videoId,
+      'sourceRevision': revHienTai,
+      'provider': b['provider'],
+      'model': b['model'],
+      'validatorVersion': b['validatorVersion'],
+      'batchPolicyVersion': policy.isEmpty ? null : policy,
+      'sentences': theoCauId.length,
+      'written': kq.viet,
+      'skippedExisting': kq.boQua,
+      'luc': DateTime.now().toUtc().toIso8601String(),
+    });
     return _ok({
       'ok': true,
       'duplicate': false,

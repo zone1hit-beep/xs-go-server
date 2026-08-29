@@ -224,6 +224,56 @@ void main() {
     });
   });
 
+  group('đọc câu nguồn', () {
+    test('trả stableId + vân tay nguồn khớp thứ mà cửa nộp đòi', () async {
+      final r = await call('GET', '/video-jobs/$jobId/source?workerId=w1');
+      expect(r.statusCode, 200);
+      final b = await json_(r);
+      expect(b['sourceRevision'], db.sourceRevision(vid));
+      expect(b['videoId'], vid);
+      final ds = (b['sentences'] as List).cast<Map<String, dynamic>>();
+      expect(ds.length, 3);
+      // Nộp thẳng thứ vừa đọc được: nếu hai đầu lệch nhau thì test này đỏ.
+      final nop = await call('POST', duong(), {
+        'workerId': 'w1',
+        'videoId': vid,
+        'sourceRevision': b['sourceRevision'],
+        'batchPolicyVersion': '20x7',
+        'opId': 'tu-doc',
+        'translations': [
+          for (final d in ds)
+            {'stableId': d['stableId'], for (final l in _kLocales) l: '$l-x'}
+        ],
+      });
+      expect(nop.statusCode, 200);
+    });
+
+    test('chỉ trả câu CÒN THIẾU bản dịch', () async {
+      final cau = db.sentences(vid);
+      for (final l in _kLocales) {
+        db.cacheTranslation(cau.first['id'] as int, l, 'xong');
+      }
+      final b = await json_(await call('GET', '/video-jobs/$jobId/source?workerId=w1'));
+      final ds = (b['sentences'] as List).cast<Map<String, dynamic>>();
+      expect(ds.length, 2, reason: 'câu đã đủ 7 tiếng thì đừng bắt worker dịch lại');
+    });
+
+    test('trả tối đa 20 câu một lượt (§8)', () async {
+      _seedNguon(db, vid, n: 25);
+      final b = await json_(await call('GET', '/video-jobs/$jobId/source?workerId=w1'));
+      expect((b['sentences'] as List).length, 20);
+    });
+
+    test('worker khác thì không đọc được', () async {
+      expect((await call('GET', '/video-jobs/$jobId/source?workerId=w2')).statusCode, 409);
+    });
+
+    test('không có token worker thì 403', () async {
+      workerOk = false;
+      expect((await call('GET', '/video-jobs/$jobId/source?workerId=w1')).statusCode, 403);
+    });
+  });
+
   group('ghi dữ liệu', () {
     test('nộp hợp lệ thì ghi đủ 7 ngôn ngữ', () async {
       final r = await call('POST', duong(), goi());
@@ -284,6 +334,54 @@ void main() {
       await call('POST', duong(), goi());
       expect(db.videoJob(jobId)!['status'], 'PROCESSING',
           reason: 'đưa lên chờ duyệt là việc của /jobs/<id>/complete, không phải cửa này');
+    });
+  });
+
+  group('quan trắc (§17)', () {
+    late List<Map<String, dynamic>> vet;
+    Handler coVet() {
+      vet = [];
+      return buildWorkerJobRouter(db,
+          guard: (_) => null,
+          translationIntakeEnabled: () => true,
+          audit: vet.add).call;
+    }
+
+    test('mỗi lượt nộp để lại một dấu vết đủ để truy nguồn gốc', () async {
+      final h = coVet();
+      await h(Request('POST', Uri.parse('http://x${duong()}'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode(goi())));
+      expect(vet, hasLength(1));
+      final e = vet.single;
+      expect(e['hanh_dong'], 'worker_translations');
+      expect(e['jobId'], jobId);
+      expect(e['videoId'], vid);
+      expect(e['provider'], 'groq');
+      expect(e['model'], 'llama-3.3-70b');
+      expect(e['validatorVersion'], 'v1');
+      expect(e['sourceRevision'], db.sourceRevision(vid));
+      expect(e['written'], 21, reason: '3 câu × 7 tiếng');
+    });
+
+    test('dấu vết KHÔNG chứa nội dung bản dịch hay token', () async {
+      final h = coVet();
+      await h(Request('POST', Uri.parse('http://x${duong()}'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode(goi())));
+      // Nhật ký hay bị dán vào chat lúc gỡ lỗi. Thứ gì lọt vào đây coi như đã
+      // công khai — nên chỉ CON SỐ và nhãn, không nội dung.
+      final s = jsonEncode(vet.single);
+      expect(s.contains('vi:0'), isFalse);
+      expect(s.toLowerCase().contains('token'), isFalse);
+    });
+
+    test('lượt nộp bị TỪ CHỐI thì không đẻ ra dấu vết giả', () async {
+      final h = coVet();
+      await h(Request('POST', Uri.parse('http://x${duong()}'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode(goi(rev: 'cu-roi'))));
+      expect(vet, isEmpty, reason: 'từ chối mà vẫn ghi vết là nhật ký nói dối');
     });
   });
 

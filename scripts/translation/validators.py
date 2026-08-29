@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Cổng QA xác định cho bản dịch — không dùng AI để chấm AI.
+
+Nguyên tắc: mọi thứ ở đây phải *đo được* và cho cùng kết quả mỗi lần chạy.
+Chấm chất lượng bằng một model khác chỉ đẩy vấn đề sang chỗ khác.
+
+Mỗi hàm trả về (đạt, lý_do). Lý do phải nói rõ SAI Ở ĐÂU, vì báo cáo cuối cùng
+sẽ được đọc bởi người phải quyết có bật provider đó lên hay không.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+def _ve_ascii(s: str) -> str:
+    """Đưa MỌI hệ chữ số Unicode về ASCII trước khi so.
+
+    Miến ၂၅,၀၀၀ · Nepal २५,००० · Bengal ২৫,০০০ đều là 25.000. Bản đầu của tôi
+    chỉ bắt `[0-9０-９]`, nên mọi bản dịch sang chữ phi-Latinh bị báo "mất số" —
+    nhóm tiền tiếng Miến tụt xuống 0% trong khi model dịch ĐÚNG. Đây là lỗi thứ
+    ba cùng loại: bộ kiểm phạt model vì nó làm đúng.
+    """
+    return ''.join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii()
+                   else c for c in s)
+
+
+SO = re.compile(r'[0-9]')
+# Nhóm chữ số liền nhau, đã bỏ dấu phân cách -> so sánh được giữa các ngôn ngữ.
+CUM_SO = re.compile(r'[0-9][0-9,，.．]*')
+
+NHAT = re.compile(r'[぀-ヿ一-鿿]')
+# Mỗi locale có vùng chữ riêng. Lẫn chữ của locale khác = hỏng, không phải "phong cách".
+CHU_VIET = {
+    'vi': re.compile(r'[a-zA-Zàáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]', re.I),
+    'id': re.compile(r'[a-zA-Z]'),
+    'my': re.compile(r'[က-႟]'),          # Myanmar
+    'ne': re.compile(r'[ऀ-ॿ]'),          # Devanagari
+    'si': re.compile(r'[඀-෿]'),          # Sinhala
+    'bn': re.compile(r'[ঀ-৿]'),          # Bengali
+    'fil': re.compile(r'[a-zA-Z]'),
+}
+# Chữ TUYỆT ĐỐI không được xuất hiện ở locale này (nhiễm chéo).
+CAM = {
+    'my': [('Tamil', re.compile(r'[஀-௿]')),
+           ('Devanagari', re.compile(r'[ऀ-ॿ]')),
+           ('Hán', re.compile(r'[一-鿿]'))],
+    'ne': [('Myanmar', re.compile(r'[က-႟]')),
+           ('Bengali', re.compile(r'[ঀ-৿]')),
+           ('Hán', re.compile(r'[一-鿿]'))],
+    'si': [('Tamil', re.compile(r'[஀-௿]')),
+           ('Devanagari', re.compile(r'[ऀ-ॿ]'))],
+    'bn': [('Devanagari', re.compile(r'[ऀ-ॿ]')),
+           ('Hán', re.compile(r'[一-鿿]'))],
+    'vi': [('Hán', re.compile(r'[一-鿿]')), ('Kana', re.compile(r'[぀-ゟ゠-ヿ]'))],
+    'id': [('Hán', re.compile(r'[一-鿿]')), ('Kana', re.compile(r'[぀-ゟ゠-ヿ]'))],
+    'fil': [('Hán', re.compile(r'[一-鿿]')), ('Kana', re.compile(r'[぀-ゟ゠-ヿ]'))],
+}
+
+
+# Đơn vị số đếm của tiếng Nhật. `5万円` = 50.000 yên — model dịch thành 50.000
+# là ĐÚNG, không phải bịa. Bản đầu của tôi không biết điều này và trừ điểm hàng
+# loạt vì model dịch đúng; nhóm "tiền" tụt xuống 0–62% một cách oan uổng.
+DON_VI_NHAT = [('億', 100_000_000), ('万', 10_000), ('千', 1_000), ('百', 100)]
+_CUM_DON_VI = re.compile(r'([0-9]+(?:[.][0-9]+)?)\s*([億万千百])')
+
+
+def _no_don_vi(s: str) -> list[str]:
+    """Trả các giá trị đã nhân đơn vị: `5万` → `50000`, `1億` → `100000000`."""
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    ra = []
+    for m in _CUM_DON_VI.finditer(s):
+        try:
+            n = float(unicodedata.normalize('NFKC', m.group(1)).replace('．', '.'))
+        except ValueError:
+            continue
+        for ky, he in DON_VI_NHAT:
+            if m.group(2) == ky:
+                ra.append(str(int(n * he)))
+                break
+    return ra
+
+
+def _chuan_so(s: str) -> list[str]:
+    """Rút các con số, bỏ dấu phân cách và đưa chữ số toàn rộng về ASCII.
+
+    `25,000` và `25000` là một. `２５` và `25` cũng vậy. Không chuẩn hoá thì
+    validator sẽ báo sai hàng loạt vì khác cách viết chứ không phải khác số.
+    """
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    ra = []
+    for m in CUM_SO.findall(s):
+        t = unicodedata.normalize('NFKC', m)
+        t = re.sub(r'[,，.．](?=\d{3}\b)', '', t)   # bỏ dấu phân cách hàng nghìn
+        t = t.rstrip('.,，．')
+        if t:
+            ra.append(t)
+    # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`.
+    ra.extend(_no_don_vi(s))
+    return ra
+
+
+# --- từng cổng ---------------------------------------------------------------
+
+def rong(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    return (bool(vi.strip()), '' if vi.strip() else 'bản dịch rỗng')
+
+
+def con_chu_nhat(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Sót chữ Nhật trong bản dịch = model bỏ dở, hoặc chép lại câu gốc."""
+    if NHAT.search(vi):
+        return False, f'còn chữ Nhật: {NHAT.findall(vi)[:5]}'
+    return True, ''
+
+
+def chep_nguyen(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    return (vi.strip() != jp.strip(), '' if vi.strip() != jp.strip()
+            else 'chép nguyên câu gốc, không dịch')
+
+
+def dung_chu_viet(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    r = CHU_VIET.get(locale)
+    if r and not r.search(vi):
+        return False, f'không có ký tự nào thuộc hệ chữ của {locale}'
+    return True, ''
+
+
+# Dấu câu DÙNG CHUNG giữa các hệ chữ Ấn Độ. `।` (danda) và `॥` nằm trong khối
+# Unicode Devanagari nhưng được cả Bengali, Assamese, Nepali… dùng làm dấu chấm.
+# Không loại ra thì một câu Bengali viết đúng sẽ bị báo "nhiễm chữ Devanagari".
+DAU_CHUNG_AN = '।॥'
+
+
+def nhiem_chu_khac(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    sach = ''.join(c for c in vi if c not in DAU_CHUNG_AN)
+    for ten, r in CAM.get(locale, []):
+        if r.search(sach):
+            return False, f'nhiễm chữ {ten}: {r.findall(sach)[:5]}'
+    return True, ''
+
+
+def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Con số trong câu gốc phải còn nguyên trong bản dịch.
+
+    Đây là cổng quan trọng nhất với XS GO: 20.000 yên biến thành 2.000 là
+    học viên hiểu sai tiền, và không ai phát hiện được bằng mắt thường khi
+    duyệt hàng nghìn câu.
+
+    Chỉ xét số từ 2 chữ số: số nhỏ được viết thành chữ ("một", "hai") là bình
+    thường ở mọi ngôn ngữ đích.
+    """
+    goc = [s for s in _chuan_so(jp) if len(s) >= 2]
+    if not goc:
+        return True, ''
+    dich = set(_chuan_so(vi))
+    thieu = [s for s in goc if s not in dich]
+    if thieu:
+        return False, f'mất/sai số: {thieu} (bản dịch có {sorted(dich) or "không có số"})'
+    return True, ''
+
+
+def khong_bia_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Bản dịch KHÔNG được chứa con số mà câu gốc không có.
+
+    Thiếu cổng này thì `giu_so` chỉ canh một chiều: nó bắt được 25.000 → 2.000
+    nhưng bỏ lọt việc model tự đẻ ra một con số.
+
+    Bắt được thật ở pilot Sinhala: 「オンラインで買うことにしました」(không có số
+    nào) ra thành `මුළු 123 ක් …` — model bịa "123". Với app học, một con số bịa
+    còn nguy hơn một câu dịch vụng: học viên không có cách nào biết nó sai.
+    """
+    goc = set(_chuan_so(jp))
+    them = [s for s in _chuan_so(vi) if len(s) >= 2 and s not in goc]
+    if them:
+        return False, f'bịa thêm số không có trong câu gốc: {them}'
+    return True, ''
+
+
+PHAN_TRAM = re.compile(r'[0-9]+\s*[%％]')
+# Chữ Latinh viết hoa giữa câu — dấu hiệu tên riêng ở bản dịch chữ phi-Latinh.
+TEN_LATINH = re.compile(r'\b[A-Z][a-zA-Z]{2,}\b')
+LATINH_DICH = {'my', 'ne', 'si', 'bn'}   # locale KHÔNG dùng chữ Latinh
+
+
+def khong_bia_fact(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Chặn model tự bịa thêm dữ kiện.
+
+    PHẠM VI — nói rõ để không ai tưởng cổng này bắt được mọi thứ:
+      • BẮT ĐƯỢC: phần trăm mới; tên riêng chữ Latinh mới ở locale dùng chữ
+        phi-Latinh (my/ne/si/bn).
+      • Số bịa thêm do `khong_bia_so` lo.
+      • KHÔNG BẮT ĐƯỢC: thực thể bịa viết bằng chính chữ của locale đích
+        (ví dụ model thêm một địa danh viết bằng chữ Miến). Việc đó cần NER
+        đa ngữ, không phải regex — ghi thành việc còn thiếu.
+
+    Diễn giải lại câu (paraphrase) KHÔNG bị coi là vi phạm: cổng chỉ xét dữ
+    kiện đo được, không xét cách diễn đạt.
+    """
+    if len(PHAN_TRAM.findall(_ve_ascii(vi))) > len(PHAN_TRAM.findall(_ve_ascii(jp))):
+        return False, 'bịa thêm phần trăm không có trong câu gốc'
+    if locale in LATINH_DICH:
+        # Katakana là hệ chữ tiếng Nhật dùng cho tên riêng/từ nước ngoài.
+        # `リール` → "Reels", `クールハーク` → "Coolhark" (Kool Herc) là chuyển
+        # tự NGƯỢC về nguyên gốc — đúng, không phải bịa. Câu gốc có katakana
+        # thì không kết luận tên Latinh là bịa được.
+        #
+        # ĐÁNH ĐỔI: cổng yếu đi ở những câu vốn có katakana — nếu model bịa
+        # thêm một tên Latinh ở đó thì lọt. Bắt đúng cần so chuyển tự
+        # katakana↔Latinh, không phải regex. Ghi thành việc còn thiếu.
+        if not re.search(r'[゠-ヿ]{2,}', jp):
+            moi = [t for t in set(TEN_LATINH.findall(vi)) if t not in jp]
+            if moi:
+                return False, f'tên Latinh không có trong câu gốc: {moi[:4]}'
+    return True, ''
+
+
+def do_dai_hop_ly(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Bản dịch dài gấp bội câu gốc = dấu hiệu bịa thêm nội dung."""
+    if len(vi) > max(len(jp) * 5, 80):
+        return False, f'dài bất thường ({len(vi)} so với {len(jp)} ký tự) — nghi bịa thêm'
+    return True, ''
+
+
+def _do_lap(t: str) -> float:
+    """Mức lặp của một đoạn: 0 = không đoạn nào trùng, →1 = lặp nhiều."""
+    khuc = [x.strip() for x in re.split(r'[。．.!?！？]', t) if x.strip()]
+    if len(khuc) < 3:
+        return 0.0
+    return 1 - len(set(khuc)) / len(khuc)
+
+
+def khong_lap_vo_han(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Model hỏng hay lặp một cụm tới hết token.
+
+    NHƯNG phải so với câu GỐC. Phụ đề ASR của XS GO đầy tiếng đệm lặp:
+    「の。え。調査です。ね。…はい。で。」 — bản dịch trung thực sẽ có "Ya." năm
+    lần, và đó là DỊCH ĐÚNG chứ không phải model kẹt.
+
+    Bản đầu chỉ đếm lặp ở đầu ra và đánh trượt cả 5 câu dài của Groq ở
+    bn/ne/si/id — trong khi model dịch chuẩn. Cùng kiểu lỗi với bốn cái trước:
+    phạt model vì nó bám sát nguồn.
+    """
+    lap_ra, lap_vao = _do_lap(vi), _do_lap(jp)
+    # Chỉ báo khi đầu ra lặp NHIỀU HƠN HẲN đầu vào.
+    if lap_ra > 0.5 and lap_ra > lap_vao + 0.25:
+        return False, (f'lặp bất thường: mức lặp đầu ra {lap_ra:.2f} '
+                       f'so với câu gốc {lap_vao:.2f}')
+    # Cụm ngắn lặp nhiều lần VÀ đầu ra phình ra so với câu gốc.
+    #
+    # Điều kiện độ dài là thứ tách được hai ca: bản dịch trung thực dài xấp xỉ
+    # câu gốc, còn model kẹt vòng lặp thì đẻ ra dài gấp bội từ một câu ngắn.
+    t = vi.strip()
+    if len(t) > max(len(jp) * 3, 24):
+        for n in (2, 4, 6):
+            if len(t) >= n * 4:
+                cum = t[:n]
+                if t.count(cum) >= 6:
+                    return False, (f'lặp cụm {cum!r} {t.count(cum)} lần '
+                                   f'và dài gấp {len(t)/max(len(jp),1):.1f}× câu gốc')
+    return True, ''
+
+
+CONG = [
+    ('rỗng', rong),
+    ('còn chữ Nhật', con_chu_nhat),
+    ('chép nguyên bản', chep_nguyen),
+    ('sai hệ chữ', dung_chu_viet),
+    ('nhiễm chữ khác', nhiem_chu_khac),
+    ('mất số', giu_so),
+    ('bịa số', khong_bia_so),
+    ('bịa fact', khong_bia_fact),
+    ('dài bất thường', do_dai_hop_ly),
+    ('lặp vô hạn', khong_lap_vo_han),
+]
+
+
+def kiem(jp: str, vi: str, locale: str) -> tuple[bool, list[str]]:
+    """Chạy hết mọi cổng. Trả (đạt, danh sách lý do trượt)."""
+    loi = []
+    for ten, f in CONG:
+        ok, vi_sao = f(jp, vi, locale)
+        if not ok:
+            loi.append(f'{ten}: {vi_sao}')
+    return (not loi), loi
