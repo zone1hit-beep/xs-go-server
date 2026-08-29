@@ -41,6 +41,10 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import batch  # noqa: E402
+import canary  # noqa: E402
+import providers as P  # noqa: E402
+import registry as R  # noqa: E402
+import router as RT  # noqa: E402
 from rate_limiter import DieuTietToken, TranQuota  # noqa: E402
 from validators import kiem  # noqa: E402
 
@@ -74,36 +78,89 @@ def _api(duong: str, method: str = 'GET', than: dict | None = None) -> tuple[int
             return e.code, {'error': raw[:200].decode('utf-8', 'replace')}
 
 
-def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken) -> tuple[dict, str | None]:
-    """Dịch một lô. Trả (ánh xạ stable_id → {locale: text}, lý do dừng)."""
-    vao, ra = batch.uoc_token(cau, NGON_NGU)
-    uoc = vao + ra
-    # Trần của bậc free là token/PHÚT, nên chờ theo ngân sách token chứ không
-    # ngủ theo đồng hồ — ngủ mù thì vừa chậm vừa vẫn dính 429.
-    if not dieu_tiet.xin_phep(uoc):
+def _nhom_theo_nha(so: R.So, locales: list[str]) -> dict[tuple, list[str]]:
+    """Gom các thứ tiếng theo nhà cung cấp mà bộ chọn chỉ định.
+
+    Không giả định một nhà làm được cả bảy tiếng. Model đạt vi/id nhưng trượt
+    my thì chỉ nhận vi/id (§9) — phần my đi nhà khác, hoặc chờ.
+    """
+    nhom: dict[tuple, list[str]] = {}
+    for l in locales:
+        r = RT.chon(so, l)
+        if r is None:
+            continue
+        nhom.setdefault((r['provider_id'], r['model_id']), []).append(l)
+    return nhom
+
+
+def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
+                 dieu_tiet: DieuTietToken) -> tuple[dict, str | None]:
+    """Gọi một nhà cho một nhóm tiếng. Trả (ánh xạ, lý do dừng)."""
+    r = so.lay(p, m) or {}
+    bp = r.get('batch_policy') or {}
+    vao, ra_uoc = batch.uoc_token(cau, loc)
+    if p == 'groq' and not dieu_tiet.xin_phep(vao + ra_uoc):
         return {}, 'HET_QUOTA'
-    kq = batch.goi(cau, NGON_NGU, max_tokens=dieu_tiet.max_tokens_cho_phep(vao))
-    if kq.get('het_quota'):
-        dieu_tiet.bao_429()
+    max_tok = bp.get('max_tokens') or dieu_tiet.max_tokens_cho_phep(vao)
+    kq = P.goi(p, m, canary.dung_prompt(cau, loc), max_tok)
+
+    if kq.get('mui_tra_tien'):
+        # §21: dừng ngay, tắt nhà đó, báo. Không thử lại.
+        RT.ghi_mui_tra_tien(so, p, m, kq['mui_tra_tien'])
+        return {}, f'MUI_TRA_TIEN {kq["mui_tra_tien"]}'
+    if kq.get('het_quota') or kq.get('http') == 429:
+        RT.ghi_429(so, p, m)
         return {}, 'HET_QUOTA'
     if kq.get('loi'):
-        return {}, kq['loi']
-    dieu_tiet.ghi_thuc_te(kq.get('in_tok', 0) + kq.get('out_tok', 0), uoc,
-                          kq.get('quota') or {})
-    items = batch.boc_json(kq.get('text', ''))
+        return {}, f'{p}/{m}: {kq["loi"]}'
+    if p == 'groq':
+        dieu_tiet.ghi_thuc_te(kq.get('in_tok', 0) + kq.get('out_tok', 0),
+                              vao + ra_uoc, kq.get('quota') or {})
+
+    items = canary.boc_json(kq.get('text', ''))
     if items is None:
-        # JSON hỏng thì bỏ cả lô. KHÔNG chắp vá để cứu vài món: chắp vá là lúc
+        # JSON hỏng ⇒ bỏ cả mẻ. KHÔNG chắp vá để cứu vài món: chắp vá là lúc
         # câu A nhận bản dịch của câu B.
         return {}, 'JSON_HONG'
-    ra_map: dict[str, dict[str, str]] = {}
+    out: dict[str, dict[str, str]] = {}
     for it in items:
         if not isinstance(it, dict):
             continue
-        sid = str(it.get('id', ''))
-        t = it.get('t')
+        sid, t = str(it.get('id', '')), it.get('t')
         if sid and isinstance(t, dict):
-            ra_map[sid] = {k: str(v) for k, v in t.items() if isinstance(v, str)}
-    return ra_map, None
+            out.setdefault(sid, {}).update(
+                {k: str(v) for k, v in t.items() if isinstance(v, str) and k in loc})
+    return out, None
+
+
+def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
+            so: R.So | None = None) -> tuple[dict, str | None]:
+    """Dịch một lô qua BỘ CHỌN, không gọi thẳng một nhà nào.
+
+    Đây là chỗ luật §2 nằm: luồng nghiệp vụ không biết mình đang nói chuyện với
+    ai. Thay nhà cung cấp là sửa sổ đăng ký, không sửa file này.
+    """
+    so = so or R.So()
+    can = sorted({l for c in cau for l in c['missing']})
+    nhom = _nhom_theo_nha(so, can)
+    if not nhom:
+        # §16: hết sạch nhà miễn phí ⇒ xếp vào hàng chờ, KHÔNG rơi sang trả tiền.
+        return {}, 'HET_QUOTA'
+
+    gop: dict[str, dict[str, str]] = {}
+    su_co = []
+    for (p, m), loc in nhom.items():
+        out, dung = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
+        if dung and dung.startswith('MUI_TRA_TIEN'):
+            return {}, dung
+        if dung:
+            su_co.append(f'{p}/{m}: {dung}')
+            continue
+        for sid, t in out.items():
+            gop.setdefault(sid, {}).update(t)
+    if not gop:
+        return {}, (su_co[0] if su_co else 'HET_QUOTA')
+    return gop, None
 
 
 def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
@@ -134,7 +191,8 @@ def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
     return nop, truot
 
 
-def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool) -> str:
+def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
+                 so: R.So) -> str:
     ma, job = _api('/worker/jobs/claim', 'POST',
                    {'workerId': worker_id, 'leaseSeconds': 1800})
     if ma == 204:
@@ -158,7 +216,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool) -> str:
         if not cau:
             break
         lo += 1
-        ra_map, dung = dich_lo(cau, dieu_tiet)
+        ra_map, dung = dich_lo(cau, dieu_tiet, so)
         if dung == 'HET_QUOTA':
             # Hết hạn mức miễn phí là chuyện BÌNH THƯỜNG, không phải hỏng việc.
             # Nhả việc về hàng đợi để mai chạy tiếp, KHÔNG đổi sang trả tiền.
@@ -191,8 +249,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool) -> str:
             'workerId': worker_id,
             'videoId': vid,
             'sourceRevision': src['sourceRevision'],
-            'provider': 'groq',
-            'model': batch.MODEL,
+            'provider': 'multi',
+            'model': ','.join(sorted(
+                f"{r['provider_id']}/{r['model_id']}"
+                for r in so.ban_ghi.values() if r['enabled']))[:200] or 'none',
             'validatorVersion': BO_KIEM,
             'batchPolicyVersion': CHINH_SACH,
             'opId': f'{job_id}-lo{lo}',
@@ -231,10 +291,11 @@ def main() -> int:
     if not os.environ.get('GROQ_API_KEY'):
         print('Thiếu GROQ_API_KEY (source ~/.xsgo_secrets/translation_router.env)')
         return 2
+    so = R.So()
     dieu_tiet = DieuTietToken(TranQuota())
     for i in range(a.max_jobs):
         print(f'[{i + 1}/{a.max_jobs}]')
-        kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run)
+        kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so)
         print(f'  → {kq}')
         if kq in ('HANG_DOI_RONG', 'HET_QUOTA', 'THU_KHAN'):
             break

@@ -80,6 +80,41 @@ def _no_don_vi(s: str) -> list[str]:
     return ra
 
 
+def _ghep_don_vi(s: str) -> list[str]:
+    """Cộng các cụm đơn vị đứng LIỀN NHAU: `1万2千` → `12000`.
+
+    Vì sao cần: `_no_don_vi` tách ra `10000` và `2000`, nên bản dịch viết
+    `12.000` — cách viết ĐÚNG và tự nhiên nhất ở mọi tiếng đích — bị báo vừa
+    "mất số" vừa "bịa số" cùng lúc. Đo được 30/8 trên câu
+    「この商品は1万2千円です」: ba thứ tiếng bị loại oan vì đúng lỗi này.
+
+    Trả các TỔNG của từng chuỗi cụm liền nhau, không trả tổng của cả câu — hai
+    con số ở hai mệnh đề khác nhau thì cộng lại là vô nghĩa.
+    """
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    ra, tong, cuoi = [], 0, None
+    for m in _CUM_DON_VI.finditer(s):
+        try:
+            n = float(unicodedata.normalize('NFKC', m.group(1)).replace('．', '.'))
+        except ValueError:
+            continue
+        he = next((h for k, h in DON_VI_NHAT if m.group(2) == k), None)
+        if he is None:
+            continue
+        # Liền nhau = cụm này bắt đầu ngay chỗ cụm trước kết thúc, và đơn vị
+        # NHỎ DẦN (万 rồi 千 rồi 百). 二千 sau 一万 là ghép; 3千 ở câu sau thì không.
+        if cuoi is not None and m.start() == cuoi and he < truoc_he:
+            tong += int(n * he)
+        else:
+            if tong:
+                ra.append(str(tong))
+            tong = int(n * he)
+        cuoi, truoc_he = m.end(), he
+    if tong:
+        ra.append(str(tong))
+    return [x for x in ra if x not in _no_don_vi(s)]
+
+
 def _chuan_so(s: str) -> list[str]:
     """Rút các con số, bỏ dấu phân cách và đưa chữ số toàn rộng về ASCII.
 
@@ -87,6 +122,11 @@ def _chuan_so(s: str) -> list[str]:
     validator sẽ báo sai hàng loạt vì khác cách viết chứ không phải khác số.
     """
     s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    # Giờ đồng hồ: `3:00` và `3` là CÙNG một giờ, còn `3:30` là giờ 3 phút 30.
+    # Không chuẩn hoá thì `3時` dịch thành "3:00" bị báo là bịa ra số "00" —
+    # tức là phạt model vì viết giờ đúng quy ước của tiếng đích.
+    s = re.sub(r'\b(\d{1,2}):00\b', r'\1', s)
+    s = re.sub(r'\b(\d{1,2}):(\d{2})\b', r'\1 \2', s)
     ra = []
     for m in CUM_SO.findall(s):
         t = unicodedata.normalize('NFKC', m)
@@ -94,8 +134,10 @@ def _chuan_so(s: str) -> list[str]:
         t = t.rstrip('.,，．')
         if t:
             ra.append(t)
-    # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`.
+    # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`,
+    # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
     ra.extend(_no_don_vi(s))
+    ra.extend(_ghep_don_vi(s))
     return ra
 
 
@@ -152,6 +194,14 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     if not goc:
         return True, ''
     dich = set(_chuan_so(vi))
+    # `1万2千` viết được thành `12000`, hoặc thành `10000` + `2000`. Cả hai cách
+    # đều đúng, nên hai bên TƯƠNG ĐƯƠNG: có bên nào cũng coi như đủ.
+    ghep = set(_ghep_don_vi(jp))
+    phan = set(_no_don_vi(jp))
+    if ghep & dich:
+        goc = [s for s in goc if s not in phan]      # có tổng ⇒ khỏi đòi phần
+    elif phan and phan <= dich:
+        goc = [s for s in goc if s not in ghep]      # có đủ phần ⇒ khỏi đòi tổng
     thieu = [s for s in goc if s not in dich]
     if thieu:
         return False, f'mất/sai số: {thieu} (bản dịch có {sorted(dich) or "không có số"})'
@@ -173,6 +223,36 @@ def khong_bia_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     if them:
         return False, f'bịa thêm số không có trong câu gốc: {them}'
     return True, ''
+
+
+GIO_NHAT = re.compile(r'([0-9]{1,2})\s*時')
+
+
+def gio_dung(jp: str, vi: str, locale: str) -> tuple[bool, str]:
+    """Giờ trong câu gốc phải đúng giờ trong bản dịch.
+
+    Cổng riêng vì `giu_so` cố ý bỏ qua số MỘT chữ số — số nhỏ hay được viết
+    thành chữ ("ba giờ") ở tiếng đích, và bắt chúng thì báo sai hàng loạt.
+    Nhưng đúng vì thế mà `3時` dịch thành `4:00` lọt lưới: cả 3 lẫn 4 đều một
+    chữ số.
+
+    Cách bắt hẹp: CHỈ xét khi bản dịch có viết giờ bằng SỐ. Viết bằng chữ thì
+    bỏ qua — đó là cách viết hợp lệ, không phải lỗi.
+
+    Đo được 30/8: lỗ này trước đây bị che bởi một lỗi khác (số "00" trong
+    "4:00" bị coi là bịa số). Gỡ lỗi kia ra thì lỗ hổng lộ nguyên hình — một lý
+    do sai đang cho ra kết quả đúng.
+    """
+    gio_goc = {str(int(g)) for g in GIO_NHAT.findall(_ve_ascii(
+        unicodedata.normalize('NFKC', jp)))}
+    if not gio_goc:
+        return True, ''
+    so_dich = set(_chuan_so(vi))
+    if not so_dich:
+        return True, ''       # viết giờ bằng chữ — hợp lệ
+    if gio_goc & so_dich:
+        return True, ''
+    return False, f'sai giờ: câu gốc {sorted(gio_goc)} giờ, bản dịch có {sorted(so_dich)}'
 
 
 PHAN_TRAM = re.compile(r'[0-9]+\s*[%％]')
@@ -267,6 +347,7 @@ CONG = [
     ('nhiễm chữ khác', nhiem_chu_khac),
     ('mất số', giu_so),
     ('bịa số', khong_bia_so),
+    ('sai giờ', gio_dung),
     ('bịa fact', khong_bia_fact),
     ('dài bất thường', do_dai_hop_ly),
     ('lặp vô hạn', khong_lap_vo_han),

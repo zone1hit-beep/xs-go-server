@@ -115,4 +115,43 @@ print()
 if so_loi:
     print(f'  {so_loi} TEST TRƯỢT')
     sys.exit(1)
-print('  tất cả test hồi quy ĐẠT')
+
+# ---- LỖI 7 & 8, bắt được 30/8 khi chạy thử vòng đời với Groq thật ----
+#
+# Cả hai đều cùng họ với 6 lỗi trước: bộ kiểm phạt model vì model làm ĐÚNG.
+# Trên một video 8 câu, hai lỗi này một mình loại oan 9/16 ô — tức là vứt hơn
+# nửa công việc đã trả bằng hạn mức miễn phí.
+
+print('\nsố ghép kiểu Nhật: 1万2千 = 12.000')
+kt('1万2千 → 12.000 là ĐÚNG', 'この商品は1万2千円です。',
+   'Sản phẩm này giá 12.000 yên.', 'vi', DAT)
+kt('viết 12,000 cũng đúng', 'この商品は1万2千円です。',
+   'Ang produktong ito ay 12,000 yen.', 'fil', DAT)
+kt('viết tách 10.000 + 2.000 vẫn đúng', 'この商品は1万2千円です。',
+   'Giá là 10.000 cộng 2.000 yên.', 'vi', DAT)
+kt('nhưng 1.200 thì SAI thật', 'この商品は1万2千円です。',
+   'Sản phẩm này giá 1.200 yên.', 'vi', TRUOT)
+
+print('\ngiờ đồng hồ: 3時 và "3:00" là một')
+kt('3時 → 3:00 PM là ĐÚNG', '会議は午後3時から始まります。',
+   'Ang pulong ay magsisimula sa 3:00 PM.', 'fil', DAT)
+kt('viết giờ bằng chữ cũng đúng', '会議は午後3時から始まります。',
+   'Cuộc họp bắt đầu lúc ba giờ chiều.', 'vi', DAT)
+kt('3時30分 → 3:30 đúng', '会議は午後3時30分から始まります。',
+   'Cuộc họp bắt đầu lúc 3:30 chiều.', 'vi', DAT)
+# Lỗ hổng này TRƯỚC ĐÂY bị che bởi chính lỗi trên: "4:00" bị chặn vì số "00"
+# bị coi là bịa. Một lý do sai cho ra kết quả đúng — gỡ lý do sai ra thì lỗ
+# hổng lộ nguyên hình, nên phải có cổng giờ riêng.
+kt('3時 → 4:00 là SAI GIỜ', '会議は午後3時から始まります。',
+   'Cuộc họp bắt đầu lúc 4:00 chiều.', 'vi', TRUOT,
+   'trước đây bị che bởi lỗi "số 00 là bịa" — một lý do sai cho kết quả đúng')
+kt('3時 → 4 giờ cũng SAI', '会議は午後3時から始まります。',
+   'Cuộc họp bắt đầu lúc 4 giờ chiều.', 'vi', TRUOT)
+
+# Bản trước in dòng này VÔ ĐIỀU KIỆN và thoát 0 — nghĩa là tệp test luôn báo
+# "đạt" kể cả khi có test trượt, và cổng trước deploy gọi nó cũng không kiểm
+# được gì. Một test luôn xanh còn tệ hơn không có test: nó tạo cảm giác an toàn.
+if so_loi:
+    print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
+    raise SystemExit(1)
+print('\n  tất cả test hồi quy ĐẠT\n')

@@ -250,8 +250,18 @@ def main() -> int:
         so = R.So()
         so.them(a.provider, a.model)
         if tt in R.DUOC_DUNG:
-            so.dat(a.provider, a.model, f'canary đạt cổng §8: {kq["ty_le"]}',
-                   enabled=True, certification_status=tt, allowed_locales=dat,
+            # §10: chứng nhận CHẤT LƯỢNG chưa đủ để cho vào lịch chạy. Còn phải
+            # có cỡ lô ĐO RIÊNG cho nhà này. Bê 20×7 của Groq sang model khác
+            # thì hoặc phí hạn mức, hoặc mất dữ liệu âm thầm — model trả thiếu
+            # id mà vẫn đúng JSON, nhìn vào tưởng xong.
+            #
+            # Nên ở đây: ghi trạng thái đã đạt, nhưng chỉ BẬT khi đã có cỡ lô.
+            cu = so.lay(a.provider, a.model) or {}
+            co_lo = bool((cu.get('batch_policy') or {}).get('sentences'))
+            so.dat(a.provider, a.model,
+                   f'canary đạt cổng §8: {kq["ty_le"]}'
+                   + ('' if co_lo else ' — CHƯA bật: thiếu cỡ lô đo riêng (§10)'),
+                   enabled=co_lo, certification_status=tt, allowed_locales=dat,
                    certified_at=int(time.time()), validator_version='v1',
                    benchmark_fingerprint=f'seed{kq["seed"]}-n{a.n}',
                    health='OK')
