@@ -843,6 +843,18 @@ bool _realTranslation(String s) {
 /// phụ thuộc app còn mở hay không. Dịch theo lô (SQL chỉ lấy câu còn thiếu),
 /// có backoff khi AI lỗi, phần đã dịch cache từng câu nên dừng giữa chừng
 /// không mất gì.
+/// FREE_FIRST (§9): bản dịch do worker MIỄN PHÍ làm ra.
+///
+/// Bật cờ này thì máy chủ thôi tự gọi AI trả tiền để dịch trọn video — việc đó
+/// chuyển cho worker, kết quả về qua `POST /worker/video-jobs/<id>/translations`.
+/// Cố ý KHÔNG có nhánh "worker hỏng thì quay lại gọi Claude": tự động rơi về
+/// đường trả tiền nghĩa là tiền trôi mà không ai bấm nút nào cả.
+///
+/// Đặt ở mức TỆP chứ không lồng trong `buildRouter` vì cả route học viên lẫn
+/// route nạp phụ đề đều phải qua nó.
+bool _dichMienPhiTruoc() =>
+    (Platform.environment['TRANSLATION_FREE_WORKER_ENABLED'] ?? '').trim() == '1';
+
 Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
   final key = '$vid|$lang';
   if (_bgTranslating.contains(key)) return; // đã có lượt đang chạy
@@ -1866,7 +1878,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       pendingCount = db.pendingTranslationCount(vid, lang);
     }
     // Còn câu chưa dịch → máy chủ tự dịch nốt ở nền (không phụ thuộc app).
-    if (pendingCount > 0) {
+    //
+    // FREE_FIRST thì BỎ nhánh này: một học viên mở video là kéo theo cả video
+    // được dịch bằng AI trả tiền — đúng phần việc đã giao cho worker miễn phí.
+    // Lô nhỏ ở trên vẫn chạy (học viên đang ngồi đợi, và đã có hạn mức AI riêng
+    // chặn), chỉ cắt phần dịch hàng loạt.
+    if (pendingCount > 0 && !_dichMienPhiTruoc()) {
       unawaited(_translateWholeVideo(db, ai, vid, lang));
     }
     return ok(
@@ -3210,6 +3227,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.mount(
       '/worker/',
       buildWorkerJobRouter(db,
+          // §12: đọc cờ lúc GỌI, không phải lúc dựng router — ngắt bằng biến
+          // môi trường, khỏi phải sửa code rồi deploy lại.
+          translationIntakeEnabled: _dichMienPhiTruoc,
           guard: (req) => _isWorker(req)
               ? null
               : Response.forbidden(jsonEncode(
@@ -3270,7 +3290,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // TIỀN HAI LẦN cho cùng một việc, vì bản Ollama đè lên ngay sau đó.
     const kFirstChunk = 20;
     List<String> vi = const [];
-    if (serverTranslate) {
+    if (serverTranslate && !_dichMienPhiTruoc()) {
       try {
         vi = await ai.translate(jp.take(kFirstChunk).toList(), 'vi');
       } catch (_) {/* lỗi dịch → để trống, nền sẽ dịch lại */}
@@ -3335,7 +3355,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // treo trạng thái ma) và không đốt tiền cloud AI.
     final v = db.video(vid);
     final isOfficial = v != null && v['is_official'] == 1;
-    if (!serverTranslate) {
+    if (_dichMienPhiTruoc()) {
+      // §10: nạp phụ đề xong thì XẾP HÀNG, không dịch. Worker nhận việc, dịch
+      // miễn phí, đẩy kết quả về; video dừng ở CHỜ DUYỆT cho tới khi sếp bấm
+      // publish. Không xếp hàng ở đây thì server không dịch (đúng ý) mà worker
+      // cũng không biết có việc — video nằm im mãi.
+      db.enqueueVideoJob(vid);
+    } else if (!serverTranslate) {
       // không làm gì — bản dịch của worker về ở vòng /furigana
     } else if (isOfficial) {
       db.updateVideoStatus(vid,
@@ -3381,30 +3407,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // 2) Không có caption → fallback Whisper (tải audio + bóc tiếng).
     if (segs.isEmpty) {
       if (!asr.enabled) {
-        final script = File('scripts/align_stable_ts.py');
-        if (script.existsSync()) {
-          db.updateVideoStatus(vid,
-              status: 'processing',
-              errorReason: 'Đang chạy AI (stable-ts) local...');
-          final pr = await Process.run('bash', [
-            '-c',
-            '/Users/duonghong/.gemini/antigravity/brain/8f2a0f76-71a4-463c-bbc2-ee5b869b370b/venv/bin/python3 scripts/align_stable_ts.py $vid $ytId --backend-url http://127.0.0.1:8091'
-          ]);
-          if (pr.exitCode == 0) {
-            return ok({'message': 'Processed via local stable-ts'});
-          } else {
-            // stderr chứa đường dẫn tuyệt đối trên máy chạy → KHÔNG trả ra
-            // client (lộ cấu trúc thư mục). Ghi log, client nhận câu chung.
-            stderr.writeln('[SUB] stable-ts lỗi (video $vid): ${pr.stderr}');
-            db.updateVideoStatus(vid,
-                status: 'failed',
-                errorReason: 'Bộ căn giờ cục bộ chạy lỗi (xem log máy chủ).');
-            return bad(
-                'Máy chủ chưa tạo được phụ đề cho video này. '
-                'Dữ liệu hiện có vẫn được giữ nguyên.',
-                code: 502);
-          }
-        }
+        // GỠ 29/8/2026 (§11): chỗ này từng gọi một venv Python theo đường dẫn
+        // tuyệt đối trên MỘT máy cá nhân. Trên production đường dẫn đó không
+        // tồn tại nên nhánh này chưa từng chạy được — nó chỉ là một lệnh shell
+        // dựng từ chuỗi, trỏ ra ngoài repo, nằm sẵn trong đường xử lý video.
+        // KHÔNG thay bằng đường dẫn khác: bóc tiếng cục bộ không phải việc của
+        // máy chủ production. Thiếu bóc tiếng thì trả 503 như bên dưới.
         db.updateVideoStatus(vid,
             status: 'failed',
             errorReason: 'Chưa bật bóc tiếng (thiếu GROQ_API_KEY). '

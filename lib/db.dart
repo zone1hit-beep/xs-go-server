@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'security.dart';
 import 'secret_box.dart';
 import 'totp.dart';
@@ -83,6 +84,20 @@ class Db {
     ''');
     // Chống ghi trùng tiến độ. Thêm mới thuần: ảnh cũ không biết bảng này nên
     // quay về không cần đụng gì tới nó.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS translation_submissions (
+        idem_key TEXT PRIMARY KEY,
+        job_id INTEGER NOT NULL,
+        video_id INTEGER NOT NULL,
+        source_revision TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        validator_version TEXT,
+        batch_policy_version TEXT,
+        units_written INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+    ''');
     _db.execute('''
       CREATE TABLE IF NOT EXISTS progress_ops (
         user_id INTEGER NOT NULL,
@@ -1717,6 +1732,112 @@ class Db {
     map[lang] = text;
     _db.execute('UPDATE sentences SET translations_json = ? WHERE id = ?',
         [jsonEncode(map), sentenceId]);
+  }
+
+  // ---------------- Nạp bản dịch từ worker ngoài ----------------
+
+  /// Khoá ổn định của một câu, phải KHỚP với thứ worker gửi lên.
+  ///
+  /// Gắn cả nội dung câu vào khoá: đổi câu là đổi khoá, nên không thể lặng lẽ
+  /// tráo nội dung mà vẫn giữ khoá cũ.
+  static String stableIdCua(int videoId, int ord, String textJp) {
+    final h = sha256.convert(utf8.encode('$videoId:$ord:$textJp'))
+        .toString()
+        .substring(0, 10);
+    return 'v$videoId-s$ord-$h';
+  }
+
+  /// Vân tay của TOÀN BỘ nguồn một video.
+  ///
+  /// Worker claim job xong, phụ đề có thể bị xử lý lại. Nếu nguồn đã đổi thì
+  /// bản dịch worker gửi về là dịch của một văn bản KHÁC — ghi vào là làm hỏng
+  /// dữ liệu một cách âm thầm. Vân tay này để máy chủ từ chối kết quả cũ.
+  String sourceRevision(int videoId) {
+    final rs = _db.select(
+        'SELECT ord, text_jp FROM sentences WHERE video_id = ? ORDER BY ord',
+        [videoId]);
+    final b = StringBuffer();
+    for (final r in rs) {
+      b..write(r['ord'])..write('\u0001')..write(r['text_jp'])..write('\u0002');
+    }
+    return sha256.convert(utf8.encode(b.toString())).toString().substring(0, 16);
+  }
+
+  /// stable_id → id câu, để đối chiếu thứ worker gửi lên.
+  Map<String, int> banDoStableId(int videoId) {
+    final rs = _db.select(
+        'SELECT id, ord, text_jp FROM sentences WHERE video_id = ? ORDER BY ord',
+        [videoId]);
+    return {
+      for (final r in rs)
+        stableIdCua(videoId, r['ord'] as int, r['text_jp'] as String):
+            r['id'] as int
+    };
+  }
+
+  /// Lượt nộp này đã ghi rồi chưa? Trả số đơn vị đã ghi, hoặc null.
+  int? luotNopDaCo(String idemKey) {
+    final r = _db.select(
+        'SELECT units_written FROM translation_submissions WHERE idem_key = ?',
+        [idemKey]);
+    return r.isEmpty ? null : r.first['units_written'] as int;
+  }
+
+  /// Ghi bản dịch trong MỘT giao dịch. Hỏng giữa chừng thì không ghi gì.
+  ///
+  /// [ganDe] = false: không đè bản dịch đã có. Đè một bản đã qua kiểm duyệt chỉ
+  /// vì worker chạy lại là mất công người ta đã soát.
+  ({int viet, int boQua}) ghiBanDich({
+    required String idemKey,
+    required int jobId,
+    required int videoId,
+    required String sourceRevision,
+    required Map<int, Map<String, String>> theoCauId,
+    String? provider,
+    String? model,
+    String? validatorVersion,
+    String? batchPolicyVersion,
+    bool ganDe = false,
+  }) {
+    var viet = 0;
+    var boQua = 0;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      for (final e in theoCauId.entries) {
+        final r = _db.select(
+            'SELECT translations_json FROM sentences WHERE id = ?', [e.key]);
+        if (r.isEmpty) continue;
+        final m = Map<String, dynamic>.from(
+            jsonDecode(r.first['translations_json'] as String) as Map);
+        var doi = false;
+        for (final t in e.value.entries) {
+          final cu = (m[t.key] as String?) ?? '';
+          if (cu.trim().isNotEmpty && !ganDe) {
+            boQua++;
+            continue;
+          }
+          m[t.key] = t.value;
+          doi = true;
+          viet++;
+        }
+        if (doi) {
+          _db.execute('UPDATE sentences SET translations_json = ? WHERE id = ?',
+              [jsonEncode(m), e.key]);
+        }
+      }
+      _db.execute(
+          'INSERT OR REPLACE INTO translation_submissions '
+          '(idem_key, job_id, video_id, source_revision, provider, model, '
+          'validator_version, batch_policy_version, units_written, created_at) '
+          'VALUES (?,?,?,?,?,?,?,?,?,?)',
+          [idemKey, jobId, videoId, sourceRevision, provider, model,
+           validatorVersion, batchPolicyVersion, viet, _now()]);
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return (viet: viet, boQua: boQua);
   }
 
   // ---------------- Progress ----------------

@@ -17,6 +17,11 @@ import 'db.dart';
 
 typedef Guard = Response? Function(Request req);
 
+/// Có kana/kanji không — dùng để phân biệt "chép nguyên câu Nhật" với những
+/// câu vốn giống nhau ở mọi thứ tiếng (số, tên riêng viết Latinh).
+bool _coChuNhat(String s) =>
+    RegExp(r'[\u3040-\u30ff\u4e00-\u9fff]').hasMatch(s);
+
 Response _ok(Object body) => Response.ok(jsonEncode(body),
     headers: {'content-type': 'application/json; charset=utf-8'});
 
@@ -75,7 +80,20 @@ Map<String, dynamic> _view(Map<String, dynamic> job) {
 }
 
 /// Cửa WORKER — chỉ đủ để làm việc, không hơn.
-Router buildWorkerJobRouter(Db db, {required Guard guard}) {
+/// Bảy thứ tiếng được phép ghi qua cửa này. Danh sách ĐÓNG: một mã lạ lọt vào
+/// `translations_json` là một cột dữ liệu rác không ai dọn.
+const kNgonNguChoPhep = {'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil'};
+
+/// Trần cứng §8: mỗi lượt nộp tối đa 20 câu nguồn — đúng con số đã chứng nhận
+/// qua đo đạc. Gửi nhiều hơn nghĩa là worker đang chạy chính sách khác với
+/// chính sách đã kiểm, nên từ chối chứ không âm thầm cắt bớt.
+const kToiDaCauMoiLuot = 20;
+
+const _kToiDaKyTuMotBanDich = 4000;
+const _kToiDaByteThan = 512 * 1024;
+
+Router buildWorkerJobRouter(Db db,
+    {required Guard guard, bool Function()? translationIntakeEnabled}) {
   final r = Router();
 
   r.post('/jobs/claim', (Request req) async {
@@ -148,6 +166,176 @@ Router buildWorkerJobRouter(Db db, {required Guard guard}) {
         retryable: (b['retryable'] as bool?) ?? true);
     if (!ok) return _bad('Job không còn thuộc worker này', code: 409);
     return _ok(_view(db.videoJob(int.parse(id))!));
+  });
+
+  // NHẬN BẢN DỊCH DO WORKER NGOÀI SINH RA (§3).
+  //
+  // Đây là đường đầu tiên cho phép dữ liệu ngoài ghi vào nội dung bài học, nên
+  // nguyên tắc là **máy chủ không tin worker**: mọi thứ worker khai đều đối
+  // chiếu lại với DB trước khi ghi. Đặc biệt là bản nguồn — worker nhận việc
+  // xong, phụ đề vẫn có thể bị xử lý lại; nếu không so vân tay nguồn thì bản
+  // dịch của văn bản CŨ sẽ lặng lẽ dán vào văn bản MỚI, và không ai phát hiện
+  // ra vì mọi câu đều "có bản dịch".
+  //
+  // Cửa này chỉ GHI BẢN DỊCH. Nó không đổi trạng thái job, và không có đường
+  // nào tới publish — đưa video ra cho học viên vẫn là quyết định của admin.
+  r.post('/video-jobs/<id|[0-9]+>/translations', (Request req, String id) async {
+    final g = guard(req);
+    if (g != null) return g;
+    // Cờ tắt thì cửa coi như không tồn tại (§12) — đường lùi rẻ nhất khi cần
+    // ngắt: đổi một biến môi trường, không phải deploy lại code.
+    if (!(translationIntakeEnabled?.call() ?? false)) {
+      return _bad('Cửa nhận bản dịch đang tắt', code: 404,
+          extra: {'code': 'INTAKE_DISABLED'});
+    }
+
+    final raw = await req.readAsString();
+    if (raw.length > _kToiDaByteThan) {
+      return _bad('Thân yêu cầu quá lớn', code: 413,
+          extra: {'code': 'PAYLOAD_TOO_LARGE'});
+    }
+    Map<String, dynamic> b;
+    try {
+      final v = jsonDecode(raw.trim().isEmpty ? '{}' : raw);
+      b = v is Map<String, dynamic> ? v : <String, dynamic>{};
+    } catch (_) {
+      return _bad('JSON hỏng', extra: {'code': 'BAD_JSON'});
+    }
+
+    final jobId = int.parse(id);
+    final job = db.videoJob(jobId);
+    if (job == null) {
+      return _bad('Không có job này', code: 404, extra: {'code': 'NO_JOB'});
+    }
+
+    // Chỉ job ĐANG CHẠY mới nhận được kết quả. Job đã hỏng, đã xong, hay đã bị
+    // nhả về hàng đợi mà vẫn nhận ghi thì đó là kết quả mồ côi.
+    if (job['status'] != 'PROCESSING') {
+      return _bad('Job không ở trạng thái đang chạy (${job['status']})',
+          code: 409, extra: {'code': 'BAD_STATE'});
+    }
+    final workerId = (b['workerId'] as String?)?.trim() ?? '';
+    if (workerId.isEmpty) return _bad('Thiếu workerId');
+    if (job['lease_owner'] != workerId) {
+      return _bad('Job không thuộc worker này', code: 409,
+          extra: {'code': 'NOT_LEASE_OWNER'});
+    }
+    final hetHan = (job['lease_expires_at'] as int?) ?? 0;
+    if (hetHan <= DateTime.now().millisecondsSinceEpoch) {
+      return _bad('Hết hạn thuê — xin nhận việc lại', code: 409,
+          extra: {'code': 'LEASE_EXPIRED'});
+    }
+
+    final videoId = job['video_id'] as int;
+    final khaiVideo = (b['videoId'] as num?)?.toInt();
+    if (khaiVideo == null || khaiVideo != videoId) {
+      return _bad('videoId không khớp với job', extra: {'code': 'VIDEO_MISMATCH'});
+    }
+
+    final items = b['translations'];
+    if (items is! List || items.isEmpty) {
+      return _bad('Thiếu danh sách translations', extra: {'code': 'EMPTY_PAYLOAD'});
+    }
+    if (items.length > kToiDaCauMoiLuot) {
+      return _bad('Tối đa $kToiDaCauMoiLuot câu mỗi lượt',
+          extra: {'code': 'TOO_MANY_SENTENCES'});
+    }
+
+    // Vân tay nguồn: kết quả dịch của một bản nguồn cũ bị từ chối thẳng.
+    final revHienTai = db.sourceRevision(videoId);
+    final revKhai = (b['sourceRevision'] as String?)?.trim() ?? '';
+    if (revKhai != revHienTai) {
+      return _bad('Bản nguồn đã đổi kể từ lúc nhận việc', code: 409, extra: {
+        'code': 'STALE_SOURCE',
+        'expected': revHienTai,
+      });
+    }
+
+    final banDo = db.banDoStableId(videoId);
+    final nguonTheoId = {
+      for (final c in db.sentences(videoId)) c['id'] as int: c['text_jp'] as String
+    };
+
+    // Duyệt SẠCH toàn bộ trước, ghi sau. Một món hỏng thì cả lượt không vào —
+    // nửa video có bản dịch còn tệ hơn không có, vì nhìn vào tưởng đã xong.
+    final theoCauId = <int, Map<String, String>>{};
+    final daThay = <String>{};
+    for (final it in items) {
+      if (it is! Map) return _bad('Mục không phải object', extra: {'code': 'BAD_ITEM'});
+      final sid = (it['stableId'] as String?)?.trim() ?? '';
+      if (sid.isEmpty) return _bad('Thiếu stableId', extra: {'code': 'NO_STABLE_ID'});
+      if (!daThay.add(sid)) {
+        return _bad('stableId lặp trong cùng lượt nộp: $sid',
+            extra: {'code': 'DUPLICATE_STABLE_ID'});
+      }
+      final cauId = banDo[sid];
+      if (cauId == null) {
+        return _bad('stableId không thuộc video này: $sid',
+            extra: {'code': 'UNKNOWN_STABLE_ID'});
+      }
+      final nguon = nguonTheoId[cauId] ?? '';
+      final m = <String, String>{};
+      for (final e in it.entries) {
+        final k = e.key as String;
+        if (k == 'stableId') continue;
+        if (!kNgonNguChoPhep.contains(k)) {
+          return _bad('Ngôn ngữ không được phép: $k',
+              extra: {'code': 'BAD_LOCALE'});
+        }
+        final v = e.value;
+        if (v is! String || v.trim().isEmpty) {
+          return _bad('Bản dịch rỗng: $sid/$k', extra: {'code': 'EMPTY_TEXT'});
+        }
+        if (v.length > _kToiDaKyTuMotBanDich) {
+          return _bad('Bản dịch dài bất thường: $sid/$k',
+              extra: {'code': 'TEXT_TOO_LONG'});
+        }
+        // Bất biến nhẹ (§7): bản dịch trùng khít câu Nhật nghĩa là chép nguyên,
+        // không phải dịch. Kiểm tra nặng nằm ở worker; đây chỉ là lưới cuối.
+        if (v.trim() == nguon.trim() && _coChuNhat(nguon)) {
+          return _bad('Bản dịch chép nguyên câu nguồn: $sid/$k',
+              extra: {'code': 'COPIED_SOURCE'});
+        }
+        m[k] = v.trim();
+      }
+      if (m.isEmpty) {
+        return _bad('Mục không có ngôn ngữ nào: $sid',
+            extra: {'code': 'NO_LOCALES'});
+      }
+      theoCauId[cauId] = m;
+    }
+
+    // Khoá chống trùng (§5): job + vân tay nguồn + phiên bản chính sách, cộng
+    // opId để một job chia nhiều mẻ vẫn phân biệt được mẻ nào là mẻ nào.
+    final policy = (b['batchPolicyVersion'] as String?)?.trim() ?? '';
+    final opId = (b['opId'] as String?)?.trim() ?? '';
+    if (opId.isEmpty) return _bad('Thiếu opId', extra: {'code': 'NO_OP_ID'});
+    final idemKey = '$jobId|$revHienTai|$policy|$opId';
+    final daCo = db.luotNopDaCo(idemKey);
+    if (daCo != null) {
+      // Worker gửi lại vì mất mạng giữa chừng là chuyện thường. Trả PASS với
+      // đúng con số cũ, KHÔNG ghi thêm lần nữa.
+      return _ok({'ok': true, 'duplicate': true, 'written': daCo});
+    }
+
+    final kq = db.ghiBanDich(
+      idemKey: idemKey,
+      jobId: jobId,
+      videoId: videoId,
+      sourceRevision: revHienTai,
+      theoCauId: theoCauId,
+      provider: b['provider'] as String?,
+      model: b['model'] as String?,
+      validatorVersion: b['validatorVersion'] as String?,
+      batchPolicyVersion: policy.isEmpty ? null : policy,
+    );
+    return _ok({
+      'ok': true,
+      'duplicate': false,
+      'written': kq.viet,
+      'skippedExisting': kq.boQua,
+      'sentences': theoCauId.length,
+    });
   });
 
   return r;
