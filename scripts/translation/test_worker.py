@@ -63,8 +63,13 @@ kt('không có AI trả tiền', 'anthropic' not in src.lower())
 # Canh ĐƯỜNG gọi, không canh chữ: ghi chú trong tệp có chữ "publish" đúng ở
 # câu nói rằng worker không publish — bắt theo chữ là tự bắt nhầm chính mình.
 kt('không gọi route publish', '/publish' not in src)
-kt('không gọi route reject/retry của admin',
-   '/reject' not in src and '/retry' not in src)
+# Canh DUONG GOI cua admin, khong canh chu: '/reject' khop ca voi ten file
+# `~/.xsgo_worker/rejected.jsonl`. Day la lan thu ba trong phien nay mot
+# assertion tu bat nham minh vi so chuoi thay vi so duong goi.
+import re as _re  # noqa: E402
+kt('khong goi route reject/retry cua admin',
+   not _re.search(r"/jobs/\{?[a-z_]*job_id\}?/(reject|retry)", src)
+   and "'/admin/" not in src)
 kt('không ghi thẳng DB', 'sqlite' not in src.lower() and '.db' not in src)
 kt('không SSH/SFTP', 'ssh' not in src.lower() and 'sftp' not in src.lower())
 kt('token đi ở header, không ở URL',
