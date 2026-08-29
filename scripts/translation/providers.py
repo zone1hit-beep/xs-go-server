@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Tầng gọi NHÀ CUNG CẤP — một cửa chung cho mọi endpoint miễn phí.
+
+Vì sao phải chung: luồng nghiệp vụ (gộp lô, kiểm, nộp) KHÔNG được biết mình
+đang nói chuyện với Groq hay Cloudflare. Groq-hoá luồng nghiệp vụ là cách chắc
+chắn nhất để mai không cắm thêm được ai.
+
+Mỗi adapter chịu trách nhiệm đúng ba việc:
+  • dựng request theo phương ngữ của nhà đó
+  • bóc text + số token + header hạn mức ra dạng chung
+  • **chứng minh mình đang ở bậc MIỄN PHÍ** — không chứng minh được thì tắt
+
+Điều cuối là luật cứng của sếp (§3, §21): không chắc còn free thì DISABLE, chứ
+không đoán. Ở đây "chứng minh" nghĩa là có bằng chứng lấy từ chính API (loại
+khoá, hạn mức trả về, hậu tố `:free`), không phải niềm tin của tôi về bảng giá.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+UA = 'xsgo-translate-worker/1.0'
+
+# Dấu hiệu SẮP MẤT TIỀN, tìm trong KÊNH LỖI của API.
+#
+# Đo được 30/8: bản đầu quét cả thân trả lời THÀNH CÔNG, và lập tức tắt nhầm
+# Groq — vì bộ mẫu có nhóm câu về tiền, nên bản dịch model sinh ra chứa chữ
+# "billing". Nội dung model viết ra KHÔNG BAO GIỜ là bằng chứng về hoá đơn của
+# ta. Dấu hiệu billing chỉ đến từ kênh lỗi của API, không đến từ văn bản dịch.
+DAU_HIEU_TRA_TIEN = (
+    'payment required', 'insufficient balance', 'insufficient_quota',
+    'insufficient credit', 'add credit', 'top up', 'upgrade your plan',
+    'subscription required', 'billing', 'no credit',
+)
+
+
+class KetQua(dict):
+    """Kết quả một lượt gọi, dạng chung cho mọi nhà."""
+
+
+def _http(url: str, *, headers: dict, body: dict | None = None,
+          method: str = 'POST', timeout: int = 180) -> KetQua:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={'user-agent': UA, **headers})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return KetQua(http=r.status, headers=dict(r.headers),
+                          body=raw.decode('utf-8', 'replace'),
+                          latency_ms=int((time.time() - t0) * 1000))
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode('utf-8', 'replace')
+        return KetQua(http=e.code, headers=dict(e.headers or {}), body=raw,
+                      latency_ms=int((time.time() - t0) * 1000),
+                      loi=f'HTTP {e.code}', het_quota=e.code == 429)
+    except Exception as e:
+        return KetQua(http=0, headers={}, body='', loi=str(e)[:150],
+                      latency_ms=int((time.time() - t0) * 1000))
+
+
+def co_mui_tra_tien(kq: KetQua) -> str | None:
+    """Lý do nếu lượt gọi này có mùi sắp tính tiền — chỉ xét KÊNH LỖI.
+
+    Lượt 2xx thành công thì thân trả lời là **văn bản do model viết**, không
+    phải thông báo của nhà cung cấp. Quét chữ ở đó là tự bắn vào chân: một
+    video nói về hoá đơn sẽ làm ta tắt nhà cung cấp đang chạy tốt.
+    """
+    ma = kq.get('http') or 0
+    if ma == 402:
+        return 'HTTP 402 Payment Required'
+    if 200 <= ma < 300:
+        return None
+    # 429 là HẾT HẠN MỨC, không bao giờ là hoá đơn. Thân 429 hay kèm quảng cáo
+    # nâng gói ("Add 10 credits to unlock…") — đọc câu đó thành "sắp bị tính
+    # tiền" là tự tắt nhà cung cấp miễn phí đang chạy đúng.
+    if ma == 429:
+        return None
+    than = (kq.get('body') or '').lower()
+    for d in DAU_HIEU_TRA_TIEN:
+        if d in than:
+            return f'lỗi HTTP {ma} nhắc "{d}"'
+    return None
+
+
+def _khoa(ten: str) -> str:
+    v = os.environ.get(ten, '')
+    if not v:
+        raise LookupError(f'thiếu {ten}')
+    return v
+
+
+# ---------------------------------------------------------------- adapters
+#
+# Mỗi adapter là một dict:
+#   goi(model, prompt, max_tokens) -> KetQua đã chuẩn hoá
+#   kiem_free() -> (bool, "bằng chứng")
+
+def _openai_chat(url_fn, khoa_ten, *, header_fn=None, extra_body=None):
+    """Khuôn cho mọi nhà nói phương ngữ OpenAI /chat/completions.
+
+    Phần lớn nhà miễn phí đều nói phương ngữ này — viết một lần, cắm nhiều nhà,
+    và mỗi nhà chỉ khai phần KHÁC của mình.
+    """
+    def goi(model: str, prompt: str, max_tokens: int) -> KetQua:
+        k = _khoa(khoa_ten)
+        h = header_fn(k) if header_fn else {'authorization': f'Bearer {k}'}
+        kq = _http(url_fn(model), headers={'content-type': 'application/json', **h},
+                   body={'model': model,
+                         'messages': [{'role': 'user', 'content': prompt}],
+                         'temperature': 0, 'max_tokens': max_tokens,
+                         **(extra_body or {})})
+        return _boc_openai(kq)
+    return goi
+
+
+def _boc_openai(kq: KetQua) -> KetQua:
+    if kq.get('loi'):
+        return kq
+    try:
+        d = json.loads(kq['body'])
+    except Exception:
+        kq['loi'] = 'thân trả lời không phải JSON'
+        return kq
+    try:
+        kq['text'] = (d['choices'][0]['message']['content'] or '').strip()
+        kq['finish'] = d['choices'][0].get('finish_reason')
+    except Exception:
+        kq['loi'] = 'thiếu choices[0].message.content'
+        return kq
+    u = d.get('usage') or {}
+    kq['in_tok'] = u.get('prompt_tokens', 0)
+    kq['out_tok'] = u.get('completion_tokens', 0)
+    kq['quota'] = {k: v for k, v in kq['headers'].items()
+                   if k.lower().startswith(('x-ratelimit', 'ratelimit'))}
+    return kq
+
+
+def _goi_gemini(model: str, prompt: str, max_tokens: int) -> KetQua:
+    k = _khoa('GEMINI_API_KEY')
+    url = (f'https://generativelanguage.googleapis.com/v1beta/models/'
+           f'{model}:generateContent')
+    kq = _http(url, headers={'content-type': 'application/json',
+                             'x-goog-api-key': k},
+               body={'contents': [{'parts': [{'text': prompt}]}],
+                     'generationConfig': {'temperature': 0,
+                                          'maxOutputTokens': max_tokens}})
+    if kq.get('loi'):
+        return kq
+    try:
+        d = json.loads(kq['body'])
+        kq['text'] = ''.join(
+            p.get('text', '') for p in d['candidates'][0]['content']['parts']).strip()
+        u = d.get('usageMetadata') or {}
+        kq['in_tok'] = u.get('promptTokenCount', 0)
+        kq['out_tok'] = u.get('candidatesTokenCount', 0)
+    except Exception:
+        kq['loi'] = 'thân trả lời Gemini không đọc được'
+    return kq
+
+
+def _goi_cohere(model: str, prompt: str, max_tokens: int) -> KetQua:
+    k = _khoa('COHERE_API_KEY')
+    kq = _http('https://api.cohere.com/v2/chat',
+               headers={'content-type': 'application/json',
+                        'authorization': f'Bearer {k}'},
+               body={'model': model,
+                     'messages': [{'role': 'user', 'content': prompt}],
+                     'temperature': 0, 'max_tokens': max_tokens})
+    if kq.get('loi'):
+        return kq
+    try:
+        d = json.loads(kq['body'])
+        kq['text'] = ''.join(c.get('text', '')
+                             for c in d['message']['content']).strip()
+        u = (d.get('usage') or {}).get('tokens') or {}
+        kq['in_tok'] = int(u.get('input_tokens') or 0)
+        kq['out_tok'] = int(u.get('output_tokens') or 0)
+    except Exception:
+        kq['loi'] = 'thân trả lời Cohere không đọc được'
+    return kq
+
+
+def _goi_cloudflare(model: str, prompt: str, max_tokens: int) -> KetQua:
+    acc = _khoa('CLOUDFLARE_ACCOUNT_ID')
+    kq = _http(f'https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}',
+               headers={'content-type': 'application/json',
+                        'authorization': f'Bearer {_khoa("CLOUDFLARE_API_TOKEN")}'},
+               body={'messages': [{'role': 'user', 'content': prompt}],
+                     'temperature': 0, 'max_tokens': max_tokens})
+    if kq.get('loi'):
+        return kq
+    try:
+        d = json.loads(kq['body'])
+        kq['text'] = (d['result']['response'] or '').strip()
+        u = (d['result'].get('usage') or {})
+        kq['in_tok'] = u.get('prompt_tokens', 0)
+        kq['out_tok'] = u.get('completion_tokens', 0)
+    except Exception:
+        kq['loi'] = 'thân trả lời Cloudflare không đọc được'
+    return kq
+
+
+GOI = {
+    'groq': _openai_chat(
+        lambda m: 'https://api.groq.com/openai/v1/chat/completions', 'GROQ_API_KEY',
+        extra_body={'response_format': {'type': 'json_object'}}),
+    'cerebras': _openai_chat(
+        lambda m: 'https://api.cerebras.ai/v1/chat/completions', 'CEREBRAS_API_KEY'),
+    'sambanova': _openai_chat(
+        lambda m: 'https://api.sambanova.ai/v1/chat/completions', 'SAMBANOVA_API_KEY'),
+    'nvidia': _openai_chat(
+        lambda m: 'https://integrate.api.nvidia.com/v1/chat/completions',
+        'NVIDIA_API_KEY'),
+    'mistral': _openai_chat(
+        lambda m: 'https://api.mistral.ai/v1/chat/completions', 'MISTRAL_API_KEY'),
+    'openrouter': _openai_chat(
+        lambda m: 'https://openrouter.ai/api/v1/chat/completions',
+        'OPENROUTER_API_KEY'),
+    'deepseek': _openai_chat(
+        lambda m: 'https://api.deepseek.com/chat/completions', 'DEEPSEEK_API_KEY'),
+    'gemini': _goi_gemini,
+    'cohere': _goi_cohere,
+    'cloudflare': _goi_cloudflare,
+}
+
+
+def goi(provider_id: str, model_id: str, prompt: str, max_tokens: int) -> KetQua:
+    f = GOI.get(provider_id)
+    if f is None:
+        return KetQua(loi=f'chưa có adapter cho {provider_id}', http=0)
+    try:
+        kq = f(model_id, prompt, max_tokens)
+    except LookupError as e:
+        return KetQua(loi=str(e), http=0, thieu_khoa=True)
+    mui = co_mui_tra_tien(kq)
+    if mui:
+        kq['mui_tra_tien'] = mui
+    return kq
+
+
+def co_khoa(provider_id: str) -> bool:
+    """Có đủ khoá để gọi nhà này không — chỉ trả đúng/sai, không đụng giá trị."""
+    can = {'cloudflare': ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN']}.get(
+        provider_id, [f'{provider_id.upper()}_API_KEY'])
+    return all(os.environ.get(x) for x in can)

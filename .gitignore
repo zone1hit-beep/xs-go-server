@@ -8,3 +8,4 @@ build/
 node_modules/
 set_pwd.dart
 update_db.dart
+scripts/translation/__pycache__/

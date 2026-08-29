@@ -1,0 +1,2162 @@
+{
+ "phien_ban": 1,
+ "nguon": "video production XS GO (chỉ đọc)",
+ "tong_cau_da_quet": 32126,
+ "so_cau": 200,
+ "theo_loai": {
+  "binh_thuong": 50,
+  "manh_cut": 50,
+  "tien": 13,
+  "so_luong": 6,
+  "ngay_gio": 6,
+  "ten_rieng": 25,
+  "cau_dai": 25,
+  "tung_hong": 25
+ },
+ "cau": [
+  {
+   "stable_id": "v222-s0-7ab1596545",
+   "video_id": 222,
+   "ord": 0,
+   "jp": "はい皆さん、こんにちは。",
+   "dich_hien_co": "Chào mọi người, xin chào.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s1-57108084ad",
+   "video_id": 222,
+   "ord": 1,
+   "jp": "Bite size Japaneseのレイラです。",
+   "dich_hien_co": "Tôi là Leila của Bite Size Japanese.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s2-9b52ab8577",
+   "video_id": 222,
+   "ord": 2,
+   "jp": "元気ですか？",
+   "dich_hien_co": "Bạn khỏe không?",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s5-acc4240368",
+   "video_id": 222,
+   "ord": 5,
+   "jp": "3週間くらいオーストラリアにいたんですね。",
+   "dich_hien_co": "Bạn đã ở Úc khoảng 3 tuần đúng không?",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s7-c5f00b5b47",
+   "video_id": 222,
+   "ord": 7,
+   "jp": "ちょうどバリが、インドネシアがありますよね。",
+   "dich_hien_co": "Đúng vậy, Bali thuộc về Indonesia.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s11-62a41eb138",
+   "video_id": 222,
+   "ord": 11,
+   "jp": "なので、飛行機のチケット代を節約できたんですよね。",
+   "dich_hien_co": "Vì vậy, chúng ta đã tiết kiệm được tiền vé máy bay.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s12-1c218e8ead",
+   "video_id": 222,
+   "ord": 12,
+   "jp": "オーストラリアからまっすぐ日本に帰っても",
+   "dich_hien_co": "Nếu bạn đi thẳng từ Úc về Nhật Bản...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s14-71e79f7170",
+   "video_id": 222,
+   "ord": 14,
+   "jp": "ただでインドネシアに行くチケットが買えたと思っています。",
+   "dich_hien_co": "Tôi nghĩ mình đã mua được vé đi Indonesia miễn phí.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s15-de49217329",
+   "video_id": 222,
+   "ord": 15,
+   "jp": "本当にバリに行ってよかったです。",
+   "dich_hien_co": "Thật vui vì đã đến Bali.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s16-547c47acc4",
+   "video_id": 222,
+   "ord": 16,
+   "jp": "すごく素敵でした。",
+   "dich_hien_co": "Rất tuyệt vời.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s19-23d60c7d75",
+   "video_id": 222,
+   "ord": 19,
+   "jp": "その時に失敗をしてしまったんですよね。",
+   "dich_hien_co": "Lúc đó, tôi đã mắc lỗi rồi.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s20-9cb5dc730d",
+   "video_id": 222,
+   "ord": 20,
+   "jp": "インドネシアに入るためには観光ビザが必要…",
+   "dich_hien_co": "Để được nhập cảnh vào Indonesia, bạn cần có visa du lịch...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s21-ef625207cc",
+   "video_id": 222,
+   "ord": 21,
+   "jp": "多分観光税かな？",
+   "dich_hien_co": "Chắc là thuế du lịch rồi.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s24-ef471d1b42",
+   "video_id": 222,
+   "ord": 24,
+   "jp": "オンラインで買うことにしました。",
+   "dich_hien_co": "Tôi quyết định mua hàng trực tuyến.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s27-a293da253d",
+   "video_id": 222,
+   "ord": 27,
+   "jp": "いつもギリギリなんですね。",
+   "dich_hien_co": "Luôn luôn là tình trạng \"ngàn cân treo sợi tóc\" nhỉ.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s28-4af1088982",
+   "video_id": 222,
+   "ord": 28,
+   "jp": "で、オーストラリアからバリに飛ぶ飛行機の",
+   "dich_hien_co": "Và, chuyến bay từ Úc đến Bali là...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s29-238d91539e",
+   "video_id": 222,
+   "ord": 29,
+   "jp": "ボーディングタイム、飛行機に乗り始める時間の",
+   "dich_hien_co": "Thời gian làm thủ tục lên máy bay.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s31-a46011b05e",
+   "video_id": 222,
+   "ord": 31,
+   "jp": "買おうとしていたんですね。",
+   "dich_hien_co": "Bạn định mua đúng không? / Bạn đang có ý định mua phải không?",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s34-681c8efb6d",
+   "video_id": 222,
+   "ord": 34,
+   "jp": "パニックになってたんですね。",
+   "dich_hien_co": "Bạn đang hoảng loạn rồi.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s37-7c93711af4",
+   "video_id": 222,
+   "ord": 37,
+   "jp": "パニックになりながらビザを買っていました。",
+   "dich_hien_co": "Tôi đang mua visa trong trạng thái hoảng loạn.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s40-a9668473c0",
+   "video_id": 222,
+   "ord": 40,
+   "jp": "「あれ？ビザの値段、書いてなかったよね」",
+   "dich_hien_co": "Chờ đã, hình như mình chưa ghi giá visa thì phải?",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s41-eb48def549",
+   "video_id": 222,
+   "ord": 41,
+   "jp": "「買ったけどそのウェブサイトにビザの値段、書いてなかったよね」みたいな…",
+   "dich_hien_co": "Ví dụ như, mình đã mua rồi nhưng trên trang web đó lại không ghi giá visa.\u001b[5D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s42-13b684546f",
+   "video_id": 222,
+   "ord": 42,
+   "jp": "「えっ？",
+   "dich_hien_co": "Ơ?",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s43-41e9252282",
+   "video_id": 222,
+   "ord": 43,
+   "jp": "えっ？ヤバい…」",
+   "dich_hien_co": "Ơ? Chuyện này nguy rồi...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s44-59962558c4",
+   "video_id": 222,
+   "ord": 44,
+   "jp": "「もしかして悪いウェブサイトからビザを買ってしまったんじゃないかな」と思って調べたら",
+   "dich_hien_co": "Tôi lo lắng không biết mình có vô tình mua visa từ một trang web không chí\u001b[3D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s51-1932f53994",
+   "video_id": 222,
+   "ord": 51,
+   "jp": "だけど私たちがビザを買ったウェブサイトは",
+   "dich_hien_co": "Nhưng trang web mà chúng tôi đã mua visa là...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s53-5cb962c785",
+   "video_id": 222,
+   "ord": 53,
+   "jp": "その代わり会社がそのビザの手続きをやってくれるという",
+   "dich_hien_co": "Thay vào đó, công ty sẽ lo liệu các thủ tục xin visa cho bạn.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s54-ba5fa78e67",
+   "video_id": 222,
+   "ord": 54,
+   "jp": "サービスだったんですね。",
+   "dich_hien_co": "Hóa ra là một dịch vụ.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s55-006b0b7093",
+   "video_id": 222,
+   "ord": 55,
+   "jp": "本当はちゃんとインドネシアの政府の",
+   "dich_hien_co": "Thực ra, đó là chính phủ Indonesia...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s56-c33201ba19",
+   "video_id": 222,
+   "ord": 56,
+   "jp": "ウェブサイトから購入したら",
+   "dich_hien_co": "Nếu bạn mua từ trang web...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s58-df5825509d",
+   "video_id": 222,
+   "ord": 58,
+   "jp": "5倍の値段でビザを買ってしまったという失敗をしました。",
+   "dich_hien_co": "Tôi đã mắc sai lầm khi mua visa với giá đắt gấp 5 lần so với giá thực tế.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s59-55293cd2b0",
+   "video_id": 222,
+   "ord": 59,
+   "jp": "後から調べたんだけど、本当にいろんな",
+   "dich_hien_co": "Sau khi tìm hiểu kỹ hơn, tôi mới biết rằng có rất nhiều...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s63-cb3bd76c13",
+   "video_id": 222,
+   "ord": 63,
+   "jp": "ビザももらえないでお金だけ取られてしまったという",
+   "dich_hien_co": "Bị lừa tiền mà không được cấp visa.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s66-b1cdc3ab0e",
+   "video_id": 222,
+   "ord": 66,
+   "jp": "ものすごくお金を取られてしまったという人も",
+   "dich_hien_co": "Có những người cảm thấy họ đã bị tính phí quá cao.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s67-bcab8421ed",
+   "video_id": 222,
+   "ord": 67,
+   "jp": "結構いるみたいなので、皆さん気を付けてください。",
+   "dich_hien_co": "Có vẻ như có rất nhiều người ở đó, mọi người hãy cẩn thận nhé.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s68-4482fd095c",
+   "video_id": 222,
+   "ord": 68,
+   "jp": "で、バリは本当に私は楽しみました。",
+   "dich_hien_co": "Và, tôi thực sự rất thích Bali.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s69-6a21f4eb67",
+   "video_id": 222,
+   "ord": 69,
+   "jp": "私たちが泊まったホテルは",
+   "dich_hien_co": "Khách sạn chúng tôi ở là...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s70-22fc272a11",
+   "video_id": 222,
+   "ord": 70,
+   "jp": "リゾートホテルだったんですね。",
+   "dich_hien_co": "Hóa ra nó là một khách sạn nghỉ dưỡng.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s71-96b24cf792",
+   "video_id": 222,
+   "ord": 71,
+   "jp": "リゾートホテルを選んだ理由は",
+   "dich_hien_co": "Lý do tôi chọn khách sạn nghỉ dưỡng là gì?",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s74-774fd50387",
+   "video_id": 222,
+   "ord": 74,
+   "jp": "で、このリゾートホテルを見つけました。",
+   "dich_hien_co": "Và rồi, tôi đã tìm thấy khu nghỉ dưỡng này.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s75-794c36c839",
+   "video_id": 222,
+   "ord": 75,
+   "jp": "「ワカガンガ」といいます。",
+   "dich_hien_co": "Tôi tên là Wakanga.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s77-7969493ae6",
+   "video_id": 222,
+   "ord": 77,
+   "jp": "街から離れた場所ですごくいいところでした。",
+   "dich_hien_co": "Nó là một nơi rất tuyệt ở xa trung tâm thành phố.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s81-b75a47d213",
+   "video_id": 222,
+   "ord": 81,
+   "jp": "この値段って日本ではすごく安いんですね。",
+   "dich_hien_co": "Giá này ở Nhật Bản thì rất rẻ đấy.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s83-a63d6bcd83",
+   "video_id": 222,
+   "ord": 83,
+   "jp": "ホテルというより、なんて言うのかな…",
+   "dich_hien_co": "Nó giống như một khách sạn, nhưng mà... không biết diễn tả sao nữa...",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s87-2e13efcda3",
+   "video_id": 222,
+   "ord": 87,
+   "jp": "とにかく本当に気持ちよく、もうバカンスみたいに過ごすことができました。",
+   "dich_hien_co": "Dù sao thì, tôi thực sự đã có một khoảng thời gian rất thoải mái và vui vẻ,\u001b[3D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s91-9fe272b57f",
+   "video_id": 222,
+   "ord": 91,
+   "jp": "準備してくれたっていう感じですね。",
+   "dich_hien_co": "Nó giống như là bạn đã chuẩn bị sẵn rồi vậy.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s95-4b615d69ce",
+   "video_id": 222,
+   "ord": 95,
+   "jp": "多分本当のバリに住んでいる人たちとは全然違う",
+   "dich_hien_co": "Chắc hẳn cuộc sống của họ khác hoàn toàn so với những người thực sự sinh số\u001b[2D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s96-c6170d59e3",
+   "video_id": 222,
+   "ord": 96,
+   "jp": "経験をしたと思います。",
+   "dich_hien_co": "Tôi nghĩ là mình đã có kinh nghiệm đó rồi.",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s98-df8426da61",
+   "video_id": 222,
+   "ord": 98,
+   "jp": "インドネシアのシェフが観光客のために作ったようなご飯を食べました。",
+   "dich_hien_co": "Tôi đã ăn một món ăn giống như những món mà các đầu bếp Indonesia làm cho k\u001b[1D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s101-6628e82c98",
+   "video_id": 222,
+   "ord": 101,
+   "jp": "ここまできれいに整ったご飯を食べてるのかなって思いましたね。",
+   "dich_hien_co": "Tôi nghĩ rằng, có lẽ không phải ai cũng được ăn một bữa cơm ngon lành và ng\u001b[2D\u001b[K",
+   "loai": [
+    "binh_thuong"
+   ]
+  },
+  {
+   "stable_id": "v222-s4-dfac9b4afd",
+   "video_id": 222,
+   "ord": 4,
+   "jp": "実はクリスマスから年の初めまで",
+   "dich_hien_co": "Thực ra, từ Giáng sinh đến đầu năm mới...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s6-1f4925d8c3",
+   "video_id": 222,
+   "ord": 6,
+   "jp": "で、オーストラリアから日本に帰ってくる間に",
+   "dich_hien_co": "Trong thời gian từ Úc về lại Nhật Bản,",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s8-b9bc74cfd9",
+   "video_id": 222,
+   "ord": 8,
+   "jp": "なので今回は、オーストラリアから",
+   "dich_hien_co": "Vì vậy, lần này chúng tôi sẽ giới thiệu từ Úc.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s9-ddd62bb692",
+   "video_id": 222,
+   "ord": 9,
+   "jp": "まずインドネシアに行って、バリに行って",
+   "dich_hien_co": "Đầu tiên là đến Indonesia, sau đó đi Bali.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s17-2816fdd23b",
+   "video_id": 222,
+   "ord": 17,
+   "jp": "だけどまず一番最初バリに行く前に",
+   "dich_hien_co": "Nhưng trước hết, điều đầu tiên cần làm là trước khi đi Bali...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s18-8f2ec8416d",
+   "video_id": 222,
+   "ord": 18,
+   "jp": "インドネシアに入るためのビザを買ったんだけど",
+   "dich_hien_co": "Tôi đã mua vé vào Indonesia rồi.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s22-ccb05dece7",
+   "video_id": 222,
+   "ord": 22,
+   "jp": "税金かな？お金を払わないといけなくて",
+   "dich_hien_co": "Có lẽ là thuế? Mình phải trả tiền.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s23-cf6caa3e1d",
+   "video_id": 222,
+   "ord": 23,
+   "jp": "オンラインでビザを買えると聞いたので",
+   "dich_hien_co": "Tôi nghe nói có thể mua visa trực tuyến được.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s25-8014f399ee",
+   "video_id": 222,
+   "ord": 25,
+   "jp": "私はいつも準備するのがギリギリで良くないんだけど",
+   "dich_hien_co": "Tôi thường xuyên không chuẩn bị từ sớm và đến rất gần mới bắt đầu làm.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s26-21019c0330",
+   "video_id": 222,
+   "ord": 26,
+   "jp": "悪い癖、悪い習慣なんだけど",
+   "dich_hien_co": "Đây là một thói quen xấu, một hành vi không tốt.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s32-c405ef1046",
+   "video_id": 222,
+   "ord": 32,
+   "jp": "で、時間がないからちょっと焦って",
+   "dich_hien_co": "Vì không có nhiều thời gian nên tôi hơi gấp gáp.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s33-d7c0c6a6bf",
+   "video_id": 222,
+   "ord": 33,
+   "jp": "私と一緒にいたジャックもすごく焦って",
+   "dich_hien_co": "Jack, người ở cùng tôi, cũng rất lo lắng.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s35-ced66849e9",
+   "video_id": 222,
+   "ord": 35,
+   "jp": "で、私が「ちょっとトイレに行ってくる！」って言って",
+   "dich_hien_co": "Và rồi tôi nói, \"Tôi đi vệ sinh một lát nhé!",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s36-9ffd799162",
+   "video_id": 222,
+   "ord": 36,
+   "jp": "トイレに行っている間にジャックが",
+   "dich_hien_co": "Trong lúc tôi đi vệ sinh, Jack đã...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s38-310834497e",
+   "video_id": 222,
+   "ord": 38,
+   "jp": "で、私の分も買ってくれたんだけど",
+   "dich_hien_co": "Và, họ còn mua giúp tôi nữa đấy.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s39-153e0c23ba",
+   "video_id": 222,
+   "ord": 39,
+   "jp": "なんか買い終わってから",
+   "dich_hien_co": "Sau khi mua xong thì...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s45-722d371e14",
+   "video_id": 222,
+   "ord": 45,
+   "jp": "やっぱりそうで、銀行口座を見ると",
+   "dich_hien_co": "Thật ra là như vậy, khi nhìn vào tài khoản ngân hàng thì...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s60-f4eaeb3136",
+   "video_id": 222,
+   "ord": 60,
+   "jp": "悪いウェブサイトがたくさんあって",
+   "dich_hien_co": "Có rất nhiều trang web không tốt.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s61-052686a10f",
+   "video_id": 222,
+   "ord": 61,
+   "jp": "ビザを買ったと思ったら本当に",
+   "dich_hien_co": "Khi tôi nghĩ mình đã mua được visa rồi thì...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s62-cce3de9321",
+   "video_id": 222,
+   "ord": 62,
+   "jp": "全然悪いウェブサイトにアクセスしてしまって",
+   "dich_hien_co": "Tôi vừa truy cập vào một trang web rất tệ.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s64-798cb55b73",
+   "video_id": 222,
+   "ord": 64,
+   "jp": "人もたくさんいるみたいだし",
+   "dich_hien_co": "Có vẻ như có rất nhiều người ở đó.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s65-3e8837b1cb",
+   "video_id": 222,
+   "ord": 65,
+   "jp": "私たちみたいにビザは買えたけど",
+   "dich_hien_co": "Giống như chúng tôi, các bạn đã xin được visa rồi đúng không?",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s72-e43b2d956b",
+   "video_id": 222,
+   "ord": 72,
+   "jp": "今回初めてバリに行くし、まず田舎に",
+   "dich_hien_co": "Đây là lần đầu tiên tôi đến Bali, nên lần này tôi muốn bắt đầu bằng việc ở \u001b[K",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s73-6de77ba830",
+   "video_id": 222,
+   "ord": 73,
+   "jp": "自然が多い田舎に泊まりたいというところからホテルを探して",
+   "dich_hien_co": "Tôi muốn tìm một khách sạn ở vùng nông thôn, nơi có nhiều thiên nhiên.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s76-915ea3a3b3",
+   "video_id": 222,
+   "ord": 76,
+   "jp": "周りに田んぼがあってビーチがあって",
+   "dich_hien_co": "Xung quanh có những cánh đồng lúa và một bãi biển.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s82-bf338db1d3",
+   "video_id": 222,
+   "ord": 82,
+   "jp": "だけど本当にすごくいいホテルで",
+   "dich_hien_co": "Nhưng thực ra đó là một khách sạn rất tốt.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s84-fd15ce0d29",
+   "video_id": 222,
+   "ord": 84,
+   "jp": "リゾートの場所に私たちのコテージがあって",
+   "dich_hien_co": "Căn nhà nghỉ của chúng tôi nằm ở một khu du lịch.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s85-dfee239e8e",
+   "video_id": 222,
+   "ord": 85,
+   "jp": "で、コテージの周りに大きな庭があって",
+   "dich_hien_co": "Và xung quanh ngôi nhà gỗ có một khu vườn rộng lớn.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s86-c8a2d5fcad",
+   "video_id": 222,
+   "ord": 86,
+   "jp": "庭の中にもソファとかいろんなものがあって",
+   "dich_hien_co": "Trong vườn có nhiều đồ đạc khác nhau như ghế sofa, v.v.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s88-44303dd9c9",
+   "video_id": 222,
+   "ord": 88,
+   "jp": "プールもあって、プールでも泳いだし海でも泳いだし",
+   "dich_hien_co": "Có cả hồ bơi, có thể bơi ở hồ bơi hoặc cũng có thể bơi ở biển.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s89-c7bf8c5f1e",
+   "video_id": 222,
+   "ord": 89,
+   "jp": "だけどリゾートホテルなので",
+   "dich_hien_co": "Nhưng vì đây là một khách sạn nghỉ dưỡng...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s90-1b5f355b55",
+   "video_id": 222,
+   "ord": 90,
+   "jp": "ホテルが全部私たちの旅行を計画してくれて",
+   "dich_hien_co": "Khách sạn đã giúp chúng tôi lên kế hoạch cho toàn bộ chuyến đi.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s92-58fad0e3cd",
+   "video_id": 222,
+   "ord": 92,
+   "jp": "ホテルがタクシーも予約してくれるし",
+   "dich_hien_co": "Khách sạn còn giúp đặt taxi nữa.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s93-faccf4a2ad",
+   "video_id": 222,
+   "ord": 93,
+   "jp": "レストランも選んでくれるし…みたいな感じで",
+   "dich_hien_co": "Cũng có thể nhờ người ta chọn giúp nhà hàng nữa... kiểu như vậy đó.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s94-f3c7389619",
+   "video_id": 222,
+   "ord": 94,
+   "jp": "すごく楽しかったんだけど",
+   "dich_hien_co": "Tuyệt vời lắm nhưng... / Vui quá đi thôi, nhưng...",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s97-0502166603",
+   "video_id": 222,
+   "ord": 97,
+   "jp": "で、食べ物もおいしかったんだけど",
+   "dich_hien_co": "Và đồ ăn cũng rất ngon nữa.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s99-fe94902f76",
+   "video_id": 222,
+   "ord": 99,
+   "jp": "なので、おいしかったんだけど",
+   "dich_hien_co": "Vì vậy, nó rất ngon, nhưng...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s100-43a3b944e3",
+   "video_id": 222,
+   "ord": 100,
+   "jp": "本当にバリの人はこんなものを食べてるんだろうかって",
+   "dich_hien_co": "Chắc là người Bali thực sự ăn những thứ như thế này nhỉ?",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s102-45a1e45faf",
+   "video_id": 222,
+   "ord": 102,
+   "jp": "なので次に行った時は、街の中にホテルを予約して",
+   "dich_hien_co": "Vì vậy, lần sau tôi đến đó, tôi sẽ đặt phòng khách sạn trong trung tâm thàn\u001b[4D\u001b[K",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s103-9187cd2d4a",
+   "video_id": 222,
+   "ord": 103,
+   "jp": "自分たちで全部、タクシーも予約して",
+   "dich_hien_co": "Chúng tôi tự mình đặt tất cả, kể cả taxi nữa.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s107-94ef6fa1b2",
+   "video_id": 222,
+   "ord": 107,
+   "jp": "タクシーの運転手さんが教えてくれたんですが",
+   "dich_hien_co": "Bác tài xế taxi đã kể cho tôi nghe rằng...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s112-fff7eb5494",
+   "video_id": 222,
+   "ord": 112,
+   "jp": "1つの家族がその家で生活をしていて",
+   "dich_hien_co": "Một gia đình sống trong ngôi nhà đó.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s115-d6f3f02f21",
+   "video_id": 222,
+   "ord": 115,
+   "jp": "魂が戻ってくるっていうような考え方があるそうで",
+   "dich_hien_co": "Có một cách hiểu rằng linh hồn có thể quay trở lại.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s117-409c0dcb74",
+   "video_id": 222,
+   "ord": 117,
+   "jp": "全部の世代が一緒に生活をしてるんだっていうことを",
+   "dich_hien_co": "Tất cả các thế hệ sống chung với nhau.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s121-0cae1836e0",
+   "video_id": 222,
+   "ord": 121,
+   "jp": "今回はタクシーに乗って移動することが多かったので",
+   "dich_hien_co": "Lần này, chúng tôi chủ yếu di chuyển bằng taxi.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s125-dff380b11c",
+   "video_id": 222,
+   "ord": 125,
+   "jp": "「ルアクコーヒー」っていうのがあって",
+   "dich_hien_co": "Có một loại cà phê gọi là \"cà phê civet\" (hoặc \"cà phê rái\").",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s126-d25ad8e47f",
+   "video_id": 222,
+   "ord": 126,
+   "jp": "コーヒーのプランテーションが有名だそうですけど",
+   "dich_hien_co": "Tôi nghe nói nơi này nổi tiếng với các đồn điền trồng cà phê.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s127-ee33740807",
+   "video_id": 222,
+   "ord": 127,
+   "jp": "プランテーションで働いていた貧しい人たちって",
+   "dich_hien_co": "Những người nghèo làm việc trong các đồn điền...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s129-d660ec6bdf",
+   "video_id": 222,
+   "ord": 129,
+   "jp": "だけどそのプランテーションの場所に",
+   "dich_hien_co": "Nhưng ở vị trí của trang trại đó...",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s130-4f30dc1f2e",
+   "video_id": 222,
+   "ord": 130,
+   "jp": "昔からインドネシアにいる動物がいて",
+   "dich_hien_co": "Có những loài động vật đã sống ở Indonesia từ rất lâu rồi.",
+   "loai": [
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s46-a72c561ea9",
+   "video_id": 222,
+   "ord": 46,
+   "jp": "1人、25,000円ビザにお金を払っていました。",
+   "dich_hien_co": "Một người đã trả 25.000 yên cho lệ phí visa.",
+   "loai": [
+    "tien",
+    "so_luong"
+   ]
+  },
+  {
+   "stable_id": "v222-s47-965bed5bb9",
+   "video_id": 222,
+   "ord": 47,
+   "jp": "なので、2人で5000円ぐらいビザにお金を払って…",
+   "dich_hien_co": "Vì vậy, chúng tôi đã cùng nhau trả khoảng 5000 yên cho lệ phí visa...",
+   "loai": [
+    "tien",
+    "so_luong"
+   ]
+  },
+  {
+   "stable_id": "v222-s48-4111a6dc1b",
+   "video_id": 222,
+   "ord": 48,
+   "jp": "5000円じゃない、5万円だ！",
+   "dich_hien_co": "Không phải 5000 yên, là 5 vạn yên!",
+   "loai": [
+    "tien"
+   ]
+  },
+  {
+   "stable_id": "v222-s49-97a5570fce",
+   "video_id": 222,
+   "ord": 49,
+   "jp": "2人で5万円ビザに払っていたんですね。",
+   "dich_hien_co": "Hai người cùng trả 50.000 yên cho visa, đúng không?",
+   "loai": [
+    "tien",
+    "so_luong"
+   ]
+  },
+  {
+   "stable_id": "v222-s50-22cfc3b654",
+   "video_id": 222,
+   "ord": 50,
+   "jp": "で、後から調べたら本当は5000円でビザを買えるそうです。",
+   "dich_hien_co": "Sau khi tìm hiểu kỹ hơn, tôi mới biết rằng thực ra mình có thể mua được vis\u001b[3D\u001b[K",
+   "loai": [
+    "tien"
+   ]
+  },
+  {
+   "stable_id": "v222-s52-d731e72706",
+   "video_id": 222,
+   "ord": 52,
+   "jp": "1回のビザに25,000円も取るんですね。",
+   "dich_hien_co": "Mỗi lần xin visa lại phải trả tận 25.000 yên à?",
+   "loai": [
+    "tien",
+    "so_luong"
+   ]
+  },
+  {
+   "stable_id": "v222-s57-62bc52424f",
+   "video_id": 222,
+   "ord": 57,
+   "jp": "5000円でビザを買えたんですけど",
+   "dich_hien_co": "Tôi đã mua được visa với giá 5000 yên.",
+   "loai": [
+    "tien",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s78-1c02895547",
+   "video_id": 222,
+   "ord": 78,
+   "jp": "で、1泊2万円ぐらい。",
+   "dich_hien_co": "Và giá khoảng 2 vạn yên cho một đêm.",
+   "loai": [
+    "tien"
+   ]
+  },
+  {
+   "stable_id": "v222-s79-d41dd02d58",
+   "video_id": 222,
+   "ord": 79,
+   "jp": "だから2人で2万円だったので",
+   "dich_hien_co": "Vì vậy, tổng cộng là 2 vạn yên cho cả hai người.",
+   "loai": [
+    "tien",
+    "so_luong",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s80-924af21f75",
+   "video_id": 222,
+   "ord": 80,
+   "jp": "1人で1万円、1泊1万円で泊まることができて",
+   "dich_hien_co": "Có thể ở một mình với giá 10.000 yên mỗi người, hoặc đặt phòng riêng với gi\u001b[2D\u001b[K",
+   "loai": [
+    "tien",
+    "so_luong",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s142-536a421d74",
+   "video_id": 222,
+   "ord": 142,
+   "jp": "100グラムで4000円でした。",
+   "dich_hien_co": "Nó có giá 4000 yên cho mỗi 100 gram.",
+   "loai": [
+    "tien"
+   ]
+  },
+  {
+   "stable_id": "v225-s50-528ef098eb",
+   "video_id": 225,
+   "ord": 50,
+   "jp": "この変圧器もすごく高い5000円くらいのやつを買って",
+   "dich_hien_co": "Tôi cũng đã mua một bộ biến áp rất đắt, khoảng 5000 yên.",
+   "loai": [
+    "tien",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v226-s160-c8e9a9c22c",
+   "video_id": 226,
+   "ord": 160,
+   "jp": "確か1400円ぐらいだったかな。",
+   "dich_hien_co": "Có lẽ giá khoảng 1400 yên thì phải.",
+   "loai": [
+    "tien"
+   ]
+  },
+  {
+   "stable_id": "v222-s10-0195cf401e",
+   "video_id": 222,
+   "ord": 10,
+   "jp": "4日くらい過ごしてから日本に帰ってきました。",
+   "dich_hien_co": "Tôi đã ở lại đó khoảng 4 ngày rồi về Nhật Bản.",
+   "loai": [
+    "so_luong",
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v222-s13-511cdecfae",
+   "video_id": 222,
+   "ord": 13,
+   "jp": "1回バリで降りても同じ値段なので",
+   "dich_hien_co": "Giá không đổi dù bạn chỉ ở Bali một lần.",
+   "loai": [
+    "so_luong",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s30-ef409aa545",
+   "video_id": 222,
+   "ord": 30,
+   "jp": "15分くらい前にビザをスマホで、オンラインで",
+   "dich_hien_co": "Khoảng 15 phút trước, tôi đã làm thủ tục xin visa qua điện thoại thông minh\u001b[4D\u001b[K",
+   "loai": [
+    "so_luong",
+    "ngay_gio",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v223-s3-578876297a",
+   "video_id": 223,
+   "ord": 3,
+   "jp": "今日は1月11日ですはい",
+   "dich_hien_co": "Hôm nay là ngày 11 tháng 1, đúng không?",
+   "loai": [
+    "so_luong",
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v223-s26-37cac633e9",
+   "video_id": 223,
+   "ord": 26,
+   "jp": "2回ね行きました広島と尾道",
+   "dich_hien_co": "Tôi đã đi Hiroshima và Onomichi hai lần.",
+   "loai": [
+    "so_luong",
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s50-59c0742618",
+   "video_id": 223,
+   "ord": 50,
+   "jp": "here数えます一匹二匹3匹をアマティ",
+   "dich_hien_co": "Ở đây, chúng ta đếm số lượng: một con, hai con, ba con... (đối với loài vật\u001b[3D\u001b[K",
+   "loai": [
+    "so_luong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s3-0368243bcd",
+   "video_id": 222,
+   "ord": 3,
+   "jp": "今日は、私がバリに行った時の話をしたいと思います。",
+   "dich_hien_co": "Hôm nay, tôi muốn kể cho các bạn nghe về chuyến đi Bali của tôi.",
+   "loai": [
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v222-s157-672387697d",
+   "video_id": 222,
+   "ord": 157,
+   "jp": "じゃあ今日はこんな感じで終わりたいと思います。",
+   "dich_hien_co": "Vậy thì hôm nay, tôi muốn kết thúc buổi nói chuyện/giải thích ở đây.",
+   "loai": [
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v222-s160-b9f5ca7d62",
+   "video_id": 222,
+   "ord": 160,
+   "jp": "じゃあ、また来週会いましょう。",
+   "dich_hien_co": "Vậy thì, chúng ta gặp lại vào tuần sau nhé.",
+   "loai": [
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v223-s6-95e1465459",
+   "video_id": 223,
+   "ord": 6,
+   "jp": "昨日までまあ増やす",
+   "dich_hien_co": "Cho đến tận hôm qua, mọi thứ vẫn ổn/tốt.",
+   "loai": [
+    "ngay_gio",
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s8-041191faeb",
+   "video_id": 223,
+   "ord": 8,
+   "jp": "のジャックさんが昨日",
+   "dich_hien_co": "Ông Jack hôm qua...",
+   "loai": [
+    "ngay_gio",
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s31-563348e230",
+   "video_id": 223,
+   "ord": 31,
+   "jp": "します今日はその",
+   "dich_hien_co": "Hôm nay chúng ta sẽ làm việc đó.",
+   "loai": [
+    "ngay_gio"
+   ]
+  },
+  {
+   "stable_id": "v222-s109-22822bb8a3",
+   "video_id": 222,
+   "ord": 109,
+   "jp": "自分の家の中にみんな1つお寺を持っているそうです。",
+   "dich_hien_co": "Họ nói rằng, trong mỗi ngôi nhà của họ đều có một khu thờ cúng.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v222-s110-4a2733b355",
+   "video_id": 222,
+   "ord": 110,
+   "jp": "お寺ね。で、その家にはおじいちゃん・おばあちゃんも",
+   "dich_hien_co": "Có một ngôi chùa ở đó, và trong nhà đó còn có ông bà nữa.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v222-s113-525ccdc50c",
+   "video_id": 222,
+   "ord": 113,
+   "jp": "その家の中にお寺がある。",
+   "dich_hien_co": "Trong ngôi nhà đó có một ngôi chùa.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v222-s114-96b352d8f9",
+   "video_id": 222,
+   "ord": 114,
+   "jp": "で、家族が亡くなってもまた自分のお寺に",
+   "dich_hien_co": "Và ngay cả khi gia đình qua đời, họ vẫn quay về chùa của mình.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s116-15bd1d567d",
+   "video_id": 222,
+   "ord": 116,
+   "jp": "だからみんな自分の家にお寺があって",
+   "dich_hien_co": "Vì vậy, mỗi người đều có một ngôi chùa trong nhà mình.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v222-s120-fccd767f2c",
+   "video_id": 222,
+   "ord": 120,
+   "jp": "いろんなお寺を見るのが本当に楽しかったです。",
+   "dich_hien_co": "Tôi thực sự rất thích được tham quan nhiều ngôi chùa khác nhau.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s10-ceeff7e822",
+   "video_id": 223,
+   "ord": 10,
+   "jp": "あの冬休みでしたジャックさんはあの",
+   "dich_hien_co": "Trong kỳ nghỉ đông đó, Jack...",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v223-s27-b98dfbcffa",
+   "video_id": 223,
+   "ord": 27,
+   "jp": "まあここは岡山",
+   "dich_hien_co": "Chà, đây là Okayama.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v223-s28-e1d2ad2c1f",
+   "video_id": 223,
+   "ord": 28,
+   "jp": "なので広島にとても近いです",
+   "dich_hien_co": "Vì vậy, nó rất gần Hiroshima.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s29-74418e322c",
+   "video_id": 223,
+   "ord": 29,
+   "jp": "広島の話はまた次",
+   "dich_hien_co": "Chuyện về Hiroshima, chúng ta sẽ nói lần sau.",
+   "loai": [
+    "ten_rieng",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s32-0b07a1dbc0",
+   "video_id": 223,
+   "ord": 32,
+   "jp": "尾道から尾道じゃないな広島か広島にある",
+   "dich_hien_co": "Từ Okayama đến, không phải Okayama, mà là Hiroshima hoặc một nơi nào đó ở H\u001b[1D\u001b[K",
+   "loai": [
+    "ten_rieng",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s34-286a825187",
+   "video_id": 223,
+   "ord": 34,
+   "jp": "これはなんていう名前かな桜を大久野島",
+   "dich_hien_co": "Cái này tên là gì nhỉ? Hoa anh đào ở đảo Ōkunoshima.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s36-b184e0585a",
+   "video_id": 223,
+   "ord": 36,
+   "jp": "の島でもウサギがたくさんいる",
+   "dich_hien_co": "Ngay cả trên những hòn đảo, cũng có rất nhiều thỏ.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s38-e5309277e0",
+   "video_id": 223,
+   "ord": 38,
+   "jp": "なんかラビットアイランドうさぎ島として有名です",
+   "dich_hien_co": "Có vẻ như Rabbit Island (Đảo Thỏ) nổi tiếng với hình ảnh những chú thỏ.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s43-4b55c4eb14",
+   "video_id": 223,
+   "ord": 43,
+   "jp": "このウサギの島はまあ4km",
+   "dich_hien_co": "Hòn đảo thỏ này có đường kính khoảng 4 km.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v223-s45-6d09863146",
+   "video_id": 223,
+   "ord": 45,
+   "jp": "島ですでまあ",
+   "dich_hien_co": "Đảo này rồi, ổn thôi mà.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v223-s46-f0172b1354",
+   "video_id": 223,
+   "ord": 46,
+   "jp": "その広島の",
+   "dich_hien_co": "Ở Hiroshima...",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s48-8fbe75567e",
+   "video_id": 223,
+   "ord": 48,
+   "jp": "にある島なんですけどウサギがたくさんいます多分",
+   "dich_hien_co": "Đó là một hòn đảo, và có rất nhiều thỏ ở đó, có lẽ vậy.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s71-71ae6ea3f8",
+   "video_id": 223,
+   "ord": 71,
+   "jp": "の島にこんな",
+   "dich_hien_co": "Trên hòn đảo này có...",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s77-fe0a844fcd",
+   "video_id": 223,
+   "ord": 77,
+   "jp": "100年くらい前に日本はこの島",
+   "dich_hien_co": "Khoảng 100 năm trước, Nhật Bản đã ở trên hòn đảo này.",
+   "loai": [
+    "so_luong",
+    "ngay_gio",
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s85-50c1918a6c",
+   "video_id": 223,
+   "ord": 85,
+   "jp": "島で作っていました",
+   "dich_hien_co": "Nó được sản xuất trên đảo.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s94-4b0ef7314d",
+   "video_id": 223,
+   "ord": 94,
+   "jp": "その島に住んでいますということですはい",
+   "dich_hien_co": "Tôi sống trên hòn đảo đó, đúng không?",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s95-99233a84e8",
+   "video_id": 223,
+   "ord": 95,
+   "jp": "でまぁその島にはその",
+   "dich_hien_co": "À, trên đảo đó thì có...",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s112-9b9b93f1d8",
+   "video_id": 223,
+   "ord": 112,
+   "jp": "その島に住んでいた人",
+   "dich_hien_co": "Những người sống trên hòn đảo đó.",
+   "loai": [
+    "ten_rieng"
+   ]
+  },
+  {
+   "stable_id": "v223-s114-897e1a421d",
+   "video_id": 223,
+   "ord": 114,
+   "jp": "へまあその島から",
+   "dich_hien_co": "Từ hòn đảo đó nhé.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut"
+   ]
+  },
+  {
+   "stable_id": "v249-s1-de4cdca13c",
+   "video_id": 249,
+   "ord": 1,
+   "jp": "です。はい。え。とても綺麗だと思います。ので。え。見て楽しんでください。はい。え。まず1枚目の",
+   "dich_hien_co": "Vâng. Vâng, tôi nghĩ chúng rất đẹp. Vì vậy, hãy xem và tận hưởng nhé. Vâng, trước hết là bức ảnh thứ nhất.",
+   "loai": [
+    "so_luong",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s7-950b4b0c85",
+   "video_id": 249,
+   "ord": 7,
+   "jp": "住もうかなと考えた時には。はい。はい。です。ので。あの今日はそれのお話をします。ね。で。え。っと",
+   "dich_hien_co": "Vâng, vâng. Vì vậy hôm nay tôi sẽ kể về điều đó. À, cuộc khảo sát này được thực hiện trực tuyến.",
+   "loai": [
+    "ngay_gio",
+    "manh_cut",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s9-c44e981a20",
+   "video_id": 249,
+   "ord": 9,
+   "jp": "の。え。調査です。ね。今年調べたものです。はい。で。何人に聞いたんですか。と言うと。それは。え。",
+   "dich_hien_co": "Nó là khoảng 306 người. Khá nhiều phải không? 306 người, và số quốc gia là...",
+   "loai": [
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s17-7230278aa6",
+   "video_id": 249,
+   "ord": 17,
+   "jp": "はい。だから。あの。すごくいいアンケートだと思うんですね。はい。です。ので。え。是非皆さん",
+   "dich_hien_co": "À, tôi cũng hơi ngạc nhiên với một số câu trả lời. Vâng. À, ở Nhật Bản, thực sự có nhiều...",
+   "loai": [
+    "manh_cut",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s19-d7990d5154",
+   "video_id": 249,
+   "ord": 19,
+   "jp": "ええ。って。ちょっと。びっくりする答えも。ありました。はい。え。っと。日本で本当にいろんな",
+   "dich_hien_co": "Vâng. Mà. Một chút. Cũng có những câu trả lời đáng ngạc nhiên. Vâng. Ơi. Và. Ở Nhật Bản thực sự có rất nhiều",
+   "loai": [
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s22-c160f0d3e2",
+   "video_id": 249,
+   "ord": 22,
+   "jp": "はい。文化のある場所も。ある。し。え。色々ですよね。はい。え。です。ので。あ。どういうところに",
+   "dich_hien_co": "Vâng. Những địa điểm có văn hóa cũng. Có. Và. Ơi. Rất đa dạng phải không. Vâng. Ơi. Vậy. Nên. À. Những nơi nào",
+   "loai": [
+    "manh_cut",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v249-s24-eddc44eb87",
+   "video_id": 249,
+   "ord": 24,
+   "jp": "というのは。はい。え。私も。知りたいと思ったので。私にとっても面白いアンケートでした。はい",
+   "dich_hien_co": "Nghĩa là. Vâng. Ơi. Tôi cũng. Muốn biết. Nên. Đối với tôi đó cũng là một bảng khảo sát thú vị. Vâng",
+   "loai": [
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v255-s25-bb173a752b",
+   "video_id": 255,
+   "ord": 25,
+   "jp": "失礼なんですね。え。っと。2011年に起きた。え。地震。13年前の地震です。え。それはあの",
+   "dich_hien_co": "",
+   "loai": [
+    "so_luong",
+    "ngay_gio",
+    "manh_cut",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v268-s26-7136085a73",
+   "video_id": 268,
+   "ord": 26,
+   "jp": "うってこと納付っていうのはあのそういう税金のようなもの国に払うお金を払うっていう意味です納付っていうのねえそれを払っていますかそれ",
+   "dich_hien_co": "Cái mà gọi là \"nộp\" có nghĩa là trả tiền giống như thuế, trả tiền cho đất nước, đó là \"nộp\". Bạn có đang trả không? Cái này.",
+   "loai": [
+    "ten_rieng",
+    "manh_cut",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v271-s92-5b8278a35b",
+   "video_id": 271,
+   "ord": 92,
+   "jp": "例えばねとかいろんな音楽を聞かせますねかっこいいですねDJでそのDJ の名前がクールハークという名前クールハークさん",
+   "dich_hien_co": "Ví dụ nhé, cho mọi người nghe nhiều loại nhạc khác nhau nhé, tuyệt vời nhé, DJ, và cái tên của DJ này là Cool Herc, Cool Herc.",
+   "loai": [
+    "ten_rieng",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v278-s0-2665599ba7",
+   "video_id": 278,
+   "ord": 0,
+   "jp": "こんにちは日本語クラスです今日はPMSについてお話しますはいPMSって何ですかね聞いたことないという人うんどうですかうん女の人はああ",
+   "dich_hien_co": "Xin chào, đây là lớp học tiếng Nhật. Hôm nay chúng ta sẽ nói về PMS.",
+   "loai": [
+    "ngay_gio",
+    "ten_rieng",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v279-s6-59e104e7ac",
+   "video_id": 279,
+   "ord": 6,
+   "jp": "夜ですねそうなんです[はい]夜です[え]日本は[え]今私日本にいます[え]今日本は夜の12",
+   "dich_hien_co": "Trời tối rồi, phải thế, vâng, trời tối, ở Nhật Bản, ơ, tôi đang ở Nhật Bản, ở Nhật Bản bây giờ là 12 giờ tối",
+   "loai": [
+    "ngay_gio",
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v279-s13-d10ccaf743",
+   "video_id": 279,
+   "ord": 13,
+   "jp": "とても眠い[はい][え]今すぐに寝たい[はい]本当にそう思っていますそうなんです[え]ですの",
+   "dich_hien_co": "Rất buồn ngủ, vâng, ơ, muốn ngủ ngay, vâng, thật sự là như vậy, phải thế, ơ, vâng",
+   "loai": [
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v322-s12-5800eb9f9c",
+   "video_id": 322,
+   "ord": 12,
+   "jp": "前にも、何回か話したことあるんだけど、何か皆さんも私のエピソード全部昔の聞かないですよね。",
+   "dich_hien_co": "Trước đây tôi cũng đã nói về điều này vài lần, nhưng chắc hẳn không phải ai trong các bạn cũng nghe toàn bộ tập cũ của tôi phải không.",
+   "loai": [
+    "cau_dai"
+   ]
+  },
+  {
+   "stable_id": "v322-s21-ecab5d7bb8",
+   "video_id": 322,
+   "ord": 21,
+   "jp": "いい機会かなと思って、今日は私がポッドキャストを始めた理由について話してみたいと思います。",
+   "dich_hien_co": "",
+   "loai": [
+    "ngay_gio",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s26-4532abe626",
+   "video_id": 322,
+   "ord": 26,
+   "jp": "日本語の、特に簡単な単語とか、日常で使うフレーズとかをリールで、ショートビデオの形で最初は教えていました。",
+   "dich_hien_co": "",
+   "loai": [
+    "ten_rieng",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s27-6e26b5a49c",
+   "video_id": 322,
+   "ord": 27,
+   "jp": "で、何でそれを始めたかという理由なんだけど、2020年ってちょうどコロナになった時期ですよね。",
+   "dich_hien_co": "",
+   "loai": [
+    "so_luong",
+    "ngay_gio",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s32-557f780a38",
+   "video_id": 322,
+   "ord": 32,
+   "jp": "大学院には入学するけど、私ってこれから、どこでどんな仕事をするんだろうってすごい悩んでて。",
+   "dich_hien_co": "",
+   "loai": [
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s37-f84ca4cc5c",
+   "video_id": 322,
+   "ord": 37,
+   "jp": "毎日勉強してたんだけど、「あ、何か、私もこういうことをやってみたいな」ってその時思ったんですよね。",
+   "dich_hien_co": "",
+   "loai": [
+    "ngay_gio",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s51-7aa47b4608",
+   "video_id": 322,
+   "ord": 51,
+   "jp": "で、その時さ、ちょうど2020年の終わりぐらいに、インスタグラムがリールを始めたんですね。",
+   "dich_hien_co": "",
+   "loai": [
+    "so_luong",
+    "ngay_gio",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s70-21bdf263e1",
+   "video_id": 322,
+   "ord": 70,
+   "jp": "すごい見てもらうために工夫をして、みんなが見てくれるような、コンテンツを作らないといけないですよね。",
+   "dich_hien_co": "",
+   "loai": [
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s84-9117a766d1",
+   "video_id": 322,
+   "ord": 84,
+   "jp": "で、短いビデオに比べると、もっといい情報、ちゃんとしっかりした情報を伝えられるのがすごくいいなと思って、",
+   "dich_hien_co": "",
+   "loai": [
+    "manh_cut",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s88-57c6e464ce",
+   "video_id": 322,
+   "ord": 88,
+   "jp": "で、最初はもう全然、フォロワーさんもいなかったんだけど、今YOUTUBEで10万人ぐらい入ってくれて、",
+   "dich_hien_co": "",
+   "loai": [
+    "tien",
+    "ten_rieng",
+    "manh_cut",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s90-204737e25d",
+   "video_id": 322,
+   "ord": 90,
+   "jp": "で、私のポッドキャストの名前が、The Bite size Japanese Podcastっていうのは、",
+   "dich_hien_co": "",
+   "loai": [
+    "manh_cut",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v322-s91-420b479046",
+   "video_id": 322,
+   "ord": 91,
+   "jp": "私がもともとINSTAGRAMで Bite size Japanese っていうアカウントを持ってたので、",
+   "dich_hien_co": "",
+   "loai": [
+    "manh_cut",
+    "cau_dai",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s154-f86687a635",
+   "video_id": 222,
+   "ord": 154,
+   "jp": "本当にいいコーヒーなのかどうか…",
+   "dich_hien_co": "Không biết đây có phải là một loại cà phê ngon thực sự hay không...",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v222-s155-aca96e7c5b",
+   "video_id": 222,
+   "ord": 155,
+   "jp": "色々面白い旅でした。",
+   "dich_hien_co": "Chuyến đi này thật thú vị và có nhiều điều đáng khám phá.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s14-a9b017d39c",
+   "video_id": 223,
+   "ord": 14,
+   "jp": "年9連休はその休みの休み",
+   "dich_hien_co": "Chín ngày nghỉ liên tiếp là một kỳ nghỉ trong kỳ nghỉ.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s16-1b4b83e530",
+   "video_id": 223,
+   "ord": 16,
+   "jp": "うんお金をもらえるやすみ",
+   "dich_hien_co": "Ừ, được nhận tiền thì vui và được nghỉ ngơi cũng tốt.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s47-84eb8aa300",
+   "video_id": 223,
+   "ord": 47,
+   "jp": "拳の正海の中",
+   "dich_hien_co": "Trong lòng chính hải của nắm đấm.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s49-98207fdd6b",
+   "video_id": 223,
+   "ord": 49,
+   "jp": "線匹ぐらいウサギは",
+   "dich_hien_co": "Mấy con thỏ có kích thước khoảng một sợi dây.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s51-7cc8443fb4",
+   "video_id": 223,
+   "ord": 51,
+   "jp": "一番にはさんは4arethefirst",
+   "dich_hien_co": "Không có nghĩa rõ ràng trong câu này. Có thể bạn muốn hỏi về cách sắp xếp t\u001b[1D\u001b[K",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s52-35c32c2b81",
+   "video_id": 223,
+   "ord": 52,
+   "jp": "リミッターにラドのワイパ",
+   "dich_hien_co": "Bộ giới hạn tốc độ có gắn miếng dán Rad của wipers.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s54-4848fa9139",
+   "video_id": 223,
+   "ord": 54,
+   "jp": "ガーahkah",
+   "dich_hien_co": "Tôi không hiểu câu này. Bạn có thể giải thích rõ hơn được không?",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s56-c751992d6c",
+   "video_id": 223,
+   "ord": 56,
+   "jp": "wingsみたいなこの分から",
+   "dich_hien_co": "Tôi không hiểu ý bạn muốn hỏi về \"wings\" là gì. Bạn có thể giải thích rõ hơ\u001b[2D\u001b[K",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s57-834381da6e",
+   "video_id": 223,
+   "ord": 57,
+   "jp": "ないごめん目は襟は言えそうウサギが多分",
+   "dich_hien_co": "Tôi xin lỗi nếu tôi đã làm bạn khó chịu, nhưng tôi không biết cách nói về c\u001b[1D\u001b[K",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s58-35da4bc144",
+   "video_id": 223,
+   "ord": 58,
+   "jp": "1000匹くらいいます",
+   "dich_hien_co": "Có khoảng một ngàn con.",
+   "loai": [
+    "so_luong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s61-3656f938ec",
+   "video_id": 223,
+   "ord": 61,
+   "jp": "ことができます",
+   "dich_hien_co": "có thể làm được; có thể thực hiện được; có khả năng.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s62-130a3e8528",
+   "video_id": 223,
+   "ord": 62,
+   "jp": "でもうウサギはもうマジ",
+   "dich_hien_co": "Nhưng mà, thỏ đúng là... (hoặc: Nhưng mà, thỏ thật sự là...)",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s64-1b9b6d30e6",
+   "video_id": 223,
+   "ord": 64,
+   "jp": "もうめっちゃ可愛い",
+   "dich_hien_co": "Thật dễ thương quá! / Dễ thương quá đi!",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s65-9339db8b86",
+   "video_id": 223,
+   "ord": 65,
+   "jp": "なんか思ってたよりも",
+   "dich_hien_co": "Có vẻ như nó không giống như những gì tôi nghĩ.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s80-518e07f3ce",
+   "video_id": 223,
+   "ord": 80,
+   "jp": "ケミ顔はポン酢ね化学",
+   "dich_hien_co": "Kemi顔\" là một loại đồ ăn salad trộn có vị chua ngọt.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s81-729ba5f2b2",
+   "video_id": 223,
+   "ord": 81,
+   "jp": "ケミ顔はポン酢兵器",
+   "dich_hien_co": "Kemiface là một loại vũ khí đặc biệt.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s84-b08f78dcd3",
+   "video_id": 223,
+   "ord": 84,
+   "jp": "ガスとかを日本はこの",
+   "dich_hien_co": "Nhật Bản có nguồn cung cấp khí đốt,... (còn thiếu phần sau câu).",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s104-8624dbed7d",
+   "video_id": 223,
+   "ord": 104,
+   "jp": "第二次世界対戦",
+   "dich_hien_co": "Chiến tranh thế giới thứ hai.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s113-cd303d2036",
+   "video_id": 223,
+   "ord": 113,
+   "jp": "人々まあ人は",
+   "dich_hien_co": "Mọi người, hoặc: Người ta.",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s116-b2ac8991cd",
+   "video_id": 223,
+   "ord": 116,
+   "jp": "8ぜ張ってむううん",
+   "dich_hien_co": "Tôi không hiểu ý của bạn. Bạn có thể giải thích rõ hơn được không?",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s125-58e35dc6f2",
+   "video_id": 223,
+   "ord": 125,
+   "jp": "でしたはいで",
+   "dich_hien_co": "Đã rồi.\" hoặc \"Đã xong.\" (depending on context)",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s127-ea1a9675ce",
+   "video_id": 223,
+   "ord": 127,
+   "jp": "まあ若い",
+   "dich_hien_co": "Tùy thôi, còn trẻ mà.",
+   "loai": [
+    "manh_cut",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  },
+  {
+   "stable_id": "v223-s128-5e446f9f64",
+   "video_id": 223,
+   "ord": 128,
+   "jp": "1学生とかもたくさん",
+   "dich_hien_co": "Có rất nhiều sinh viên và học sinh ở đây.",
+   "loai": [
+    "binh_thuong",
+    "tung_hong"
+   ],
+   "ly_do_hong": "bản dịch hiện có có dấu hiệu hỏng"
+  }
+ ]
+}
