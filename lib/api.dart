@@ -2883,7 +2883,11 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         'durationMs': v['duration_ms'],
         'isOfficial': (v['is_official'] as int? ?? 0) == 1,
         'hidden': (v['hidden'] as int? ?? 0) == 1,
-        'hasSubs': (v['sc'] as num? ?? 0) > 0,
+        // Câu giữ chỗ KHÔNG tính. Trước 30/8 chỗ này là `sc > 0`, mà `sc`
+        // đếm cả câu giữ chỗ — nên mọi video đều báo "đã có phụ đề" và nhánh
+        // "Chưa có phụ đề" ở trang admin không bao giờ hiện ra.
+        'hasSubs': (v['hasRealSubs'] as num? ?? 0) > 0,
+        'sentenceCount': v['sc'],
         'status': v['status'],
         'errorReason': v['error_reason'],
         'subsSource': v['subs_source'],

@@ -1538,7 +1538,13 @@ class Db {
              v.status, v.error_reason, v.subs_source,
              v.word_timing_status, v.furigana_status,
              v.trans_vi_status, v.trans_id_status, v.trans_my_status, v.trans_ne_status,
-             (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
+             (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc,
+             -- Đếm THẬT: bỏ câu giữ chỗ. `sc` một mình luôn > 0 vì mọi video
+             -- đều được chèn sẵn một câu 「字幕はまだありません」, nên dùng `sc`
+             -- làm phép "đã có phụ đề chưa" thì câu trả lời luôn là "rồi".
+             (SELECT COUNT(*) FROM sentences s
+                WHERE s.video_id = v.id AND s.text_jp <> '字幕はまだありません')
+               > 0 hasRealSubs
       FROM videos v
       WHERE v.is_official = 1 $where
       ORDER BY v.id DESC
@@ -1732,6 +1738,42 @@ class Db {
     map[lang] = text;
     _db.execute('UPDATE sentences SET translations_json = ? WHERE id = ?',
         [jsonEncode(map), sentenceId]);
+  }
+
+  /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
+  ///
+  /// Dùng để bấm "Dịch" hai lần không đẻ ra hai việc. `enqueueVideoJob` đã tự
+  /// chống trùng, nhưng nó trả về việc cũ một cách im lặng — trang admin cần
+  /// biết là "đã có rồi" để báo cho sếp, chứ không báo "vừa xếp xong".
+  Map<String, dynamic>? videoJobDangSong(int videoId) {
+    final r = _db.select(
+        'SELECT * FROM video_jobs WHERE video_id = ? AND status IN $_jobAlive '
+        'ORDER BY id DESC LIMIT 1',
+        [videoId]);
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  /// Những thứ tiếng còn thiếu bản dịch ở BẤT KỲ câu nào của video.
+  ///
+  /// Khác `missingRequiredLocales` (chỉ xét 4 tiếng của cổng hoàn thành): ở đây
+  /// xét cả bảy, vì nút của sếp ghi "Dịch 7 ngôn ngữ" — còn thiếu tiếng nào thì
+  /// vẫn còn việc để làm.
+  List<String> thieuBanDich(int videoId,
+      {List<String> locales = const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']}) {
+    final thieu = <String>[];
+    for (final l in locales) {
+      // Ghép tên tiếng vào đường JSON bằng `||` của SQL, KHÔNG bằng nối
+      // chuỗi Dart: nối ở Dart là mở đường cho chuỗi lạ đi thẳng vào câu lệnh.
+      // Cùng khuôn với `_pendingCond` đã có ở trên.
+      final r = _db.select(
+          'SELECT COUNT(*) c FROM sentences WHERE video_id = ?2 '
+          'AND text_jp <> ?3 AND '
+          'COALESCE(json_extract(translations_json, \'\$."\' || ?1 || \'"\'), '
+          "'') = ''",
+          [l, videoId, kSubPlaceholder]);
+      if ((r.first['c'] as int) > 0) thieu.add(l);
+    }
+    return thieu;
   }
 
   // ---------------- Nạp bản dịch từ worker ngoài ----------------

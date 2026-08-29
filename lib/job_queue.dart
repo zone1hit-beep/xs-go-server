@@ -469,6 +469,15 @@ Router buildAdminJobRouter(Db db,
   }
   final r = Router();
 
+  // XẾP HÀNG DỊCH — nút "🌐 Dịch 7 ngôn ngữ" ở trang admin gọi vào đây.
+  //
+  // Bỏ qua có LÝ DO thay vì đẻ việc rác: một job cho video không có phụ đề thì
+  // worker vẫn nhận, vẫn tiêu một lượt hạn mức miễn phí, rồi trả về tay trắng.
+  // Nhân với "chọn tất cả 87 video" là mất cả ngày hạn mức.
+  //
+  // Phân biệt BỎ QUA với LỖI: video đã dịch xong mà bấm lại không phải sếp làm
+  // sai — chỉ là không có việc. Còn videoId không tồn tại thì đúng là lỗi, và
+  // phải nói ra chứ không nuốt.
   r.post('/jobs', (Request req) async {
     final g = guard(req);
     if (g != null) return g;
@@ -479,20 +488,61 @@ Router buildAdminJobRouter(Db db,
         (v as num).toInt(),
     ];
     if (ids.isEmpty) return _bad('Thiếu videoId hoặc videoIds');
-    final missing = ids.where((v) => db.video(v) == null).toList();
-    if (missing.isNotEmpty) {
-      return _bad('Không tìm thấy video: ${missing.join(', ')}', code: 404);
-    }
     final priority = (b['priority'] as num?)?.toInt() ?? 0;
-    final jobs = [
-      for (final v in ids)
-        db.videoJob(db.enqueueVideoJob(v, priority: priority))!
-    ];
+
+    final jobs = <Map<String, dynamic>>[];
+    final boQua = <Map<String, dynamic>>[];
+    final loi = <Map<String, dynamic>>[];
+    for (final v in ids.toSet()) {
+      if (db.video(v) == null) {
+        loi.add({'videoId': v, 'reason': 'NOT_FOUND'});
+        continue;
+      }
+      // KHÔNG dùng `sentences(v).isEmpty`: mọi video đều có sẵn một câu giữ
+      // chỗ 「字幕はまだありません」 do `createVideo` chèn, nên phép đó không bao
+      // giờ đúng. `videoHasRealSubs` là phép kiểm đã có sẵn cho đúng việc này.
+      if (!db.videoHasRealSubs(v)) {
+        boQua.add({'videoId': v, 'reason': 'NO_SUBTITLES'});
+        continue;
+      }
+      final dangCo = db.videoJobDangSong(v);
+      if (dangCo != null) {
+        boQua.add({
+          'videoId': v, 'reason': 'ALREADY_QUEUED',
+          'jobId': dangCo['id'], 'status': dangCo['status'],
+        });
+        continue;
+      }
+      if (db.thieuBanDich(v).isEmpty) {
+        boQua.add({'videoId': v, 'reason': 'ALREADY_TRANSLATED'});
+        continue;
+      }
+      jobs.add(db.videoJob(db.enqueueVideoJob(v, priority: priority))!);
+    }
     for (final j in jobs) {
       ghiNhat('enqueue', j, sang: j['status'] as String?);
     }
-    if (jobs.length == 1) return _ok(_view(jobs.first));
-    return _ok({'queued': jobs.length, 'jobs': jobs.map(_view).toList()});
+    // Dạng MỘT video (`videoId`) giữ nguyên hợp đồng cũ: id không tồn tại là
+    // lỗi của phía gọi, và 404 nói điều đó rõ hơn một mảng `errors` rỗng ruột.
+    // Dạng LÔ (`videoIds`) thì khác — chọn 50 video mà 1 cái vừa bị xoá không
+    // có lý do gì làm hỏng 49 cái còn lại.
+    if (b['videoId'] != null && (b['videoIds'] as List?) == null &&
+        loi.any((e) => e['reason'] == 'NOT_FOUND')) {
+      return _bad('Không tìm thấy video: ${ids.join(', ')}', code: 404);
+    }
+
+    // Ngoài ra luôn 200: "0 xếp hàng, 10 bỏ qua" là một câu trả lời, không
+    // phải một lỗi.
+    final ra = {
+      'queued': jobs.length,
+      'skipped': boQua,
+      'errors': loi,
+      'jobs': jobs.map(_view).toList(),
+    };
+    if (ids.length == 1 && jobs.length == 1) {
+      return _ok({..._view(jobs.first), ...ra});
+    }
+    return _ok(ra);
   });
 
   r.get('/jobs', (Request req) {

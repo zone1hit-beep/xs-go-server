@@ -169,9 +169,24 @@ void main() {
       final v2 = db.createVideo(
           title: 'b', channel: 'c', level: 'N5', youtubeId: 'yt2',
           official: true);
+      // Từ 30/8: phải nạp phụ đề THẬT cho v2. `createVideo` chỉ chèn câu giữ
+      // chỗ 「字幕はまだありません」, và cửa xếp hàng nay bỏ qua video như vậy —
+      // xếp việc cho nó thì worker nhận rồi trả về tay trắng, tiêu mất một lượt
+      // hạn mức miễn phí.
+      _seedDuBonNgonNgu(db, v2);
       final r = await call(admin, 'POST', '/jobs', {'videoIds': [vid, v2]});
       expect(r.statusCode, 200);
       expect((await json_(r))['queued'], 2);
+    });
+
+    test('trong LÔ, video chưa có phụ đề bị bỏ qua chứ không xếp', () async {
+      final trong = db.createVideo(
+          title: 'trống', channel: 'c', level: 'N5', youtubeId: 'yt9',
+          official: true);
+      final r = await call(admin, 'POST', '/jobs', {'videoIds': [vid, trong]});
+      final b = await json_(r);
+      expect(b['queued'], 1);
+      expect((b['skipped'] as List).first['reason'], 'NO_SUBTITLES');
     });
 
     test('video không tồn tại thì 404', () async {

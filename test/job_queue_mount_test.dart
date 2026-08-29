@@ -44,6 +44,16 @@ void main() {
   });
 
   test('admin xếp hàng được qua router thật', () async {
+    // Cần phụ đề THẬT: cửa xếp hàng bỏ qua video chỉ có câu giữ chỗ (xem
+    // `admin_enqueue_translate_test.dart`).
+    db.replaceVideoSentences(vid, [
+      {
+        'ord': 0, 'startMs': 0, 'endMs': 900, 'textJp': '今日は。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': const <String, String>{},
+      }
+    ]);
     final r = await call('POST', '/admin/jobs',
         token: adminJwt, body: {'videoId': vid});
     expect(r.statusCode, 200);
