@@ -151,6 +151,40 @@ kt('3時 → 4 giờ cũng SAI', '会議は午後3時から始まります。',
 # Bản trước in dòng này VÔ ĐIỀU KIỆN và thoát 0 — nghĩa là tệp test luôn báo
 # "đạt" kể cả khi có test trượt, và cổng trước deploy gọi nó cũng không kiểm
 # được gì. Một test luôn xanh còn tệ hơn không có test: nó tạo cảm giác an toàn.
+
+# ---- SU CO 30/8, video 300 ramp 1: 20 o `si` bi loai trong mot lo ----
+#
+# Sep quan sat: "output si chua Walang / Latin token bat thuong" va "validator
+# bao khong co Sinhala script". Cau hoi song con: bo kiem sai, hay model sai?
+#
+# Bang chung tu bang sao luu production:
+#   - 20 o si cua lo 1 DA GHI, va tat ca deu la chu Sinhala that
+#   - lo 2: moi tieng khac deu ghi duoc, RIENG si truot ca 20
+#   - "walang" co that trong du lieu -- nhung nam duoi `fil`, va DUNG
+#     ("Ano man ang tanong, walang problema." = "Hoi gi cung khong sao")
+#
+# => model do noi dung tieng Philippines vao o si. Bo kiem lam DUNG viec cua no.
+#    Khong duoc noi bo kiem de "sua" chuyen nay.
+print('\nnhiem cheo locale: tieng Philippines lot vao o Sinhala')
+
+_SINHALA_THAT = 'ඔව්, මම හොඳින් සිටිමි.'          # o ord 3, da ghi that
+_FIL_THAT = 'Ano man ang tanong, walang problema.'  # o ord 21 fil, da ghi that
+
+kt('chu Sinhala THAT phai DAT — bo kiem khong bat oan',
+   'はい、元気です。', _SINHALA_THAT, 'si', DAT,
+   'chung minh khong phai validator false positive')
+kt('cung chuoi Philippines do, o o fil thi DAT',
+   'どんな質問でも、問題ありません。', _FIL_THAT, 'fil', DAT)
+kt('nhung o o si thi phai TRUOT — day la nhiem cheo locale',
+   'どんな質問でも、問題ありません。', _FIL_THAT, 'si', TRUOT,
+   'khong duoc noi cong nay: mot bai hoc tieng Sinhala hien chu Tagalog')
+kt('tieng Miet Dien that van DAT', 'ありがとうございます。',
+   'ကျေးဇူးတင်ပါတယ်။', 'my', DAT)
+kt('tieng Bengali that van DAT', 'ありがとうございます。',
+   'আপনাকে ধন্যবাদ।', 'bn', DAT)
+kt('tieng Nepal that van DAT', 'ありがとうございます।'.replace('।','。'),
+   'धन्यवाद।', 'ne', DAT)
+
 if so_loi:
     print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
     raise SystemExit(1)

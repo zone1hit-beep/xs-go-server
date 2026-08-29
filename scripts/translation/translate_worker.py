@@ -94,25 +94,34 @@ def _nhom_theo_nha(so: R.So, locales: list[str]) -> dict[tuple, list[str]]:
 
 
 def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
-                 dieu_tiet: DieuTietToken) -> tuple[dict, str | None]:
-    """Gọi một nhà cho một nhóm tiếng. Trả (ánh xạ, lý do dừng)."""
+                 dieu_tiet: DieuTietToken) -> tuple[dict, str | None, str]:
+    """Goi mot nha cho mot nhom tieng.
+
+    Tra `(anh xa, MA dung, mo ta)`. Ma la thu de MAY quyet dinh; mo ta la thu
+    cho NGUOI doc. Hai thu do phai tach nhau.
+
+    Su co 30/8: ban truoc tra ve MOT chuoi, va cho goi so `dung == 'HET_QUOTA'`.
+    Khi gop nhieu nha, chuoi bi them tien to `groq/qwen3.8-27b: ` nen phep so
+    khong bao gio khop - het han muc bi xep nham thanh loi dich, va an mat mot
+    luot trong ba luot thu. Quyet dinh dieu khien KHONG duoc dua vao cau chu.
+    """
     r = so.lay(p, m) or {}
     bp = r.get('batch_policy') or {}
     vao, ra_uoc = batch.uoc_token(cau, loc)
     if p == 'groq' and not dieu_tiet.xin_phep(vao + ra_uoc):
-        return {}, 'HET_QUOTA'
+        return {}, 'HET_QUOTA', f'{p}/{m}: ngan sach token can'
     max_tok = bp.get('max_tokens') or dieu_tiet.max_tokens_cho_phep(vao)
     kq = P.goi(p, m, canary.dung_prompt(cau, loc), max_tok)
 
     if kq.get('mui_tra_tien'):
         # §21: dừng ngay, tắt nhà đó, báo. Không thử lại.
         RT.ghi_mui_tra_tien(so, p, m, kq['mui_tra_tien'])
-        return {}, f'MUI_TRA_TIEN {kq["mui_tra_tien"]}'
+        return {}, 'MUI_TRA_TIEN', f'{p}/{m}: {kq["mui_tra_tien"]}'
     if kq.get('het_quota') or kq.get('http') == 429:
         RT.ghi_429(so, p, m)
-        return {}, 'HET_QUOTA'
+        return {}, 'HET_QUOTA', f'{p}/{m}: 429 het han muc'
     if kq.get('loi'):
-        return {}, f'{p}/{m}: {kq["loi"]}'
+        return {}, 'LOI_NHA_CUNG_CAP', f'{p}/{m}: {kq["loi"]}'
     if p == 'groq':
         dieu_tiet.ghi_thuc_te(kq.get('in_tok', 0) + kq.get('out_tok', 0),
                               vao + ra_uoc, kq.get('quota') or {})
@@ -121,7 +130,7 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
     if items is None:
         # JSON hỏng ⇒ bỏ cả mẻ. KHÔNG chắp vá để cứu vài món: chắp vá là lúc
         # câu A nhận bản dịch của câu B.
-        return {}, 'JSON_HONG'
+        return {}, 'JSON_HONG', f'{p}/{m}: model tra JSON khong doc duoc'
     out: dict[str, dict[str, str]] = {}
     for it in items:
         if not isinstance(it, dict):
@@ -130,11 +139,11 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
         if sid and isinstance(t, dict):
             out.setdefault(sid, {}).update(
                 {k: str(v) for k, v in t.items() if isinstance(v, str) and k in loc})
-    return out, None
+    return out, None, ''
 
 
 def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
-            so: R.So | None = None) -> tuple[dict, str | None]:
+            so: R.So | None = None) -> tuple[dict, str | None, str]:
     """Dịch một lô qua BỘ CHỌN, không gọi thẳng một nhà nào.
 
     Đây là chỗ luật §2 nằm: luồng nghiệp vụ không biết mình đang nói chuyện với
@@ -144,23 +153,51 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
     can = sorted({l for c in cau for l in c['missing']})
     nhom = _nhom_theo_nha(so, can)
     if not nhom:
-        # §16: hết sạch nhà miễn phí ⇒ xếp vào hàng chờ, KHÔNG rơi sang trả tiền.
-        return {}, 'HET_QUOTA'
+        # §16: het sach nha mien phi => xep vao hang cho, KHONG roi sang tra tien.
+        return {}, 'HET_QUOTA', 'khong con nha mien phi nao dung duoc'
 
     gop: dict[str, dict[str, str]] = {}
-    su_co = []
+    ma_dung, mo_ta = None, ''
     for (p, m), loc in nhom.items():
-        out, dung = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
-        if dung and dung.startswith('MUI_TRA_TIEN'):
-            return {}, dung
-        if dung:
-            su_co.append(f'{p}/{m}: {dung}')
+        out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
+        if ma == 'MUI_TRA_TIEN':
+            return {}, ma, chi_tiet     # §21: dung ngay, khong thu nha khac
+        if ma:
+            # Giu ma DAU TIEN, nhung HET_QUOTA duoc uu tien: no quyet dinh job
+            # di duong "cho" hay duong "hong", va "cho" la ket luan an toan hon
+            # cho mot job moi chi thieu han muc.
+            if ma_dung is None or ma == 'HET_QUOTA':
+                ma_dung, mo_ta = ma, chi_tiet
             continue
         for sid, t in out.items():
             gop.setdefault(sid, {}).update(t)
     if not gop:
-        return {}, (su_co[0] if su_co else 'HET_QUOTA')
-    return gop, None
+        return {}, (ma_dung or 'HET_QUOTA'), mo_ta
+    return gop, None, ''
+
+
+def _luu_o_bi_loai(job_id: int, muc: list[dict]) -> None:
+    """Ghi lại NGUYÊN VĂN những ô bị bộ kiểm loại, ra file cục bộ.
+
+    Vì sao cần: sự cố 30/8 (video 300, 20 ô si bị loại) suýt không điều tra
+    được — bản dịch bị loại thì không vào DB, mà worker cũng không giữ lại, nên
+    muốn xem model đã viết gì thì phải gọi lại và tiêu thêm hạn mức. Đúng lúc
+    hạn mức đã hết.
+
+    Chỉ ghi ở MÁY NHÀ, không đẩy lên máy chủ: đây là dữ liệu để gỡ lỗi, không
+    phải nội dung bài học.
+    """
+    if not muc:
+        return
+    try:
+        os.makedirs(os.path.expanduser('~/.xsgo_worker'), exist_ok=True)
+        with open(os.path.expanduser('~/.xsgo_worker/rejected.jsonl'), 'a',
+                  encoding='utf-8') as f:
+            for m in muc:
+                f.write(json.dumps({'jobId': job_id, **m},
+                                   ensure_ascii=False) + '\n')
+    except Exception as e:
+        print(f'    (không ghi được nhật ký ô bị loại: {e})')
 
 
 def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
@@ -170,24 +207,38 @@ def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
     lý do gì kéo theo sáu tiếng kia.
     """
     nop, truot = [], []
+    nguyen_van: list[dict] = []
     for c in cau:
         got = ra_map.get(c['stable_id'])
         if not got:
             truot.append(f'{c["stable_id"]}: model không trả câu này')
+            nguyen_van.append({'stableId': c['stable_id'], 'locale': None,
+                               'jp': c['jp'], 'output': None,
+                               'ly_do': ['model không trả câu này']})
             continue
         m = {'stableId': c['stable_id']}
         for l in c['missing']:
             v = (got.get(l) or '').strip()
             if not v:
                 truot.append(f'{c["stable_id"]}/{l}: trống')
+                nguyen_van.append({'stableId': c['stable_id'], 'locale': l,
+                                   'jp': c['jp'], 'output': '',
+                                   'ly_do': ['trống']})
                 continue
             ok, ly_do = kiem(c['jp'], v, l)
             if not ok:
                 truot.append(f'{c["stable_id"]}/{l}: {",".join(ly_do)}')
+                # Giữ NGUYÊN VĂN thứ model viết ra. Đây là bằng chứng duy nhất
+                # để sau này phân biệt "model sai" với "bộ kiểm sai" mà không
+                # phải gọi lại và tiêu thêm hạn mức.
+                nguyen_van.append({'stableId': c['stable_id'], 'locale': l,
+                                   'jp': c['jp'], 'output': v,
+                                   'ly_do': ly_do})
                 continue
             m[l] = v
         if len(m) > 1:
             nop.append(m)
+    loc_dat.bi_loai = nguyen_van
     return nop, truot
 
 
@@ -216,22 +267,23 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         if not cau:
             break
         lo += 1
-        ra_map, dung = dich_lo(cau, dieu_tiet, so)
-        if dung == 'HET_QUOTA':
-            # Hết hạn mức miễn phí là chuyện BÌNH THƯỜNG, không phải hỏng việc.
-            # Nhả việc về hàng đợi để mai chạy tiếp, KHÔNG đổi sang trả tiền.
+        ra_map, ma_dung, mo_ta = dich_lo(cau, dieu_tiet, so)
+        if ma_dung == 'HET_QUOTA':
+            # Het han muc mien phi KHONG phai hong viec - chi la hom nay het
+            # luot. Dung /defer chu khong /fail: /fail an mot luot trong ba luot
+            # thu, va ba lan cho han muc se giet mot video dai.
+            _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+                'workerId': worker_id,
+                'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
+            return f'CHO_HAN_MUC ({tong_nop} o da ghi, giu nguyen)'
+        if ma_dung:
             _api(f'/worker/jobs/{job_id}/fail', 'POST', {
-                'workerId': worker_id, 'errorCode': 'HET_QUOTA_MIEN_PHI',
-                'message': 'Groq hết hạn mức ngày — chờ vòng sau',
-                'stage': 'translate', 'retryable': True})
-            return 'HET_QUOTA'
-        if dung:
-            _api(f'/worker/jobs/{job_id}/fail', 'POST', {
-                'workerId': worker_id, 'errorCode': 'DICH_LOI',
-                'message': dung[:200], 'stage': 'translate'})
-            return f'DICH_LOI {dung}'
+                'workerId': worker_id, 'errorCode': ma_dung,
+                'message': mo_ta[:200], 'stage': 'translate'})
+            return f'{ma_dung} {mo_ta}'
 
         nop, truot = loc_dat(cau, ra_map)
+        _luu_o_bi_loai(job_id, getattr(loc_dat, 'bi_loai', []))
         tong_truot += len(truot)
         for t in truot[:5]:
             print(f'    trượt · {t}')
@@ -297,7 +349,8 @@ def main() -> int:
         print(f'[{i + 1}/{a.max_jobs}]')
         kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so)
         print(f'  → {kq}')
-        if kq in ('HANG_DOI_RONG', 'HET_QUOTA', 'THU_KHAN'):
+        if (kq.startswith('CHO_HAN_MUC')
+                or kq in ('HANG_DOI_RONG', 'THU_KHAN')):
             break
         time.sleep(2)
     return 0

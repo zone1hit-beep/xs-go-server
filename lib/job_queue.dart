@@ -171,6 +171,30 @@ Router buildWorkerJobRouter(Db db,
     return _ok(_view(db.videoJob(int.parse(id))!));
   });
 
+  // HOÃN việc vì hết hạn mức MIỄN PHÍ — không phải vì dịch hỏng.
+  //
+  // Có route riêng thay vì thêm cờ vào `/fail`, vì hai việc này khác nhau về
+  // bản chất: `/fail` nói "đã thử và không được", còn cái này nói "chưa thử
+  // được, hẹn lại". Trộn vào một chỗ là sớm muộn có người truyền nhầm cờ và
+  // job chết vì lý do không tồn tại.
+  //
+  // Sự cố 30/8: hết hạn mức Groq bị ghi thành `DICH_LOI`, và mỗi lần như vậy
+  // ăn một lượt trong ba lượt thử.
+  r.post('/jobs/<id|[0-9]+>/defer', (Request req, String id) async {
+    final g = guard(req);
+    if (g != null) return g;
+    final b = await _body(req);
+    final worker = (b['workerId'] as String?)?.trim() ?? '';
+    if (worker.isEmpty) return _bad('Thiếu workerId');
+    final ok = db.hoanVideoJob(int.parse(id),
+        worker: worker, ly_do: _sachSe(b['reason'] as String?));
+    if (!ok) {
+      return _bad('Job không đang chạy dưới worker này', code: 409,
+          extra: {'code': 'NOT_LEASE_OWNER'});
+    }
+    return _ok(_view(db.videoJob(int.parse(id))!));
+  });
+
   // ĐỌC CÂU NGUỒN cho worker.
   //
   // Không có đường này thì cửa nộp ở dưới không dùng được: worker không tự

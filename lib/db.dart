@@ -1740,6 +1740,30 @@ class Db {
         [jsonEncode(map), sentenceId]);
   }
 
+  /// HOÃN một việc: trả về hàng đợi mà KHÔNG tính là một lần thử.
+  ///
+  /// Khác `failVideoJob` ở đúng chỗ quan trọng nhất: hết hạn mức miễn phí
+  /// không phải là hỏng việc. Mỗi lần nhận việc `attempt` tăng 1 và
+  /// `max_attempts` là 3 — nếu ba lần chờ hạn mức cũng bị tính, thì một video
+  /// dài (phải chia nhiều ngày) chắc chắn chết dù chẳng có gì sai cả.
+  ///
+  /// Nên ở đây trả lại đúng lượt mà `claimVideoJob` vừa cộng vào, và KHÔNG
+  /// đặt `completed_at` — việc chưa xong, chỉ đang chờ.
+  bool hoanVideoJob(int id, {required String worker, String? ly_do}) {
+    final job = videoJob(id);
+    if (job == null ||
+        job['status'] != 'PROCESSING' ||
+        job['lease_owner'] != worker) {
+      return false;
+    }
+    _db.execute(
+        'UPDATE video_jobs SET status = ?, lease_owner = NULL, '
+        'lease_expires_at = NULL, attempt = MAX(0, attempt - 1), '
+        'error_code = ?, last_error = ?, updated_at = ? WHERE id = ?',
+        ['PENDING', 'WAIT_FOR_FREE_QUOTA', ly_do, _now(), id]);
+    return true;
+  }
+
   /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
   ///
   /// Dùng để bấm "Dịch" hai lần không đẻ ra hai việc. `enqueueVideoJob` đã tự
