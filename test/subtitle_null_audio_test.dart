@@ -136,8 +136,13 @@ void _khongEpNull() {
     // Đo được trên Simulator 30/8: chip Furigana xanh trong khi không câu nào
     // có ruby — vì trạng thái ghi theo  (được yêu cầu) chứ không
     // theo  (thực sự gọi). Trạng thái nói dối tệ hơn trạng thái xấu.
-    final src = File('lib/api.dart').readAsStringSync();
-    expect(src.contains("furiganaStatus: duocGoiAi ?"), isTrue);
-    expect(src.contains("furiganaStatus: aiFurigana ?"), isFalse);
+    // So theo Ý, không theo cách xuống dòng: bản trước khớp đúng một chuỗi
+    // một dòng, nên chỉ cần format lại code là test đỏ oan.
+    final src = File('lib/api.dart')
+        .readAsStringSync()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    expect(src.contains('furiganaStatus: duocGoiAi ?'), isTrue,
+        reason: 'trạng thái phải theo việc THỰC SỰ gọi');
+    expect(src.contains('furiganaStatus: aiFurigana ?'), isFalse);
   });
 }
