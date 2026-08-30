@@ -51,7 +51,13 @@ while vong < 200:
     vong += 1
     q = f'?workerId={WID}' + (f'&afterOrd={sau}' if sau is not None else '')
     ma, src = _api(f'/worker/video-jobs/{jid}/source{q}')
-    ds = src.get('sentences', [])
+    # KHÔNG được nuốt lỗi. Bản trước dùng `src.get('sentences', [])`, nên một
+    # phản hồi 409 (không phải chủ lease) bị đọc thành "không thiếu gì" — và
+    # công cụ đo báo 0 ô thiếu trong khi thực tế còn hàng trăm. Số đo sai còn
+    # nguy hơn không đo.
+    if ma != 200:
+        raise SystemExit(f'  LỖI đọc /source: HTTP {ma} · {src}')
+    ds = src['sentences']
     if not ds:
         break
     cau_thay.update(s['ord'] for s in ds)
@@ -64,6 +70,8 @@ while vong < 200:
                 tat[l] += 1
     sau = max(s['ord'] for s in ds)
 
+print(f"  NGUỒN: production LIVE ({os.environ.get('XSGO_SERVER_URL','?')})")
+print(f"  HTTP cuối cùng: {ma}")
 print(f"  vân tay nguồn: {src.get('sourceRevision')}")
 print(f"  số câu cửa /source trả về (còn thiếu ÍT NHẤT 1 trong 7 tiếng): {len(cau_thay)}")
 print(f"  số cửa sổ đã duyệt: {vong}")
