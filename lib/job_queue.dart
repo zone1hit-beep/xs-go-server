@@ -244,6 +244,10 @@ Router buildWorkerJobRouter(Db db,
       } catch (_) {/* JSON hỏng ⇒ coi như chưa có gì, dịch lại */}
       final thieu = kNgonNguChoPhep.difference(da).toList()..sort();
       if (thieu.isEmpty) continue;
+      // Câu chỉ có dấu câu (`。`) không có gì để dịch. Đưa nó cho worker thì
+      // model trả lại đúng dấu đó, bộ kiểm chặn vì "chép nguyên bản", và video
+      // kẹt vĩnh viễn ở hai ô không thể nào điền đúng (ca thật: video 301).
+      if (!Db.coChuDeDich(c['text_jp'] as String)) continue;
       ra.add({
         'stableId':
             Db.stableIdCua(videoId, c['ord'] as int, c['text_jp'] as String),

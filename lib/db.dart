@@ -1946,6 +1946,17 @@ class Db {
     return n;
   }
 
+  /// Câu này có chữ Nhật để dịch không.
+  ///
+  /// Ca thật (video 301, ord 39): câu phụ đề là đúng một dấu `。`. Model trả
+  /// `。` — chẳng có gì để dịch; bộ kiểm chặn vì "chép nguyên bản". Cả hai đều
+  /// đúng. Sai là ở chỗ coi một dấu câu là câu CẦN dịch, khiến video kẹt vĩnh
+  /// viễn vì hai ô không thể nào điền đúng.
+  ///
+  /// "Có chữ" = có ít nhất một kana hoặc chữ Hán. Số và dấu câu không tính.
+  static bool coChuDeDich(String jp) =>
+      RegExp(r'[぀-ゟ゠-ヿ一-鿿]').hasMatch(jp);
+
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///
   /// Không có dấu vết nghĩa là KHÔNG ĐO ĐƯỢC — và theo luật của sếp,
@@ -2050,6 +2061,8 @@ class Db {
       final qa = Map<String, dynamic>.from(
           jsonDecode((s['validated_json'] as String?) ?? '{}') as Map);
       final jp = (s['text_jp'] as String).trim();
+      // Câu không có chữ Nhật thì không đòi bản dịch — xem `coChuDeDich`.
+      if (!coChuDeDich(jp)) continue;
       for (final l in kTiengDangBat) {
         final vTr = ((tr[l] as String?) ?? '').trim();
         if (vTr.isEmpty) {
@@ -2098,18 +2111,28 @@ class Db {
   /// vẫn còn việc để làm.
   List<String> thieuBanDich(int videoId,
       {List<String> locales = const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']}) {
+    // Lọc ở Dart chứ không nhét thêm điều kiện vào SQL: chỉ cần một câu CÓ CHỮ
+    // mà thiếu bản dịch là đủ kết luận, và đọc thẳng dữ liệu thì rõ ràng hơn
+    // một biểu thức GLOB dài trong chuỗi.
+    //
+    // Câu chỉ có dấu câu (`。`) không có gì để dịch — đưa cho worker chỉ tốn
+    // một lượt gọi rồi bị bộ kiểm chặn, và video kẹt vĩnh viễn (ca thật: video
+    // 301 ord 39).
+    final rows = _db.select(
+        'SELECT text_jp, translations_json FROM sentences WHERE video_id = ?',
+        [videoId]);
     final thieu = <String>[];
     for (final l in locales) {
-      // Ghép tên tiếng vào đường JSON bằng `||` của SQL, KHÔNG bằng nối
-      // chuỗi Dart: nối ở Dart là mở đường cho chuỗi lạ đi thẳng vào câu lệnh.
-      // Cùng khuôn với `_pendingCond` đã có ở trên.
-      final r = _db.select(
-          'SELECT COUNT(*) c FROM sentences WHERE video_id = ?2 '
-          'AND text_jp <> ?3 AND '
-          'COALESCE(json_extract(translations_json, \'\$."\' || ?1 || \'"\'), '
-          "'') = ''",
-          [l, videoId, kSubPlaceholder]);
-      if ((r.first['c'] as int) > 0) thieu.add(l);
+      for (final r in rows) {
+        final jp = (r['text_jp'] as String?) ?? '';
+        if (jp == kSubPlaceholder || !coChuDeDich(jp)) continue;
+        final m = jsonDecode((r['translations_json'] as String?) ?? '{}');
+        if (m is! Map) continue;
+        if (((m[l] as String?) ?? '').trim().isEmpty) {
+          thieu.add(l);
+          break;
+        }
+      }
     }
     return thieu;
   }
@@ -3019,8 +3042,22 @@ class Db {
   /// dịch được 90/113 câu không phải là xong.
   List<String> missingRequiredLocales(int videoId, {List<String>? required}) {
     final want = required ?? requiredLocales;
-    final rows = _db.select(
-        'SELECT translations_json FROM sentences WHERE video_id = ?', [videoId]);
+    // Chỉ xét câu CÓ CHỮ. Câu chỉ có dấu câu (`。`) không có gì để dịch —
+    // đòi bản dịch cho nó là bắt hệ thống làm điều bất khả.
+    final tatCa = _db.select(
+        'SELECT text_jp, translations_json FROM sentences WHERE video_id = ?',
+        [videoId]);
+    // Video KHÔNG có câu nào ⇒ thiếu hết. Đây không phải "đã đủ": chưa có gì
+    // để đủ cả.
+    if (tatCa.isEmpty) return List<String>.from(want);
+    // Chỉ xét câu CÓ CHỮ. Câu chỉ có dấu câu (`。`) không có gì để dịch — đòi
+    // bản dịch cho nó là bắt hệ thống làm điều bất khả (ca thật: video 301
+    // ord 39, kẹt hai ô vi/id không thể nào điền đúng).
+    final rows = tatCa
+        .where((r) => coChuDeDich((r['text_jp'] as String?) ?? ''))
+        .toList();
+    // Có câu nhưng KHÔNG câu nào có chữ ⇒ cũng thiếu hết: một video toàn dấu
+    // câu không phải là bài học hoàn chỉnh.
     if (rows.isEmpty) return List<String>.from(want);
     final co = {for (final l in want) l: 0};
     for (final r in rows) {
