@@ -1979,6 +1979,37 @@ class Db {
   static bool coChuDeDich(String jp) =>
       RegExp(r'[぀-ゟ゠-ヿ一-鿿]').hasMatch(jp);
 
+  /// Sửa những video mang nhãn FURIGANA_READY mà KHÔNG có ruby thật.
+  ///
+  /// Lượt backlog 30/8 đánh READY cho 87 video trong khi 0 dòng được ghi —
+  /// worker gửi sai tên trường, route trả 200 kèm `updated: 0`, worker chỉ nhìn
+  /// mã HTTP. Nhãn nói xong, dữ liệu nói chưa. **Dữ liệu thắng.**
+  ///
+  /// Trả số video vừa trả về hàng chờ.
+  int suaTrangThaiFuriganaSai({int gioiHan = 500}) {
+    final rows = _db.select(
+        "SELECT id FROM videos WHERE COALESCE(furigana_status,'') = "
+        "'FURIGANA_READY' LIMIT ?",
+        [gioiHan]);
+    var n = 0;
+    for (final v in rows) {
+      final vid = v['id'] as int;
+      final cau = sentences(vid)
+          .where((s) => (s['text_jp'] as String) != kSubPlaceholder)
+          .toList();
+      if (cau.isEmpty) continue;
+      final coRuby = cau.any((s) {
+        final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
+        return t.any((x) =>
+            x is Map && ((x['reading'] as String?) ?? '').trim().isNotEmpty);
+      });
+      if (coRuby) continue;
+      updateVideoStatus(vid, furiganaStatus: 'FURIGANA_PENDING');
+      n++;
+    }
+    return n;
+  }
+
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///
   /// Không có dấu vết nghĩa là KHÔNG ĐO ĐƯỢC — và theo luật của sếp,

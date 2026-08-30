@@ -3803,6 +3803,14 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.get('/worker/furigana/pending', (Request req) {
     final g = adminOrWorker(req);
     if (g != null) return g;
+    // Kiểm lại nhãn bằng DỮ LIỆU trước khi trả danh sách: lượt backlog 30/8
+    // đánh READY cho 87 video trong khi 0 dòng ruby được ghi. Nhãn nói xong,
+    // dữ liệu nói chưa — dữ liệu thắng.
+    final sua = db.suaTrangThaiFuriganaSai();
+    if (sua > 0) {
+      stdout.writeln('FURIGANA_REPAIR {"traVeHangCho":$sua,'
+          '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+    }
     final gioiHan =
         int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 50) ?? 10;
     final ra = <Map<String, dynamic>>[];
