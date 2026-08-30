@@ -559,22 +559,25 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         _api(f'/worker/jobs/{job_id}/heartbeat', 'POST',
              {'workerId': worker_id, 'leaseSeconds': 1800, 'stage': 'translate'})
 
-    if ket:
-        # Còn chỗ kẹt ⇒ CHƯA xong. Hoãn để lượt sau làm nốt, đừng gọi complete:
-        # complete là lời khẳng định "video này dịch xong rồi".
-        _api(f'/worker/jobs/{job_id}/defer', 'POST', {
-            'workerId': worker_id,
-            'reason': f'con {len(ket)} cau ket (ord {ket[0]}..{ket[-1]})'[:200]})
-        return (f'CON_KET ({tong_nop} ô đã ghi, {len(ket)} câu kẹt, '
-                f'loại {tong_truot} món)')
-    ma, _ = _api(f'/worker/jobs/{job_id}/complete', 'POST', {
+    # Có chỗ kẹt hay không thì vẫn HỎI máy chủ: cổng hoàn thành là của máy chủ
+    # (§23 giữ 4 tiếng vi/my/ne/id), không phải của worker. Worker tự đòi đủ cả
+    # bảy tiếng mới dám gọi complete thì một video kẹt ở `si` sẽ không bao giờ
+    # lên CHỜ DUYỆT, dù bốn tiếng bắt buộc đã xong từ lâu.
+    ma, than = _api(f'/worker/jobs/{job_id}/complete', 'POST', {
         'workerId': worker_id,
         'qaSummary': f'groq/{batch.MODEL} · {CHINH_SACH} · ghi {tong_nop} ô, '
                      f'loại {tong_truot} món',
     })
-    # `complete` đẩy sang CHỜ DUYỆT, KHÔNG publish. Máy chủ còn đếm lại dữ liệu
-    # và từ chối nếu thiếu tiếng — nên nó từ chối là tin tốt, không phải lỗi.
-    return f'XONG (ghi {tong_nop} ô, loại {tong_truot}) · complete={ma}'
+    # `complete` đẩy sang CHỜ DUYỆT, KHÔNG publish. Máy chủ đếm lại dữ liệu và
+    # từ chối nếu thiếu tiếng bắt buộc — nó từ chối là tin tốt, không phải lỗi.
+    if ma != 200:
+        thieu = (than or {}).get('missingLocales') or []
+        _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+            'workerId': worker_id,
+            'reason': f'chua du tieng bat buoc: {",".join(thieu)}'[:200]})
+        return (f'CON_KET ({tong_nop} ô đã ghi, thiếu tiếng bắt buộc: '
+                f'{",".join(thieu) or than}, {len(ket)} câu kẹt)')
+    return f'XONG (ghi {tong_nop} ô, loại {tong_truot}, {len(ket)} câu kẹt)'
 
 
 def main() -> int:

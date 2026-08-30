@@ -22,7 +22,11 @@ khong_tien=0
 tong=0
 
 for i in $(seq 1 "$TRAN"); do
-  OUT=$(python3 -u translate_worker.py --max-jobs 1 --video "$VIDEO" 2>&1)
+  # Giữ log ĐẦY ĐỦ từng lượt: bản trước chỉ in dòng tổng, nên khi con số trông
+  # sai thì không có gì để soi — phải đoán. Đoán là thứ đang cố tránh.
+  LOG="/tmp/ramp_${VIDEO}_$(printf '%02d' "$i").log"
+  python3 -u translate_worker.py --max-jobs 1 --video "$VIDEO" > "$LOG" 2>&1
+  OUT=$(cat "$LOG")
   GHI=$(printf '%s' "$OUT" | grep -oE 'ghi [0-9]+ ô' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
   tong=$((tong + GHI))
   KQ=$(printf '%s' "$OUT" | grep -oE '→ .*' | tail -1)
