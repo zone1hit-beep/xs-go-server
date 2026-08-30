@@ -191,14 +191,16 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
 
 
 def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
-            so: R.So | None = None) -> tuple[dict, str | None, str]:
+            so: R.So | None = None,
+            tach: dict[str, int] | None = None) -> tuple[dict, str | None, str]:
     """Dịch một lô qua BỘ CHỌN, không gọi thẳng một nhà nào.
 
     Đây là chỗ luật §2 nằm: luồng nghiệp vụ không biết mình đang nói chuyện với
     ai. Thay nhà cung cấp là sửa sổ đăng ký, không sửa file này.
     """
     so = so or R.So()
-    can = sorted({l for c in cau for l in c['missing']})
+    tach = tach or {}
+    can = sorted({l for c in cau for l in c['missing']} - set(tach))
     nhom = _nhom_theo_nha(so, can)
     if not nhom:
         # Mọi nhà đang NGHỈ ⇒ đợi, đừng bỏ về. Nghỉ vì chạm trần token/phút chỉ
@@ -240,9 +242,82 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
             continue
         for sid, t in out.items():
             gop.setdefault(sid, {}).update(t)
+    # Tiếng nào đang bị TÁCH thì chạy riêng, lô nhỏ hơn, một tiếng một prompt.
+    #
+    # Vì sao một-tiếng-một-prompt: ramp 1 cho thấy model đổ nội dung tiếng
+    # Philippines vào ô Sinhala khi cả bảy tiếng nằm chung một yêu cầu. Hỏi
+    # riêng thì không còn tiếng nào bên cạnh để nhầm sang.
+    for l, co in tach.items():
+        if co is None:
+            continue        # hết bậc thu nhỏ ⇒ bỏ tiếng này khỏi lượt này
+        rieng = [c for c in cau if l in c['missing']][:co]
+        if not rieng:
+            continue
+        nh = _nhom_theo_nha(so, [l])
+        for (p, m), _ in nh.items():
+            out, ma, chi_tiet = _goi_mot_nha(so, p, m, rieng, [l], dieu_tiet)
+            if ma == 'MUI_TRA_TIEN':
+                return {}, ma, chi_tiet
+            if ma:
+                continue
+            for sid, t in out.items():
+                gop.setdefault(sid, {}).update(t)
+
     if not gop:
         return {}, (ma_dung or 'HET_QUOTA'), mo_ta
     return gop, None, ''
+
+
+# Bậc thu nhỏ khi một thứ tiếng hỏng hàng loạt: tách ra chạy riêng, nhỏ dần.
+# Hết bậc thì BỎ tiếng đó khỏi lượt này — không phải bỏ vĩnh viễn.
+BAC_THU_NHO = [10, 5]
+
+
+def thong_ke_locale(cau: list[dict], ra_map: dict) -> dict[str, tuple[int, int]]:
+    """Đếm (đạt, trượt) theo TỪNG thứ tiếng cho một lô.
+
+    Đếm riêng từng tiếng chứ không gộp: cả lô "80% đạt" nghe ổn, trong khi thật
+    ra sáu tiếng đạt 100% và một tiếng đạt 0% — và chính tiếng 0% đó mới là thứ
+    cần xử lý khác đi.
+    """
+    ra: dict[str, list[int]] = {}
+    for c in cau:
+        got = ra_map.get(c['stable_id']) or {}
+        for l in c['missing']:
+            v = (got.get(l) or '').strip() if isinstance(got, dict) else ''
+            o = ra.setdefault(l, [0, 0])
+            if v and kiem(c['jp'], v, l)[0]:
+                o[0] += 1
+            else:
+                o[1] += 1
+    return {l: (o[0], o[1]) for l, o in ra.items()}
+
+
+def hong_he_thong(locale: str, tk: dict[str, tuple[int, int]],
+                  nguong: float = 0.5) -> bool:
+    """Tiếng này hỏng HÀNG LOẠT hay chỉ vài ô lẻ.
+
+    Vài ô trượt là chuyện thường — câu khó, model lỡ tay. Nhưng quá nửa số ô
+    của MỘT tiếng cùng trượt thì đó là hỏng có hệ thống: ramp 1 video 300 gặp
+    đúng vậy, `si` trượt 20/20 vì model đổ tiếng Philippines vào ô Sinhala.
+    Hai kiểu đó cần cách xử lý khác nhau.
+    """
+    dat, truot = tk.get(locale, (0, 0))
+    return (dat + truot) > 0 and truot >= max(2, (dat + truot) * nguong)
+
+
+def co_lo_cho_locale(lan_hong: int) -> int | None:
+    """Lần hỏng thứ N thì cho tiếng đó cỡ lô bao nhiêu. None = bỏ khỏi lượt này.
+
+    Thu nhỏ chứ không lặp lại y nguyên: gửi lại đúng 20 câu × 7 tiếng thì sáu
+    tiếng kia đã ghi rồi, lần sau không ghi thêm được gì, `nop` rỗng — và bản
+    cũ gọi /fail ở đó, đốt một lượt thử. Ba lần là job chết dù 6/7 tiếng xong.
+    """
+    if lan_hong <= 0:
+        return None
+    if lan_hong <= len(BAC_THU_NHO):
+        return BAC_THU_NHO[lan_hong - 1]
+    return None
 
 
 def _luu_o_bi_loai(job_id: int, muc: list[dict]) -> None:
@@ -333,6 +408,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # chỗ kẹt để lượt sau hoặc nhà cung cấp khác.
     sau_ord: int | None = None
     ket: list[int] = []
+    # Đếm số lần MỘT thứ tiếng hỏng hàng loạt, trong phạm vi lượt chạy này.
+    # Lần 1 → tách ra chạy riêng lô 10; lần 2 → lô 5; lần 3 → bỏ tiếng đó khỏi
+    # lượt này (chỗ kẹt để lượt sau / nhà cung cấp khác).
+    lan_hong: dict[str, int] = {}
     while True:
         q = f'?workerId={worker_id}'
         if sau_ord is not None:
@@ -348,7 +427,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         if not cau:
             break
         lo += 1
-        ra_map, ma_dung, mo_ta = dich_lo(cau, dieu_tiet, so)
+        tach = {l: co_lo_cho_locale(n) for l, n in lan_hong.items() if n > 0}
+        ra_map, ma_dung, mo_ta = dich_lo(cau, dieu_tiet, so, tach=tach)
         if ma_dung == 'HET_QUOTA':
             # Het han muc mien phi KHONG phai hong viec - chi la hom nay het
             # luot. Dung /defer chu khong /fail: /fail an mot luot trong ba luot
@@ -375,16 +455,34 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'message': mo_ta[:200], 'stage': 'translate'})
             return f'{ma_dung} {mo_ta}'
 
+        tk = thong_ke_locale(cau, ra_map)
+        for l in list(tk):
+            if hong_he_thong(l, tk):
+                lan_hong[l] = lan_hong.get(l, 0) + 1
+                co = co_lo_cho_locale(lan_hong[l])
+                print(f'    [{l}] hỏng hàng loạt ({tk[l][1]}/{sum(tk[l])} ô) → '
+                      + (f'tách riêng, lô {co}' if co
+                         else 'bỏ khỏi lượt này, để lượt sau'))
+            elif l in lan_hong and tk[l][0] > 0:
+                lan_hong.pop(l, None)   # đã tốt lại thì thôi theo dõi
+
         nop, truot = loc_dat(cau, ra_map)
         _luu_o_bi_loai(job_id, getattr(loc_dat, 'bi_loai', []))
         tong_truot += len(truot)
         for t in truot[:5]:
             print(f'    trượt · {t}')
         if not nop:
-            _api(f'/worker/jobs/{job_id}/fail', 'POST', {
-                'workerId': worker_id, 'errorCode': 'KHONG_MON_NAO_DAT',
-                'message': f'{len(truot)} món trượt bộ kiểm', 'stage': 'translate'})
-            return 'KHONG_MON_NAO_DAT'
+            # KHÔNG giết job. Cả cửa sổ này không ra được ô nào đạt — bỏ qua nó
+            # và làm nốt phần còn lại; chỗ kẹt để lượt sau hoặc nhà khác.
+            #
+            # Bản cũ gọi /fail ở đây, đốt một lượt thử. Với ca ramp 1 (sáu
+            # tiếng đã ghi, riêng si hỏng) thì lần gửi lại không ghi thêm được
+            # gì nên rơi đúng vào nhánh này — ba lần là job chết dù 6/7 tiếng
+            # đã xong.
+            ket.extend(s['ord'] for s in src['sentences'])
+            sau_ord = max(s['ord'] for s in src['sentences'])
+            print(f'    (không ô nào đạt ở ord ≤ {sau_ord} — bỏ qua, để lượt sau)')
+            continue
 
         if kho:
             print(f'    [thử khan] sẽ nộp {len(nop)} câu, bỏ {len(truot)} món')
