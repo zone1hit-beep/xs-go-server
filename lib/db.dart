@@ -1716,6 +1716,15 @@ class Db {
   /// Thay TOÀN BỘ phụ đề của 1 video bằng danh sách câu mới (admin soạn phụ đề).
   /// Mỗi phần tử: {startMs, endMs, textJp, tokens (List), words (List), vi}.
   void replaceVideoSentences(int videoId, List<Map<String, dynamic>> sents) {
+    // Giữ DẤU VẾT QA qua lượt thay câu. Route furigana gọi hàm này để gắn
+    // ruby, và nếu không giữ thì mọi ô đã qua bộ kiểm bỗng thành 'không đo
+    // được' — cổng xuất bản chặn video đã dịch xong. Gặp thật ở video 301.
+    final qaCu = {
+      for (final r in _db.select(
+          'SELECT ord, validated_json FROM sentences WHERE video_id = ?',
+          [videoId]))
+        r['ord'] as int: (r['validated_json'] as String?) ?? '{}'
+    };
     _db.execute('DELETE FROM sentences WHERE video_id = ?', [videoId]);
     var ord = 0;
     for (final s in sents) {
@@ -1737,7 +1746,16 @@ class Db {
         ],
       );
     }
+  
+
+    for (final e in qaCu.entries) {
+      if (e.value == '{}') continue;
+      _db.execute(
+          'UPDATE sentences SET validated_json = ? WHERE video_id = ? AND ord = ?',
+          [e.value, videoId, e.key]);
+    }
   }
+
 
   /// Lưu bản dịch đã sinh cho một câu (cache theo ngôn ngữ).
   void cacheTranslation(int sentenceId, String lang, String text) {

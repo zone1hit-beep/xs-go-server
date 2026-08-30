@@ -52,6 +52,7 @@ void main() {
   tearDown(() => db.dispose());
 
   _duongGhiThatCoDauVet();
+  _thayCauGiuDauVetQa();
 
   test('video sạch hoàn toàn thì ĐẠT', () {
     final r = db.congXuatBan(vid);
@@ -168,6 +169,36 @@ void _duongGhiThatCoDauVet() {
     expect(qa['vi'], 'v1');
     expect(qa['my'], 'v1');
     expect(qa['ne'], isNull, reason: 'chỉ đánh dấu ô THẬT SỰ được ghi');
+    db.dispose();
+  });
+}
+
+/// Thay câu (gắn ruby) KHÔNG được xoá dấu vết QA.
+void _thayCauGiuDauVetQa() {
+  test('replaceVideoSentences giữ dấu vết QA theo ord', () {
+    final db = Db.open(':memory:');
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'ytqa', official: true);
+    Map<String, dynamic> cau(int i, List<Map<String, dynamic>> tokens) => {
+          'ord': i, 'startMs': i * 1000, 'endMs': i * 1000 + 900,
+          'textJp': '文$i。', 'tokens': tokens,
+          'words': const <Map<String, dynamic>>[],
+          'translations': {for (final l in Db.kTiengDangBat) l: '$l-ok'},
+        };
+    db.replaceVideoSentences(v, [cau(0, const [])]);
+    for (final l in Db.kTiengDangBat) {
+      db.ghiDauQa(db.sentences(v).first['id'] as int, l, 'v1');
+    }
+    // Route furigana gắn ruby bằng cách THAY toàn bộ câu.
+    db.replaceVideoSentences(v, [
+      cau(0, [
+        {'surface': '文0', 'reading': 'ぶん', 'tappable': true}
+      ])
+    ]);
+    final qa = jsonDecode(db.sentences(v).first['validated_json'] as String)
+        as Map<String, dynamic>;
+    expect(qa.keys.toSet(), Db.kTiengDangBat.toSet(),
+        reason: 'mất dấu vết QA thì video đã dịch xong bỗng thành "không đo được"');
     db.dispose();
   });
 }
