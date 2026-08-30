@@ -145,9 +145,22 @@ class So:
                 continue
             if locale not in r['allowed_locales']:
                 continue
-            if r['quota_state'] in ('RATE_LIMITED', 'COOLDOWN', 'DISABLED'):
-                continue
+            # Trạng thái hạn mức phải SUY RA từ đồng hồ, không tin vào một
+            # chữ đã cũ.
+            #
+            # Lỗi 30/8: `ghi_429` đặt cả `quota_state='COOLDOWN'` lẫn
+            # `cooldown_until`, nhưng không có gì gỡ chữ COOLDOWN khi hết giờ
+            # nghỉ — mà chỗ lọc lại nhìn đúng chữ đó. Nên MỘT lần 429 tắt nhà
+            # cung cấp vĩnh viễn. Khi resume video 300, giờ nghỉ đã trôi qua 8
+            # tiếng và tài khoản còn 762/1000 lượt, mà bộ chọn vẫn trả "không
+            # có ai" cho cả bảy thứ tiếng.
             if r['cooldown_until'] > _now():
+                continue
+            if r['quota_state'] == 'DISABLED':
+                continue
+            # RATE_LIMITED / COOLDOWN mà đã qua giờ nghỉ ⇒ coi như tỉnh lại.
+            if r['quota_state'] in ('RATE_LIMITED', 'COOLDOWN') \
+                    and r['cooldown_until'] == 0:
                 continue
             if loai_cau and r['allowed_sentence_types'] \
                     and loai_cau not in r['allowed_sentence_types']:
