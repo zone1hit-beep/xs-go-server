@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
@@ -146,6 +147,35 @@ Future<void> main(List<String> args) async {
       .addMiddleware(logRequests())
       .addMiddleware(_publicCache())
       .addHandler(buildRouter(db, ai, asr, appleVerifier: appleVerifier).call);
+
+  // BỘ XẾP LỊCH TỰ ĐỘNG (§3, §12 zero-touch).
+  //
+  // Sếp chỉ thêm video; không phải bấm "Dịch" cho từng cái. Cứ vài phút, máy
+  // chủ tự xếp hàng những video CÓ PHỤ ĐỀ THẬT và còn thiếu tiếng đang bật,
+  // gần-xong-trước.
+  //
+  // Buộc phải sau cờ FREE_FIRST: cờ tắt nghĩa là đường dịch miễn phí chưa mở,
+  // và dựng việc cho một hàng đợi không ai xử lý chỉ tạo rác.
+  //
+  // Trần mỗi vòng cố ý nhỏ: hàng đợi dài không giúp gì (worker lấy từng việc),
+  // mà lại làm bảng job khó đọc.
+  if ((env['TRANSLATION_FREE_WORKER_ENABLED'] ?? '').trim() == '1') {
+    Timer.periodic(const Duration(minutes: 5), (_) {
+      try {
+        db.releaseStaleVideoJobs();
+        final n = db.tuXepHangDich(gioiHan: 20);
+        if (n > 0) {
+          stdout.writeln('AUTO_ENQUEUE {"them":$n,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
+      } catch (e) {
+        // Bộ xếp lịch hỏng KHÔNG được kéo sập máy chủ: học viên vẫn phải xem
+        // được bài. Ghi log rồi thử lại vòng sau.
+        stderr.writeln('[AUTO_ENQUEUE] lỗi: $e');
+      }
+    });
+    stdout.writeln('Bộ xếp lịch dịch tự động: BẬT (5 phút/vòng, tối đa 20 việc)');
+  }
 
   final port = int.parse(env['PORT'] ?? '8091');
   final server = await io.serve(handler, '0.0.0.0', port);

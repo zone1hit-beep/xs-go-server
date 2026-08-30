@@ -1764,6 +1764,52 @@ class Db {
     return true;
   }
 
+  /// Bốn thứ tiếng production. si/bn/fil sếp đã TẮT (30/8/2026) nên không tính
+  /// vào điều kiện xếp hàng — nếu tính, bộ xếp lịch sẽ dựng việc mãi mãi cho
+  /// thứ không ai dịch.
+  static const kTiengDangBat = ['vi', 'my', 'ne', 'id'];
+
+  /// Video đủ điều kiện xếp hàng dịch, GẦN XONG đứng trước.
+  ///
+  /// Ba điều kiện, giống hệt cửa admin — bộ xếp lịch tự động không được lỏng
+  /// tay hơn con người:
+  ///   • có phụ đề THẬT (không phải câu giữ chỗ)
+  ///   • còn thiếu ít nhất một tiếng ĐANG BẬT
+  ///   • chưa có việc nào còn sống
+  ///
+  /// Sắp theo số ô còn thiếu tăng dần: video gần hoàn chỉnh lên trước thì mỗi
+  /// giờ hạn mức miễn phí đổi được nhiều video HOÀN CHỈNH nhất (§3).
+  List<Map<String, dynamic>> videoCanDich({int gioiHan = 20}) {
+    final dk = kTiengDangBat
+        .map((l) =>
+            "SUM(CASE WHEN COALESCE(json_extract(s.translations_json, "
+            "'\$.\"$l\"'), '') = '' THEN 1 ELSE 0 END)")
+        .join(' + ');
+    final r = _db.select(
+        'SELECT v.id, v.title, ($dk) thieu, COUNT(s.id) so_cau '
+        'FROM videos v JOIN sentences s ON s.video_id = v.id '
+        'WHERE s.text_jp <> ?1 '
+        '  AND NOT EXISTS (SELECT 1 FROM video_jobs j '
+        "                  WHERE j.video_id = v.id AND j.status IN $_jobAlive) "
+        'GROUP BY v.id HAVING thieu > 0 '
+        'ORDER BY thieu ASC, v.id ASC LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    return r.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  /// Tự xếp hàng dịch cho các video đủ điều kiện. Trả số việc VỪA tạo.
+  int tuXepHangDich({int gioiHan = 20}) {
+    var n = 0;
+    for (final v in videoCanDich(gioiHan: gioiHan)) {
+      final id = v['id'] as int;
+      if (videoJobDangSong(id) != null) continue;
+      final ct = (video(id)?['is_official'] as int? ?? 0) == 1;
+      enqueueVideoJob(id, priority: ct ? 10 : 0);
+      n++;
+    }
+    return n;
+  }
+
   /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
   ///
   /// Dùng để bấm "Dịch" hai lần không đẻ ra hai việc. `enqueueVideoJob` đã tự
