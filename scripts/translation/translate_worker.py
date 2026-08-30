@@ -210,7 +210,24 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
     if items is None:
         # JSON hỏng ⇒ bỏ cả mẻ. KHÔNG chắp vá để cứu vài món: chắp vá là lúc
         # câu A nhận bản dịch của câu B.
-        return {}, 'JSON_HONG', f'{p}/{m}: model tra JSON khong doc duoc'
+        #
+        # Nhưng lô nhỏ hơn thì thử lại được: JSON hỏng thường là output dài quá
+        # nên model mất cấu trúc giữa chừng. Cùng một loại vấn đề với 400
+        # "Failed to generate JSON" — xử lý giống nhau.
+        #
+        # Đo 30/8: hai lượt liên tiếp của video 300 dừng vì JSON_HONG mà không
+        # ghi được ô nào, trong khi còn 528 ô cần dịch.
+        if len(cau) > 1:
+            gop: dict[str, dict[str, str]] = {}
+            for me in [cau[:len(cau) // 2], cau[len(cau) // 2:]]:
+                out, ma, ct = _goi_mot_nha(so, p, m, me, loc, dieu_tiet)
+                if ma:
+                    return (gop, ma, ct) if not gop else (gop, None, '')
+                gop.update(out)
+            return gop, None, ''
+        return {}, 'JSON_HONG', (f'{p}/{m}: model tra JSON khong doc duoc '
+                                 f'(1 cau, finish={kq.get("finish")}, '
+                                 f'out_tok={kq.get("out_tok")})')
     out: dict[str, dict[str, str]] = {}
     for it in items:
         if not isinstance(it, dict):

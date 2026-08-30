@@ -80,5 +80,14 @@ kt('nhanh do bo qua cua so va di tiep', 'sau_ord' in _nhanh)
 
 kt('khong co duong nao toi AI tra tien', 'anthropic' not in src.lower())
 
+
+print('\nJSON hong cung phai THU NHO, khong bo cuoc')
+_g = __import__('inspect').getsource(w._goi_mot_nha)
+_khoi = _g.split("if items is None:")[1].split("return {}, 'JSON_HONG'")[0]
+kt('nhanh JSON hong co chia doi lo', 'chia' in _khoi or 'len(cau) // 2' in _khoi)
+kt('chi bo cuoc khi con MOT cau', 'len(cau) > 1' in _khoi)
+kt('cau loi mang theo finish/out_tok de lan sau khoi doan',
+   'out_tok' in _g and 'finish' in _g)
+
 print(f'\n  {"tat ca test DAT" if not so_loi else f"{so_loi} TRUOT"}\n')
 raise SystemExit(1 if so_loi else 0)
