@@ -17,6 +17,8 @@ void main() {
   int video(String yt) => db.createVideo(
       title: 'v', channel: 'c', level: 'N5', youtubeId: yt, official: true);
 
+  _tuChuyenViecCu();
+
   test('nhận diện được lỗi CHẶN NGUỒN, khác lỗi thường', () {
     expect(Db.laChanNguon("Sign in to confirm you're not a bot"), isTrue);
     expect(Db.laChanNguon('HTTP Error 403: Forbidden'), isTrue);
@@ -105,5 +107,58 @@ void main() {
     db.datChoNguonLocal(v, 'nhầm');
     expect(db.videoCanLayNguonLocal(gioiHan: 10).map((r) => r['id']),
         isNot(contains(v)));
+  });
+}
+
+/// §9: video đang `failed` vì bị chặn nguồn phải TỰ chuyển sang đường máy nhà.
+void _tuChuyenViecCu() {
+  test('video failed vì bị chặn → tự chuyển sang chờ máy nhà', () {
+    final db = Db.open(':memory:');
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'ytA', official: true);
+    db.updateVideoStatus(v,
+        status: 'failed',
+        errorReason: "SOURCE_UNAVAILABLE: Sign in to confirm you're not a bot");
+    expect(db.chuyenViecBiChanSangLocal(), 1);
+    expect(db.video(v)!['status'], 'waiting_local_source');
+    db.dispose();
+  });
+
+  test('video failed vì lý do KHÁC thì không đụng tới', () {
+    final db = Db.open(':memory:');
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'ytB', official: true);
+    db.updateVideoStatus(v, status: 'failed', errorReason: 'Video unavailable');
+    expect(db.chuyenViecBiChanSangLocal(), 0);
+    expect(db.video(v)!['status'], 'failed',
+        reason: 'video bị xoá thì máy nhà cũng chịu — chuyển sang là quay vòng vô ích');
+    db.dispose();
+  });
+
+  test('chạy hai lần không đếm trùng', () {
+    final db = Db.open(':memory:');
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'ytC', official: true);
+    db.updateVideoStatus(v, status: 'failed', errorReason: 'HTTP 403 Forbidden');
+    expect(db.chuyenViecBiChanSangLocal(), 1);
+    expect(db.chuyenViecBiChanSangLocal(), 0);
+    db.dispose();
+  });
+
+  test('video ĐÃ có phụ đề thật thì không chuyển', () {
+    final db = Db.open(':memory:');
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'ytD', official: true);
+    db.replaceVideoSentences(v, [
+      {
+        'ord': 0, 'startMs': 0, 'endMs': 900, 'textJp': 'có rồi。',
+        'tokens': const <Map<String, dynamic>>[],
+        'words': const <Map<String, dynamic>>[],
+        'translations': const <String, String>{},
+      }
+    ]);
+    db.updateVideoStatus(v, status: 'failed', errorReason: 'not a bot');
+    expect(db.chuyenViecBiChanSangLocal(), 0);
+    db.dispose();
   });
 }

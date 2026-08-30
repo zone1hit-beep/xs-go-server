@@ -1914,6 +1914,30 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  /// §9: video đang `failed` vì BỊ CHẶN nguồn → tự chuyển sang đường máy nhà.
+  ///
+  /// Không bắt sếp bấm lại từng cái. Chỉ chuyển những video mà máy nhà THẬT SỰ
+  /// cứu được: video bị xoá/riêng tư thì chuyển sang cũng chỉ quay vòng vô ích.
+  ///
+  /// Trả số video vừa chuyển.
+  int chuyenViecBiChanSangLocal({int gioiHan = 50}) {
+    final r = _db.select(
+        "SELECT id, error_reason FROM videos WHERE status = 'failed' "
+        "  AND COALESCE(youtube_id, '') <> '' "
+        '  AND NOT EXISTS (SELECT 1 FROM sentences s '
+        '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
+        'LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    var n = 0;
+    for (final v in r) {
+      final ly = (v['error_reason'] as String?) ?? '';
+      if (!laChanNguon(ly)) continue;
+      datChoNguonLocal(v['id'] as int, ly);
+      n++;
+    }
+    return n;
+  }
+
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///
   /// Không có dấu vết nghĩa là KHÔNG ĐO ĐƯỢC — và theo luật của sếp,

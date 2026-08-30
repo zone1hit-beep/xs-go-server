@@ -4069,6 +4069,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   if (_dichMienPhiTruoc()) {
     Timer.periodic(const Duration(minutes: 11), (_) async {
       try {
+        // §9: video cũ đang `failed` vì bị chặn thì tự chuyển sang đường máy
+        // nhà — sếp không phải bấm lại từng cái.
+        final chuyen = db.chuyenViecBiChanSangLocal();
+        if (chuyen > 0) {
+          stdout.writeln('AUTO_SUBS_MIGRATE {"chuyen":$chuyen,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
         for (final v in db.videosMissingSubs(limit: 2)) {
           final vid = v['id'] as int;
           db.markSubsAttempt(vid);
