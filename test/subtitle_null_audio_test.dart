@@ -131,4 +131,13 @@ void _khongEpNull() {
     expect(src.contains('aiFurigana && !_dichMienPhiTruoc()'), isTrue,
         reason: 'PAID_ALLOWED=false phải áp cho CẢ furigana, không riêng dịch');
   });
+
+  test('trạng thái furigana ghi theo việc ĐÃ LÀM, không theo yêu cầu', () {
+    // Đo được trên Simulator 30/8: chip Furigana xanh trong khi không câu nào
+    // có ruby — vì trạng thái ghi theo  (được yêu cầu) chứ không
+    // theo  (thực sự gọi). Trạng thái nói dối tệ hơn trạng thái xấu.
+    final src = File('lib/api.dart').readAsStringSync();
+    expect(src.contains("furiganaStatus: duocGoiAi ?"), isTrue);
+    expect(src.contains("furiganaStatus: aiFurigana ?"), isFalse);
+  });
 }

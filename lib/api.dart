@@ -3356,7 +3356,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
     // Đánh dấu status furigana và word timing
     db.updateVideoStatus(vid,
-        furiganaStatus: aiFurigana ? 'completed' : 'pending-local',
+        // Ghi theo cái ĐÃ LÀM, không theo cái được yêu cầu. Bản trước ghi
+        // 'completed' khi `aiFurigana` bật, nhưng cờ FREE_FIRST đã chặn lượt
+        // gọi trả tiền — nên chip Furigana xanh trong khi không có ruby nào.
+        // Trạng thái nói dối còn tệ hơn trạng thái xấu: sếp nhìn màn hình để
+        // quyết định.
+        furiganaStatus: duocGoiAi ? 'completed' : 'pending-local',
         wordTimingStatus: alignedCount > 0
             ? 'verified'
             : (segs.isNotEmpty ? 'estimated' : 'missing'));
