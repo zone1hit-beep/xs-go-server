@@ -3716,6 +3716,35 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   // NHẬN FURIGANA LÀM SẴN Ở MÁY KHÁC: `scripts/furigana_offline.py` (SudachiPy)
   // gắn `[漢字|かな]` miễn phí, ở đây chỉ tách token lại và GIỮ mốc karaoke
   // (mốc từng từ được chuyển sang token mới theo vị trí ký tự).
+  /// Đảm bảo MỘT video có việc dịch — dùng khi cần chứng nhận một video cụ thể
+  /// mà bộ xếp lịch gần-xong-trước chưa tới lượt.
+  ///
+  /// Áp ĐÚNG luật của cửa admin, không lỏng hơn một ly: nếu không, đây thành
+  /// đường vòng để đẩy video chưa đủ điều kiện vào hàng đợi.
+  ///
+  /// KHÔNG đổi thứ tự ưu tiên của bộ xếp lịch — chỉ thêm đúng một việc.
+  r.post('/worker/jobs/ensure', (Request req) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final vid = (b['videoId'] as num?)?.toInt();
+    if (vid == null) return bad('Thiếu videoId');
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    if (!db.videoHasRealSubs(vid)) {
+      return bad('Video chưa có phụ đề thật', extra: {'code': 'NO_SUBTITLES'});
+    }
+    final dangCo = db.videoJobDangSong(vid);
+    if (dangCo != null) {
+      return ok({'videoId': vid, 'jobId': dangCo['id'], 'created': false});
+    }
+    if (db.thieuBanDich(vid, locales: Db.kTiengDangBat).isEmpty) {
+      return bad('Video đã đủ các tiếng đang bật',
+          extra: {'code': 'ALREADY_TRANSLATED'});
+    }
+    final id = db.enqueueVideoJob(vid, priority: 10);
+    return ok({'videoId': vid, 'jobId': id, 'created': true});
+  });
+
   // ---- NGUỒN PHỤ ĐỀ CHẠY Ở MÁY NHÀ ----
   //
   // Fly bị YouTube chặn (`Sign in to confirm you're not a bot`, đo được 30/8

@@ -537,7 +537,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         # Giữ lease, claim tiếp, xong việc rồi mới trả tất cả về.
         giu.append(job_id)
         print(f'  (bỏ qua việc #{job_id} · video {vid})')
-        if len(giu) > 20:
+        if len(giu) > 60:
             _tra_lai(worker_id, giu)
             return f'BO_QUA (không thấy việc nào của video {chi_video})'
         ma, job = _api('/worker/jobs/claim', 'POST',
