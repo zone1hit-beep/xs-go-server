@@ -174,7 +174,24 @@ Future<void> main(List<String> args) async {
         stderr.writeln('[AUTO_ENQUEUE] lỗi: $e');
       }
     });
+    // TỰ XUẤT BẢN (§13) — chỉ khi cổng cứng ĐẠT.
+    //
+    // Đây là chỗ máy tự đưa bài ra trước mặt học viên, nên nó KHÔNG có chế độ
+    // "cứ publish đi": mọi lý do trượt đều chặn, kể cả "không đo được".
+    Timer.periodic(const Duration(minutes: 7), (_) {
+      try {
+        final n = db.tuXuatBan(gioiHan: 5);
+        if (n > 0) {
+          stdout.writeln('AUTO_PUBLISH {"so":$n,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
+      } catch (e) {
+        stderr.writeln('[AUTO_PUBLISH] lỗi: $e');
+      }
+    });
+
     stdout.writeln('Bộ xếp lịch dịch tự động: BẬT (5 phút/vòng, tối đa 20 việc)');
+    stdout.writeln('Zero-touch: tự xuất bản (7 phút/vòng, cổng cứng)');
   }
 
   final port = int.parse(env['PORT'] ?? '8091');

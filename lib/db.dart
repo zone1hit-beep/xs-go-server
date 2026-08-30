@@ -1834,6 +1834,33 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  /// TỰ XUẤT BẢN những video đã CHỜ DUYỆT và qua cổng cứng. Trả số vừa publish.
+  ///
+  /// Chỉ nhìn tới job ở `READY_FOR_REVIEW` — tức đã qua cổng hoàn thành của
+  /// máy chủ. Sạch thì publish; không sạch thì chuyển `needs_attention` kèm
+  /// ĐÚNG danh sách lý do, để sếp biết phải sửa gì thay vì mò.
+  ///
+  /// Không có chế độ "cứ publish đi": mọi lý do trượt đều chặn.
+  int tuXuatBan({int gioiHan = 10}) {
+    var n = 0;
+    final cho = _db.select(
+        "SELECT id, video_id FROM video_jobs WHERE status = 'READY_FOR_REVIEW' "
+        'ORDER BY id ASC LIMIT ?',
+        [gioiHan]);
+    for (final j in cho) {
+      final vid = j['video_id'] as int;
+      final r = congXuatBan(vid);
+      if (!r.ok) {
+        updateVideoStatus(vid,
+            status: 'needs_attention',
+            errorReason: 'Cổng xuất bản chưa đạt: ${r.thieu.join(', ')}');
+        continue;
+      }
+      if (publishVideoJob(j['id'] as int)) n++;
+    }
+    return n;
+  }
+
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///
   /// Không có dấu vết nghĩa là KHÔNG ĐO ĐƯỢC — và theo luật của sếp,

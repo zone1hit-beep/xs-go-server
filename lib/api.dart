@@ -3991,5 +3991,33 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     return ok({'ok': true});
   });
 
+  // TỰ TẠO PHỤ ĐỀ (§12 zero-touch, mắt xích đầu).
+  //
+  // Sếp chỉ thêm URL; video chưa có phụ đề THẬT thì máy chủ tự đi lấy — caption
+  // YouTube trước, bóc tiếng sau. `markSubsAttempt` ghi mốc đã thử nên video
+  // hỏng vĩnh viễn không chiếm đầu hàng của lượt sau.
+  //
+  // Đặt ở đây (không phải server.dart) vì `genSubtitles` là closure của
+  // `buildRouter`. Chạy THƯA hơn bộ xếp lịch dịch: mỗi lượt gọi ra ngoài
+  // YouTube, dồn dập là mời rate-limit.
+  if (_dichMienPhiTruoc()) {
+    Timer.periodic(const Duration(minutes: 11), (_) async {
+      try {
+        for (final v in db.videosMissingSubs(limit: 2)) {
+          final vid = v['id'] as int;
+          db.markSubsAttempt(vid);
+          final res = await genSubtitles(vid);
+          stdout.writeln('AUTO_SUBS {"videoId":$vid,"http":${res.statusCode},'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+          await Future.delayed(const Duration(seconds: 8));
+        }
+      } catch (e) {
+        stderr.writeln('[AUTO_SUBS] lỗi: $e');
+      }
+    });
+    stdout.writeln('Zero-touch: tự tạo phụ đề BẬT (11 phút/vòng, 2 video/lượt)');
+  }
+
+
   return r;
 }
