@@ -18,6 +18,7 @@ void main() {
       title: 'v', channel: 'c', level: 'N5', youtubeId: yt, official: true);
 
   _tuChuyenViecCu();
+  _nhanCuaChinhMinh();
 
   test('nhận diện được lỗi CHẶN NGUỒN, khác lỗi thường', () {
     expect(Db.laChanNguon("Sign in to confirm you're not a bot"), isTrue);
@@ -160,5 +161,22 @@ void _tuChuyenViecCu() {
     db.updateVideoStatus(v, status: 'failed', errorReason: 'not a bot');
     expect(db.chuyenViecBiChanSangLocal(), 0);
     db.dispose();
+  });
+}
+
+/// Nhãn do CHÍNH máy chủ ghi cũng phải được nhận diện.
+void _nhanCuaChinhMinh() {
+  test('SOURCE_UNAVAILABLE (nhãn của ta) → coi là chặn nguồn', () {
+    // Lỗi thật 30/8: bản vá F ghi lý do bằng câu tiếng Việt, không chứa chuỗi
+    // yt-dlp gốc, nên bộ chuyển việc tìm thấy 0 video. Mã tự chặn chính mình.
+    expect(
+        Db.laChanNguon(
+            'SOURCE_UNAVAILABLE: yt-dlp chạy xong nhưng không có tệp âm thanh'),
+        isTrue);
+  });
+
+  test('lý do hỏng thật vẫn KHÔNG bị coi là chặn', () {
+    expect(Db.laChanNguon('Video unavailable'), isFalse);
+    expect(Db.laChanNguon('Private video'), isFalse);
   });
 }

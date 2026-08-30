@@ -1875,6 +1875,14 @@ class Db {
   /// bot` cho MỌI video, cả đường caption lẫn đường tải audio.
   static bool laChanNguon(String loi) {
     final l = loi.toLowerCase();
+    // Nhãn do CHÍNH máy chủ ghi khi yt-dlp chạy xong mà không ra tệp nào.
+    // Ở production đó luôn là bị chặn IP — nhưng kể cả khi video hỏng thật thì
+    // vẫn nên đưa cho máy nhà thử MỘT lần: chỉ máy nhà mới phân biệt được dứt
+    // khoát, và nó báo `permanent` nếu đúng là hỏng.
+    //
+    // Bỏ sót chỗ này khiến bộ chuyển việc tìm thấy 0 video: lý do lỗi là câu
+    // tiếng Việt, không chứa chuỗi yt-dlp gốc nào.
+    if (l.contains('source_unavailable')) return true;
     return l.contains("not a bot") ||
         l.contains('sign in to confirm') ||
         l.contains('403') ||
