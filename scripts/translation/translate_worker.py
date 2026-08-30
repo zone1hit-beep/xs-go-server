@@ -52,18 +52,21 @@ CHINH_SACH = '20x7'
 # Nghỉ ngắn thì ĐỢI; nghỉ dài (hết lượt ngày) thì hoãn việc cho lượt sau.
 CHO_TOI_DA_GIAY = 180
 BO_KIEM = 'v1'
-NGON_NGU = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
+NGON_NGU = ['vi', 'my', 'ne', 'id']
 
-# ƯU TIÊN (sếp chốt 30/8/2026).
-#
-# Bốn tiếng CHÍNH là cổng hoàn thành production: đủ chúng là video lên CHỜ
-# DUYỆT được ngay, không phải đợi ba tiếng kia. Ba tiếng NỀN chỉ chạy bằng hạn
-# mức còn dư, và không được làm chậm bốn tiếng chính.
-#
-# Vì sao quan trọng: video 300 đã đủ vi/my/ne/id từ lâu nhưng vẫn bị giữ lại vì
-# `si` kẹt — trong khi học viên bốn thứ tiếng đó đã có thể học được rồi.
+# BỐN thứ tiếng production, sếp chốt 30/8/2026. KHÔNG có tiếng thứ năm.
 LOC_CHINH = ['vi', 'my', 'ne', 'id']
-LOC_NEN = ['si', 'bn', 'fil']
+
+# TẮT THEO LỆNH SẾP (DISABLED_BY_OWNER, 30/8/2026).
+#
+# Không phải "chạy nền", không phải "để dành quota dư", không phải P2. Ba thứ
+# tiếng này KHÔNG được dịch ở production dưới bất kỳ hình thức nào cho tới khi
+# sếp ra lệnh rõ ràng.
+#
+# Cố ý KHÔNG có cờ để bật lại: một công tắc "chỉ dùng khi được phép" là công
+# tắc sớm muộn có người gạt nhầm. Muốn bật thì phải sửa file này, và lúc đó có
+# diff để nhìn.
+LOC_TAT_THEO_LENH = ['si', 'bn', 'fil']
 
 # Cỡ lô cho BỐN tiếng chính, đo ngày 30/8/2026 chứ không suy từ 20×7:
 #   20×4 → model bỏ sót 2/20 câu (lệch ánh xạ) ⇒ TRƯỢT cổng §8
@@ -426,8 +429,7 @@ def _tra_lai(worker_id: str, giu: list[int]) -> None:
 
 
 def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
-                 so: R.So, chi_video: int | None = None,
-                 cho_nen: bool = False) -> str:
+                 so: R.So, chi_video: int | None = None) -> str:
     ma, job = _api('/worker/jobs/claim', 'POST',
                    {'workerId': worker_id, 'leaseSeconds': 1800})
     if ma == 204:
@@ -486,26 +488,18 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         if not tat_ca:
             break
 
-        # P0/P1: chỉ xin BỐN tiếng chính trước. Ba tiếng nền chỉ được đụng tới
-        # khi cửa sổ này không còn tiếng chính nào thiếu — và chỉ khi được bật
-        # rõ ràng (`--nen`).
+        # CHỈ bốn tiếng production. si/bn/fil bị tắt theo lệnh sếp — lọc ở đây
+        # là chốt chặn cuối: dù máy chủ có báo chúng còn thiếu, worker cũng
+        # không xin.
         cau = [{**c, 'missing': [l for l in c['missing'] if l in LOC_CHINH]}
                for c in tat_ca]
         cau = [c for c in cau if c['missing']][:CAU_MOI_LO_CHINH]
-        che_do = 'chính'
         if not cau:
-            if not cho_nen:
-                # Còn si/bn/fil thiếu nhưng chưa tới lượt chúng ⇒ bỏ qua cửa sổ
-                # này, đi tìm tiếng chính ở chỗ khác.
-                ket.extend(s['ord'] for s in src['sentences'])
-                sau_ord = max(s['ord'] for s in src['sentences'])
-                continue
-            cau = [{**c, 'missing': [l for l in c['missing'] if l in LOC_NEN]}
-                   for c in tat_ca]
-            cau = [c for c in cau if c['missing']]
-            che_do = 'nền'
-            if not cau:
-                break
+            # Cửa sổ này chỉ còn thiếu tiếng đã TẮT ⇒ coi như không có việc,
+            # bỏ qua và đi tìm tiếng chính ở chỗ khác.
+            ket.extend(s['ord'] for s in src['sentences'])
+            sau_ord = max(s['ord'] for s in src['sentences'])
+            continue
         lo += 1
         tach = {l: co_lo_cho_locale(n) for l, n in lan_hong.items() if n > 0}
         ra_map, ma_dung, mo_ta = dich_lo(cau, dieu_tiet, so, tach=tach)
@@ -589,7 +583,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         viet = kq.get('written', 0)
         tong_nop += viet
         print(f'    lô {lo}: ghi {viet} ô, '
-              f'bỏ qua {kq.get("skippedExisting", 0)} ô đã có [{che_do}]')
+              f'bỏ qua {kq.get("skippedExisting", 0)} ô đã có')
         if viet == 0:
             # Cửa sổ này không tiến thêm được ô nào ⇒ nhảy qua nó. Không nhảy
             # thì vòng sau lấy lại đúng chỗ này và lặp mãi.
@@ -625,9 +619,6 @@ def main() -> int:
     p.add_argument('--max-jobs', type=int, default=1,
                    help='trần số việc mỗi lượt chạy — bậc thang §15: 1 → 3 → 10')
     p.add_argument('--worker-id', default=os.environ.get('XSGO_WORKER_ID', 'mac-nha-1'))
-    p.add_argument('--nen', action='store_true',
-                   help='cho phép dịch si/bn/fil bằng hạn mức còn dư (P2). '
-                        'Mặc định TẮT: bốn tiếng chính đi trước.')
     p.add_argument('--video', type=int, default=None,
                    help='chỉ làm đúng video này; việc của video khác được giữ '
                         'lease rồi trả lại hàng đợi sau')
@@ -643,7 +634,7 @@ def main() -> int:
     for i in range(a.max_jobs):
         print(f'[{i + 1}/{a.max_jobs}]')
         kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so,
-                          chi_video=a.video, cho_nen=a.nen)
+                          chi_video=a.video)
         print(f'  → {kq}')
         if (kq.startswith(('CHO_HAN_MUC', 'CON_KET', 'HOAN', 'BO_QUA'))
                 or kq in ('HANG_DOI_RONG', 'THU_KHAN')):

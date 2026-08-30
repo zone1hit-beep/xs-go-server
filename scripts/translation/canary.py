@@ -230,7 +230,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--provider', required=True)
     ap.add_argument('--model', required=True)
-    ap.add_argument('--locales', default='vi,my,ne,id,si,bn,fil')
+    # Mặc định BỐN tiếng production. si/bn/fil bị sếp tắt (30/8/2026), kể cả
+    # cho canary bóng — "không shadow production translation".
+    ap.add_argument('--locales', default='vi,my,ne,id')
     ap.add_argument('--n', type=int, default=20)
     ap.add_argument('--lo', type=int, default=10)
     ap.add_argument('--ngan-sach', type=int, default=4)

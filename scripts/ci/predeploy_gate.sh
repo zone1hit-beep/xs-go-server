@@ -73,7 +73,8 @@ fi
 
 MUC "7. Test của worker (bộ kiểm đã chứng nhận)"
 for t in test_validators.py test_worker.py test_router.py \
-         test_cost_guard.py test_locale_isolate.py; do
+         test_cost_guard.py test_locale_isolate.py \
+         test_locale_disabled.py; do
   if python3 "scripts/translation/$t" >/dev/null 2>&1; then
     DAT "$t"
   else
