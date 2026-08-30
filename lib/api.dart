@@ -3286,7 +3286,14 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // `aiFurigana: false` → bỏ hẳn lượt gọi model chính (Opus, đắt): máy ở nhà
     // gắn furigana bằng SudachiPy miễn phí rồi đẩy lên qua route
     // `/admin/videos/<id>/furigana` (scripts/furigana_offline.py).
-    final withFuri = aiFurigana ? await ai.furigana(jp) : jp;
+    // Furigana bằng model chính là lượt gọi TRẢ TIỀN. `PAID_ALLOWED=false`
+    // nghĩa là nó cũng phải tắt, không riêng phần dịch — trước đây chỉ
+    // phần dịch bị chặn, nên mỗi lần tạo phụ đề vẫn gọi Claude một lượt.
+    //
+    // Tắt thì câu để trơn (không ruby); máy nhà gắn furigana offline bằng
+    // SudachiPy rồi đẩy lên qua `/admin/videos/<id>/furigana`.
+    final duocGoiAi = aiFurigana && !_dichMienPhiTruoc();
+    final withFuri = duocGoiAi ? await ai.furigana(jp) : jp;
     // Dịch NHANH phần ĐẦU (mở xem ngay); phần còn lại dịch TRỌN VIDEO ở nền
     // ngay trên máy chủ (không phụ thuộc app còn mở hay không).
     // `serverTranslate: false` → worker (máy nhà) đã dịch bằng Ollama và sẽ đẩy
@@ -3449,12 +3456,31 @@ Router buildRouter(Db db, Ai ai, Asr asr,
                     'có vẫn được giữ nguyên. Vui lòng thử lại sau.',
             code: 502);
       }
+      if (audio == null) {
+        // yt-dlp thoát 0 nhưng KHÔNG sinh tệp nào — hay gặp khi YouTube trả
+        // trang "video unavailable"/consent cho IP trung tâm dữ liệu, hoặc
+        // video không có định dạng chỉ-âm-thanh.
+        //
+        // Trước đây chỗ dưới là `asr.transcribe(audio!, …)`: dấu `!` ném
+        // `Null check operator used on a null value`, không catch nào bắt, nên
+        // middleware trả 500 "Lỗi máy chủ". 500 sai ở hai mặt — máy chủ vẫn
+        // chạy tốt, và sếp không biết phải làm gì. Đây là sự cố sếp báo 30/8.
+        db.updateVideoStatus(vid,
+            status: 'failed',
+            errorReason: 'SOURCE_UNAVAILABLE: yt-dlp chạy xong nhưng không có '
+                'tệp âm thanh nào (YouTube có thể đang chặn, hoặc video không '
+                'còn khả dụng).');
+        return bad(
+            'Video này hiện không lấy được phụ đề. Dữ liệu cũ vẫn giữ nguyên '
+            '— hệ thống sẽ thử lại sau.',
+            code: 502);
+      }
       try {
-        segs = await asr.transcribe(audio!, lang: 'ja');
+        segs = await asr.transcribe(audio, lang: 'ja');
         source = 'whisper';
       } finally {
         try {
-          audio?.parent.deleteSync(recursive: true);
+          audio.parent.deleteSync(recursive: true);
         } catch (_) {}
       }
     }
