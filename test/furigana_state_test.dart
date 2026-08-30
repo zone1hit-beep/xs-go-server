@@ -130,9 +130,10 @@ void main() {
     // So SỐ TOKEN và mặt chữ, không so nguyên chuỗi JSON: lượt hai bổ sung mốc
     // thời gian (`tMs`) cho từng token — đó là làm giàu dữ liệu, không phải
     // nhân đôi. Assertion so nguyên chuỗi bắt nhầm chính hành vi đúng.
-    List<String> mat(Map<String, dynamic> r) => [
-          for (final t in jsonDecode(r['tokens_json'] as String) as List)
-            '${(t as Map)['surface']}|${t['reading'] ?? ''}'
+    List<String> mat(List<Map<String, dynamic>> rows) => [
+          for (final r in rows)
+            for (final t in jsonDecode(r['tokens_json'] as String) as List)
+              '${(t as Map)['surface']}|${t['reading'] ?? ''}'
         ];
     expect(mat(sau2), mat(sau1), reason: 'token và cách đọc không đổi');
   });
