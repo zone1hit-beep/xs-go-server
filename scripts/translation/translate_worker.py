@@ -78,6 +78,39 @@ def _api(duong: str, method: str = 'GET', than: dict | None = None) -> tuple[int
             return e.code, {'error': raw[:200].decode('utf-8', 'replace')}
 
 
+def chia_vua_tran(cau: list[dict], loc: list[str], tran: int) -> list[list[dict]]:
+    """Chia lô sao cho MỖI mẻ vừa trần token/phút.
+
+    Vì sao cần (sự cố 30/8, video 300): bộ điều tiết xin phép theo ƯỚC TÍNH
+    token cho cả 7 tiếng. Với câu dài, ước tính một lô 20 câu là ~7.700 token,
+    trong khi trần Groq free là 8.000/phút × biên 0.85 = 6.800. Điều kiện
+    `ước tính ≤ trần` KHÔNG BAO GIỜ thoả, dù cửa sổ rỗng — bộ điều tiết chờ
+    300 giây rồi báo "hết hạn mức", trong khi tài khoản còn 762/1000 lượt.
+
+    Đo trên video 300: 2/47 lô rơi vào cảnh đó. Lô nào cũng đủ để chặn đứng cả
+    video, vì worker dừng ngay tại lô đầu tiên không xin được.
+
+    Lô quá to thì phải CHIA NHỎ, không phải bỏ cuộc. Trả danh sách các mẻ; mẻ
+    một-câu-vẫn-quá-to thì vẫn trả (chỗ gọi tự quyết), vì chia nữa là vô nghĩa.
+    """
+    if not cau:
+        return []
+    ra: list[list[dict]] = []
+    con = list(cau)
+    while con:
+        n = len(con)
+        while n > 1:
+            vao, out = batch.uoc_token(con[:n], loc)
+            if vao + out <= tran:
+                break
+            # Giảm theo tỉ lệ thay vì bớt từng câu: câu dài gấp đôi thì phải
+            # bớt gấp đôi, dò từng câu một là tốn vòng lặp vô ích.
+            n = max(1, min(n - 1, int(n * tran / max(1, vao + out))))
+        ra.append(con[:n])
+        con = con[n:]
+    return ra
+
+
 def _nhom_theo_nha(so: R.So, locales: list[str]) -> dict[tuple, list[str]]:
     """Gom các thứ tiếng theo nhà cung cấp mà bộ chọn chỉ định.
 
@@ -108,6 +141,18 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
     r = so.lay(p, m) or {}
     bp = r.get('batch_policy') or {}
     vao, ra_uoc = batch.uoc_token(cau, loc)
+    tran = int((dieu_tiet.q.tpm or 8000) * dieu_tiet.bien)
+    if p == 'groq' and vao + ra_uoc > tran and len(cau) > 1:
+        # Lô quá to so với trần token/phút ⇒ CHIA NHỎ, không báo hết hạn mức.
+        # Đây là chỗ sự cố 30/8 dừng cả video 300.
+        gop: dict[str, dict[str, str]] = {}
+        for me in chia_vua_tran(cau, loc, tran):
+            out, ma, ct = _goi_mot_nha(so, p, m, me, loc, dieu_tiet)
+            if ma:
+                # Đã ghi được mẻ nào thì giữ mẻ đó; phần còn lại để vòng sau.
+                return (gop, ma, ct) if not gop else (gop, None, '')
+            gop.update(out)
+        return gop, None, ''
     if p == 'groq' and not dieu_tiet.xin_phep(vao + ra_uoc):
         return {}, 'HET_QUOTA', f'{p}/{m}: ngan sach token can'
     max_tok = bp.get('max_tokens') or dieu_tiet.max_tokens_cho_phep(vao)

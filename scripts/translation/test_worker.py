@@ -113,5 +113,45 @@ _src_lv = inspect.getsource(w.lam_mot_viec)
 kt('nhanh het-han-muc so bang MA, khong bang chuoi co tien to',
    "ma_dung == 'HET_QUOTA'" in _src_lv)
 
+
+# ---- SU CO 30/8 phan 2: "HET_QUOTA" ma tai khoan con 762/1000 luot ----
+#
+# Bo dieu tiet xin phep theo UOC TINH token cho ca 7 tieng. Voi cau dai, uoc
+# tinh mot lo 20 cau la ~7.700 token, con tran Groq free la 8.000/phut x bien
+# 0.85 = 6.800. Dieu kien `uoc tinh <= tran` KHONG BAO GIO thoa, du cua so
+# rong - no cho 300 giay roi bao "het han muc".
+#
+# Do tren video 300: 2/47 lo roi vao canh do, va chi mot lo cung du chan dung
+# ca video vi worker dung ngay tai lo dau tien khong xin duoc.
+print('\nlo qua to thi CHIA, khong bao het han muc')
+
+import batch as _b  # noqa: E402
+_LOC = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
+_TRAN = 6800
+
+def _qua_to(me):
+    v, o = _b.uoc_token(me, _LOC)
+    return v + o > _TRAN
+
+_dai = [{'jp': '今日は朝から雨が降っていて、電車が遅れたので会議に遅刻しました。' * 2}] * 20
+_mes = w.chia_vua_tran(_dai, _LOC, _TRAN)
+kt('lo cau dai bi chia nho', len(_mes) > 1, len(_mes))
+kt('khong me nao con vuot tran',
+   not any(_qua_to(m) for m in _mes if len(m) > 1))
+kt('khong mat cau nao khi chia',
+   sum(len(m) for m in _mes) == 20, sum(len(m) for m in _mes))
+
+_ngan = [{'jp': 'はい。'}] * 20
+kt('lo cau ngan van di MOT me (khong chia thua)',
+   len(w.chia_vua_tran(_ngan, _LOC, _TRAN)) == 1)
+
+kt('lo rong tra ve rong', w.chia_vua_tran([], _LOC, _TRAN) == [])
+kt('mot cau qua to van tra ve, khong lap vo han',
+   len(w.chia_vua_tran([{'jp': 'あ' * 5000}], _LOC, _TRAN)) == 1)
+
+_src_g = __import__('inspect').getsource(w._goi_mot_nha)
+kt('nhanh chia lo nam TRUOC nhanh bao het han muc',
+   _src_g.index('chia_vua_tran') < _src_g.index("return {}, 'HET_QUOTA'"))
+
 print(f'\n  {"tất cả test ĐẠT" if not so_loi else str(so_loi) + " test TRƯỢT"}\n')
 raise SystemExit(1 if so_loi else 0)
