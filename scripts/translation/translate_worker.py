@@ -582,6 +582,9 @@ def main() -> int:
     p.add_argument('--max-jobs', type=int, default=1,
                    help='trần số việc mỗi lượt chạy — bậc thang §15: 1 → 3 → 10')
     p.add_argument('--worker-id', default=os.environ.get('XSGO_WORKER_ID', 'mac-nha-1'))
+    p.add_argument('--video', type=int, default=None,
+                   help='chỉ làm đúng video này; việc của video khác được giữ '
+                        'lease rồi trả lại hàng đợi sau')
     p.add_argument('--dry-run', action='store_true',
                    help='dịch và kiểm, KHÔNG nộp — dùng để soi trước khi mở van')
     a = p.parse_args()
