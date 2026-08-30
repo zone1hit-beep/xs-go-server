@@ -115,5 +115,30 @@ s2.dat('b', 'm2', 'gia lap', cooldown_until=0)
 kt('nha bi TAT vi tin hieu tinh tien thi khong tu quay lai',
    RT.chon(s2, 'vi') is None)
 
+
+# ---- LOI 30/8 phan 5: nghi 1 GIAY ma van bo ve ----
+#
+# Sau khi sua chuyen "nghi 1 tieng", con lai: he moi nha dang nghi la worker bo
+# ve va hoan ca viec - nen moi luot chay chi dich duoc DUNG MOT me roi dung, du
+# chi can doi mot nhip. Nghi nghia la DOI.
+print('\nnghi ngan thi doi, khong bo ve')
+
+s = so_moi()
+cn(s, 'a', 'm1', ['vi'], batch_policy={'sentences': 20, 'units': 140})
+kt('dang ranh -> cho 0 giay', RT.cho_bao_lau(s, ['vi']) == 0.0)
+
+RT.ghi_429(s, 'a', 'm1', nghi_giay=5)
+cho = RT.cho_bao_lau(s, ['vi'])
+kt('dang nghi -> cho ra so giay con lai', cho is not None and 0 < cho <= 6, cho)
+
+kt('tieng khong ai ho tro -> None (cho cung vo ich)',
+   RT.cho_bao_lau(s, ['my']) is None)
+
+s2 = so_moi()
+cn(s2, 'b', 'm2', ['vi'], batch_policy={'sentences': 20, 'units': 140})
+RT.ghi_mui_tra_tien(s2, 'b', 'm2', 'HTTP 402')
+kt('nha bi TAT vi tin hieu tinh tien -> None, khong phai "doi"',
+   RT.cho_bao_lau(s2, ['vi']) is None)
+
 print(f'\n  {"tất cả test ĐẠT" if not so_loi else f"{so_loi} TRƯỢT"}\n')
 raise SystemExit(1 if so_loi else 0)

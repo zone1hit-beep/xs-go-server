@@ -49,6 +49,8 @@ from rate_limiter import DieuTietToken, TranQuota  # noqa: E402
 from validators import kiem  # noqa: E402
 
 CHINH_SACH = '20x7'
+# Nghỉ ngắn thì ĐỢI; nghỉ dài (hết lượt ngày) thì hoãn việc cho lượt sau.
+CHO_TOI_DA_GIAY = 180
 BO_KIEM = 'v1'
 NGON_NGU = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
 
@@ -198,6 +200,15 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
     so = so or R.So()
     can = sorted({l for c in cau for l in c['missing']})
     nhom = _nhom_theo_nha(so, can)
+    if not nhom:
+        # Mọi nhà đang NGHỈ ⇒ đợi, đừng bỏ về. Nghỉ vì chạm trần token/phút chỉ
+        # vài giây; bỏ về nghĩa là mỗi lượt chạy chỉ dịch được một mẻ.
+        cho = RT.cho_bao_lau(so, can)
+        if cho is not None and 0 < cho <= CHO_TOI_DA_GIAY:
+            print(f'    (mọi nhà đang nghỉ, đợi {cho:.0f}s rồi chạy tiếp)')
+            time.sleep(cho + 1)
+            so.nap()
+            nhom = _nhom_theo_nha(so, can)
     if not nhom:
         # §16: het sach nha mien phi => xep vao hang cho, KHONG roi sang tra tien.
         return {}, 'HET_QUOTA', 'khong con nha mien phi nao dung duoc'

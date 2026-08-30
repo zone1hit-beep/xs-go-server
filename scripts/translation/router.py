@@ -83,6 +83,40 @@ def ghi_mui_tra_tien(so: R.So, p: str, m: str, ly_do: str) -> None:
     so.luu()
 
 
+def cho_bao_lau(so: R.So, locales: list[str]) -> float | None:
+    """Bao lâu nữa thì có nhà dùng được cho các tiếng này.
+
+    `0` = có ngay. `None` = không có ai, chờ cũng vô ích (chưa chứng nhận, bị
+    tắt, hoặc không hỗ trợ tiếng đó).
+
+    Vì sao cần: nghỉ vì chạm trần token/PHÚT chỉ vài giây. Bản trước, hễ mọi
+    nhà đang nghỉ là worker bỏ về ngay và hoãn cả việc — nên mỗi lượt chạy chỉ
+    dịch được đúng MỘT mẻ rồi dừng, dù chỉ cần đợi một nhịp. Nghỉ nghĩa là
+    ĐỢI, không phải bỏ cuộc.
+    """
+    now = _now()
+    som_nhat: float | None = None
+    for l in locales:
+        if so.dung_duoc(l):
+            return 0.0
+        tot = None
+        for r in so.ban_ghi.values():
+            if (not r['enabled'] or not r['free_only']
+                    or r['certification_status'] not in R.DUOC_DUNG
+                    or l not in (r['allowed_locales'] or [])
+                    or r['quota_state'] == 'DISABLED'):
+                continue
+            cho = max(0, r['cooldown_until'] - now)
+            tot = cho if tot is None else min(tot, cho)
+        if tot is not None:
+            som_nhat = tot if som_nhat is None else min(som_nhat, tot)
+    return som_nhat
+
+
+def _now() -> int:
+    return int(time.time())
+
+
 def bo_con_lai(so: R.So, locale: str) -> list[dict]:
     """Danh sách nhà còn dùng được cho tiếng này, đã xếp hạng — để thử lại có
     chọn lọc (§15) qua nhà khác thay vì dịch lại toàn bộ."""
