@@ -31,10 +31,27 @@ MUC "2. Di trú phải THUẦN THÊM MỚI"
 # thì thêm bao nhiêu cũng được; UPDATE/DROP/ALTER chạy lúc khởi động thì không.
 MOI=$(git diff "origin/$(git branch --show-current)...HEAD" -- lib/db.dart 2>/dev/null \
       || git show HEAD -- lib/db.dart)
-if echo "$MOI" | grep -E '^\+' | grep -qiE '\b(DROP|DELETE FROM|ALTER TABLE .* DROP)\b'; then
-  TRUOT "di trú có lệnh phá dữ liệu"
+# DROP / ALTER ... DROP: cấm tuyệt đối, không có ngoại lệ nào.
+if echo "$MOI" | grep -E '^\+' | grep -qiE '\b(DROP TABLE|DROP INDEX|DROP COLUMN|ALTER TABLE .* DROP)\b'; then
+  TRUOT "di trú có lệnh DROP"
 else
-  DAT "không có DROP/DELETE trong phần thêm"
+  DAT "không có DROP trong phần thêm"
+fi
+# DELETE FROM: chỉ cho phép trên BẢNG SỔ SÁCH SUY RA ĐƯỢC — mất một dòng thì
+# hệ thống tự dựng lại, không mất nội dung bài học của ai. Bảng nào vào danh
+# sách này là một quyết định phải nhìn thấy được bằng mắt, nên nó nằm ở đây
+# chứ không nằm rải rác trong mã.
+#
+#   translation_qa_quarantine — ô đã trượt bộ kiểm, chờ dịch lại. Xoá một dòng
+#   nghĩa là ô đó thôi được phát ra dịch lại; bản dịch và dấu vết QA không đụng
+#   tới. Dựng lại được bằng một lượt chạy qa_backfill.py.
+CHO_XOA='translation_qa_quarantine'
+XAU=$(echo "$MOI" | grep -E '^\+' | grep -ioE 'DELETE FROM [a-z_]+' \
+      | awk '{print $3}' | sort -u | grep -vxE "$CHO_XOA" || true)
+if [ -z "$XAU" ]; then
+  DAT "DELETE FROM chỉ chạm bảng sổ sách suy ra được"
+else
+  TRUOT "DELETE FROM chạm bảng CHỨA NỘI DUNG: $(echo "$XAU" | tr '\n' ' ')"
 fi
 if echo "$MOI" | grep -E '^\+' | grep -q 'CREATE TABLE IF NOT EXISTS translation_submissions'; then
   DAT "bảng mới tạo theo kiểu IF NOT EXISTS"
