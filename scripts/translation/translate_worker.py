@@ -379,6 +379,8 @@ def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
     lệch — RAMP 1 đã chứng minh.
     """
     thieu_sau = dem_o_thieu(job_id, worker_id)
+    if thieu_truoc is None or thieu_sau is None:
+        return f'{ket_qua} · TIẾN ĐỘ THẬT: KHÔNG ĐO ĐƯỢC (đọc /source lỗi)'
     truoc_t, sau_t = sum(thieu_truoc.values()), sum(thieu_sau.values())
     return (f'{ket_qua} · TIẾN ĐỘ THẬT: {truoc_t} → {sau_t} '
             f'(giảm {truoc_t - sau_t} ô) {thieu_sau}')
@@ -414,7 +416,7 @@ def op_id_cua(nop: list[dict], validator_version: str,
     return hashlib.sha256(than.encode('utf-8')).hexdigest()[:32]
 
 
-def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int]:
+def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
     """Đếm ô còn thiếu ở các tiếng ĐANG BẬT, đọc thẳng từ máy chủ.
 
     Đây là NGUỒN SỰ THẬT về tiến độ. Con số `written` máy chủ trả về chỉ là
@@ -427,7 +429,11 @@ def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int]:
         q = f'?workerId={worker_id}' + (f'&afterOrd={sau}' if sau is not None else '')
         ma, src = _api(f'/worker/video-jobs/{job_id}/source{q}')
         if ma != 200:
-            return dem            # đọc không được thì đừng bịa số
+            # KHÔNG trả số cụt. Trả về dở dang trông y hệt "đã đếm xong", và
+            # một lần đọc hỏng giữa chừng sẽ báo 0 ô thiếu — đúng cái bẫy đã
+            # làm hỏng công cụ đo trước đó. Không đo được thì nói là không đo
+            # được.
+            return None
         ds = src.get('sentences') or []
         if not ds:
             break
@@ -548,7 +554,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # NGUỒN SỰ THẬT về tiến độ là /source, không phải bộ đếm của worker.
     thieu_truoc = dem_o_thieu(job_id, worker_id)
     print(f'    còn thiếu trước khi chạy: {thieu_truoc} '
-          f'(tổng {sum(thieu_truoc.values())})')
+          f'(tổng {sum(thieu_truoc.values())})' if thieu_truoc is not None
+          else '    còn thiếu trước khi chạy: KHÔNG ĐO ĐƯỢC')
     tong_nop = tong_truot = 0
     lo = 0
     # Con trỏ đi tiếp khi một cửa sổ bị KẸT.

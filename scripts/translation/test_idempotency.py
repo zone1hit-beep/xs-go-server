@@ -103,5 +103,13 @@ print('\nH. tien do that lay tu /source, khong tu bo dem worker')
 kt('co ham dem o con thieu', hasattr(w, 'dem_o_thieu'))
 kt('co so sanh truoc/sau', 'thieu_truoc' in _nhanh and 'thieu_sau' in _nhanh)
 
+
+print('\nI. bo dem KHONG duoc tra so cut khi doc loi')
+_dem = __import__('inspect').getsource(w.dem_o_thieu)
+kt('doc loi thi tra None, khong tra dict do dang',
+   'return None' in _dem and 'return dem  ' not in _dem)
+_bao = __import__('inspect').getsource(w._bao_tien_do)
+kt('khong do duoc thi NOI la khong do duoc', 'KHÔNG ĐO ĐƯỢC' in _bao)
+
 print(f'\n  {"tat ca test DAT" if not so_loi else f"{so_loi} TRUOT"}\n')
 raise SystemExit(1 if so_loi else 0)
