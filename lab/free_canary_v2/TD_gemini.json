@@ -1,0 +1,53 @@
+{
+ "luc": 1788098672,
+ "ket_qua": [
+  {
+   "p": "gemini",
+   "m": "gemini-3.5-flash-lite",
+   "ly_do": "bậc lite mới nhất còn gọi được bằng khoá này; bể 20 lượt/ngày riêng",
+   "nhom": "free_tier",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Chào các bạn, xin chào mọi người.\",\"id\":\"Halo semuanya, selamat siang.\"}}]",
+   "ms": 1182,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "gemini",
+   "m": "gemini-3.1-flash-lite",
+   "ly_do": "bể 20 lượt/ngày RIÊNG — cộng thêm chứ không chia với 3.5",
+   "nhom": "free_tier",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Chào mọi người, xin chào.\",\"id\":\"Halo semuanya, selamat siang.\"}}]",
+   "ms": 2042,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "gemini",
+   "m": "gemini-flash-lite-latest",
+   "ly_do": "bí danh `latest` tính là model riêng ở phía hạn mức ⇒ thêm 20 lượt/ngày nữa",
+   "nhom": "free_tier",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Vâng, xin chào tất cả mọi người.\",\"id\":\"Halo semuanya, selamat siang.\"}}]",
+   "ms": 1128,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "gemini",
+   "m": "gemma-4-26b-a4b-it",
+   "ly_do": "Gemma chạy trên hạ tầng Gemini, bể hạn mức tách khỏi gemini-*",
+   "nhom": "free_tier",
+   "loai": "ECHO_TEMPLATE",
+   "http": 200,
+   "chi_tiet": "trả lại nguyên khuôn mẫu trong prompt, không dịch: *   Source text: \"はい皆さん、こんにちは。\" (Japanese)     *   Target languages: Vietnamese (vi), Indonesian (id).     *   Output format: JSON array of objects wi",
+   "ms": 9342,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  }
+ ]
+}

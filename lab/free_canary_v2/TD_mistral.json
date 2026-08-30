@@ -1,0 +1,23 @@
+{
+ "luc": 1788098682,
+ "ket_qua": [
+  {
+   "p": "mistral",
+   "m": "ministral-8b-latest",
+   "ly_do": "rẻ token hơn mistral-small đã đạt cổng ⇒ lô to hơn trong cùng trần token/phút",
+   "nhom": "thong_luong",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "```json [     {         \"id\": \"t1\",         \"t\": {             \"vi\": \"Chào mọi người, xin chào!\",             \"id\": \"Halo semua, selamat pagi!\"         }     } ] ```",
+   "ms": 1028,
+   "han_muc": {
+    "x-ratelimit-limit-tokens-minute": "625000",
+    "x-ratelimit-remaining-tokens-minute": "624901",
+    "x-ratelimit-tokens-query-cost": "99",
+    "x-ratelimit-limit-req-minute": "188",
+    "x-ratelimit-remaining-req-minute": "187"
+   },
+   "tran_token_da_ha": null
+  }
+ ]
+}

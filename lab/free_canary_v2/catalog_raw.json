@@ -1,0 +1,775 @@
+{
+ "nvidia": {
+  "van_tay_khoa": "len=70 sha256[:8]=af0ca733",
+  "http": 200,
+  "so_model": 83,
+  "model": [
+   "01-ai/yi-large",
+   "adept/fuyu-8b",
+   "ai21labs/jamba-1.5-large-instruct",
+   "aisingapore/sea-lion-7b-instruct",
+   "bigcode/starcoder2-15b",
+   "databricks/dbrx-instruct",
+   "deepseek-ai/deepseek-coder-6.7b-instruct",
+   "deepseek-ai/deepseek-v4-flash-0731",
+   "deepseek-ai/deepseek-v4-pro-0813",
+   "google/codegemma-1.1-7b",
+   "google/codegemma-7b",
+   "google/deplot",
+   "google/diffusiongemma-26b-a4b-it",
+   "google/gemma-2b",
+   "google/gemma-3-12b-it",
+   "google/gemma-3-4b-it",
+   "google/gemma-4-31b-it",
+   "google/recurrentgemma-2b",
+   "ibm/granite-3.0-3b-a800m-instruct",
+   "ibm/granite-3.0-8b-instruct",
+   "ibm/granite-34b-code-instruct",
+   "ibm/granite-8b-code-instruct",
+   "meta/codellama-70b",
+   "meta/llama-3.2-11b-vision-instruct",
+   "meta/llama-3.2-90b-vision-instruct",
+   "meta/llama-guard-4-12b",
+   "meta/llama2-70b",
+   "meta/muse-glimmer-30b",
+   "microsoft/kosmos-2",
+   "microsoft/phi-3-vision-128k-instruct",
+   "microsoft/phi-3.5-moe-instruct",
+   "minimaxai/minimax-m3",
+   "mistralai/codestral-22b-instruct-v0.1",
+   "mistralai/mistral-7b-instruct-v0.3",
+   "mistralai/mistral-large",
+   "mistralai/mistral-large-2-instruct",
+   "mistralai/mistral-nemotron",
+   "mistralai/mixtral-8x22b-v0.1",
+   "moonshotai/kimi-k2.6",
+   "moonshotai/kimi-k3",
+   "nv-mistralai/mistral-nemo-12b-instruct",
+   "nvidia/ai-synthetic-video-detector",
+   "nvidia/cosmos-reason2-8b",
+   "nvidia/embed-qa-4",
+   "nvidia/ising-calibration-1.5-31b",
+   "nvidia/llama-3.1-nemoguard-8b-content-safety",
+   "nvidia/llama-3.1-nemoguard-8b-topic-control",
+   "nvidia/llama-3.1-nemotron-51b-instruct",
+   "nvidia/llama-3.1-nemotron-70b-instruct",
+   "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+   "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+   "nvidia/llama-3.2-nemoretriever-1b-vlm-embed-v1",
+   "nvidia/llama-3.2-nv-embedqa-1b-v1",
+   "nvidia/llama-nemotron-embed-vl-1b-v2",
+   "nvidia/llama3-chatqa-1.5-70b",
+   "nvidia/mistral-nemo-minitron-8b-8k-instruct",
+   "nvidia/nemotron-3-embed-1b",
+   "nvidia/nemotron-3-nano-30b-a3b",
+   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "nvidia/nemotron-3-super-120b-a12b",
+   "nvidia/nemotron-3-ultra-550b-a55b",
+   "nvidia/nemotron-3.5-content-safety",
+   "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "nvidia/nemotron-4-340b-instruct",
+   "nvidia/nemotron-4-340b-reward",
+   "nvidia/nemotron-nano-3-30b-a3b",
+   "nvidia/nemotron-parse",
+   "nvidia/neva-22b",
+   "nvidia/nv-embedqa-mistral-7b-v2",
+   "nvidia/nvclip",
+   "nvidia/riva-translate-4b-instruct",
+   "nvidia/riva-translate-4b-instruct-v1.1",
+   "nvidia/riva-translate-4b-instruct-v2",
+   "nvidia/vila",
+   "openai/gpt-oss-120b",
+   "openai/gpt-oss-20b",
+   "poolside/laguna-xs-2.1",
+   "snowflake/arctic-embed-l",
+   "writer/palmyra-creative-122b",
+   "writer/palmyra-fin-70b-32k",
+   "writer/palmyra-med-70b",
+   "writer/palmyra-med-70b-32k",
+   "zyphra/zamba2-7b-instruct"
+  ]
+ },
+ "gemini": {
+  "van_tay_khoa": "len=53 sha256[:8]=76cc17b4",
+  "http": 200,
+  "so_model": 53,
+  "model": [
+   {
+    "id": "gemini-2.5-flash",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-2.5-pro",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-2.5-flash-preview-tts",
+    "ho_tro": [
+     "countTokens",
+     "generateContent"
+    ],
+    "in_tok": 8192,
+    "out_tok": 16384
+   },
+   {
+    "id": "gemini-2.5-pro-preview-tts",
+    "ho_tro": [
+     "countTokens",
+     "generateContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 8192,
+    "out_tok": 16384
+   },
+   {
+    "id": "gemma-4-26b-a4b-it",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 262144,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemma-4-31b-it",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 262144,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemini-flash-latest",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-flash-lite-latest",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-pro-latest",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-2.5-flash-lite",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-2.5-flash-image",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 32768,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemini-3-flash-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-pro-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-pro-preview-customtools",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-flash-lite-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-flash-lite",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3-pro-image-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 131072,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemini-3-pro-image",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 131072,
+    "out_tok": 32768
+   },
+   {
+    "id": "nano-banana-pro-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 131072,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemini-3.1-flash-image-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 65536,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-flash-image",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 65536,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-flash-lite-image",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 65536,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.5-flash",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.5-flash-lite",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-omni-flash-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-omni-1.1-flash",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.5-transcribe",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 98304,
+    "out_tok": 32768
+   },
+   {
+    "id": "gemini-3.6-flash",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.7-flash",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "lyria-3-clip-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "lyria-3-pro-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 1048576,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-3.1-flash-tts-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "batchGenerateContent"
+    ],
+    "in_tok": 8192,
+    "out_tok": 16384
+   },
+   {
+    "id": "gemini-robotics-er-1.6-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-robotics-er-2-preview",
+    "ho_tro": [
+     "generateContent",
+     "countTokens",
+     "createCachedContent",
+     "batchGenerateContent"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "gemini-2.5-computer-use-preview-10-2025",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "antigravity-preview-05-2026",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "deep-research-max-preview-04-2026",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "deep-research-preview-04-2026",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   },
+   {
+    "id": "deep-research-pro-preview-12-2025",
+    "ho_tro": [
+     "generateContent",
+     "countTokens"
+    ],
+    "in_tok": 131072,
+    "out_tok": 65536
+   }
+  ]
+ },
+ "mistral": {
+  "van_tay_khoa": "len=32 sha256[:8]=c529bc44",
+  "http": 200,
+  "so_model": 54,
+  "model": [
+   "codestral-2508",
+   "codestral-embed",
+   "codestral-embed-2505",
+   "codestral-latest",
+   "devstral-2512",
+   "devstral-latest",
+   "devstral-medium-latest",
+   "labs-leanstral-1-5",
+   "labs-leanstral-1-5-1",
+   "magistral-medium-latest",
+   "magistral-small-latest",
+   "ministral-14b-2512",
+   "ministral-14b-latest",
+   "ministral-3b-2512",
+   "ministral-3b-latest",
+   "ministral-8b-2512",
+   "ministral-8b-latest",
+   "mistral-code-agent-latest",
+   "mistral-code-fim-latest",
+   "mistral-code-latest",
+   "mistral-embed",
+   "mistral-embed-2312",
+   "mistral-large-2512",
+   "mistral-large-latest",
+   "mistral-medium",
+   "mistral-medium-2505",
+   "mistral-medium-2508",
+   "mistral-medium-2604",
+   "mistral-medium-3",
+   "mistral-medium-3-5",
+   "mistral-medium-3.5",
+   "mistral-medium-latest",
+   "mistral-moderation-2603",
+   "mistral-ocr-2512",
+   "mistral-ocr-3",
+   "mistral-ocr-3-0",
+   "mistral-ocr-4",
+   "mistral-ocr-4-0",
+   "mistral-ocr-4-1",
+   "mistral-ocr-latest",
+   "mistral-small-2603",
+   "mistral-small-latest",
+   "mistral-vibe-cli-fast",
+   "mistral-vibe-cli-latest",
+   "mistral-vibe-cli-with-tools",
+   "voxtral-mini-2602",
+   "voxtral-mini-latest",
+   "voxtral-mini-realtime-2602",
+   "voxtral-mini-realtime-latest",
+   "voxtral-mini-transcribe-realtime-2602",
+   "voxtral-mini-tts-2603",
+   "voxtral-mini-tts-latest",
+   "voxtral-small-2507",
+   "voxtral-small-latest"
+  ]
+ },
+ "cohere": {
+  "van_tay_khoa": "len=40 sha256[:8]=48ba146a",
+  "http": 200,
+  "model": [
+   "c4ai-aya-expanse-32b",
+   "c4ai-aya-vision-32b",
+   "command-a-03-2025",
+   "command-a-plus-05-2026",
+   "command-a-reasoning-08-2025",
+   "command-a-translate-08-2025",
+   "command-a-vision-07-2025",
+   "command-r-08-2024",
+   "command-r-plus-08-2024",
+   "command-r7b-12-2024",
+   "command-r7b-arabic-02-2025",
+   "north-mini-code-1-0",
+   "tiny-aya-earth",
+   "tiny-aya-fire",
+   "tiny-aya-global",
+   "tiny-aya-water"
+  ],
+  "so_model": 16
+ },
+ "cloudflare": {
+  "van_tay_khoa": "len=53 sha256[:8]=018d1932",
+  "http": 200,
+  "so_model": 31,
+  "model": [
+   {
+    "id": "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+    "mo_ta": "SEA-LION stands for Southeast Asian Languages In One Network, which is a collection of Large Language Models (",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+    "mo_ta": "DeepSeek-R1-Distill-Qwen-32B is a model distilled from DeepSeek-R1 based on Qwen2.5. It outperforms OpenAI-o1-",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/deepseek-ai/deepseek-v4-flash-0731",
+    "mo_ta": "DeepSeek-V4-Flash-0731 is the official release of DeepSeek-V4-Flash, superseding the preview version, with sub",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/deepseek-ai/deepseek-v4-pro-0813",
+    "mo_ta": "DeepSeek V4 Pro is a high-capability reasoning model from DeepSeek with a one million token context window, bu",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/google/gemma-2b-it-lora",
+    "mo_ta": "This is a Gemma-2B base model that Cloudflare dedicates for inference with LoRA adapters. Gemma is a family of",
+    "beta": true,
+    "co_gia": false
+   },
+   {
+    "id": "@cf/google/gemma-4-26b-a4b-it",
+    "mo_ta": "Gemma 4 is Google's most intelligent family of open models, built from Gemini 3 research to maximize intellige",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/google/gemma-7b-it-lora",
+    "mo_ta": "  This is a Gemma-7B base model that Cloudflare dedicates for inference with LoRA adapters. Gemma is a family ",
+    "beta": true,
+    "co_gia": false
+   },
+   {
+    "id": "@cf/ibm-granite/granite-4.0-h-micro",
+    "mo_ta": "Granite 4.0 instruct models deliver strong performance across benchmarks, achieving industry-leading results i",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta-llama/llama-2-7b-chat-hf-lora",
+    "mo_ta": "This is a Llama2 base model that Cloudflare dedicated for inference with LoRA adapters. Llama 2 is a collectio",
+    "beta": true,
+    "co_gia": false
+   },
+   {
+    "id": "@cf/meta/llama-3.1-8b-instruct-fp8",
+    "mo_ta": "Llama 3.1 8B quantized to FP8 precision",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-3.2-11b-vision-instruct",
+    "mo_ta": " The Llama 3.2-Vision instruction-tuned models are optimized for visual recognition, image reasoning, captioni",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-3.2-1b-instruct",
+    "mo_ta": "The Llama 3.2 instruction-tuned text only models are optimized for multilingual dialogue use cases, including ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-3.2-3b-instruct",
+    "mo_ta": "The Llama 3.2 instruction-tuned text only models are optimized for multilingual dialogue use cases, including ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "mo_ta": "Llama 3.3 70B quantized to fp8 precision, optimized to be faster.",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "mo_ta": "Meta's Llama 4 Scout is a 17 billion parameter model with 16 experts that is natively multimodal. These models",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/meta/llama-guard-3-8b",
+    "mo_ta": "Llama Guard 3 is a Llama-3.1-8B pretrained model, fine-tuned for content safety classification. Similar to pre",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/mistral/mistral-7b-instruct-v0.2-lora",
+    "mo_ta": "The Mistral-7B-Instruct-v0.2 Large Language Model (LLM) is an instruct fine-tuned version of the Mistral-7B-v0",
+    "beta": false,
+    "co_gia": false
+   },
+   {
+    "id": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "mo_ta": "Building upon Mistral Small 3 (2501), Mistral Small 3.1 (2503) adds state-of-the-art vision understanding and ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/moonshotai/kimi-k2.6",
+    "mo_ta": "Kimi K2.6 is a frontier-scale open-source 1T parameter model with a 262.1k context window, multi-turn tool cal",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/moonshotai/kimi-k2.7-code",
+    "mo_ta": "Kimi K2.7 is a frontier-scale open-source 1T parameter model with a 262.1k context window, multi-turn tool cal",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/nvidia/nemotron-3-120b-a12b",
+    "mo_ta": "NVIDIA Nemotron 3 Super is a hybrid MoE model with leading accuracy for multi-agent applications and specializ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/openai/gpt-oss-120b",
+    "mo_ta": "OpenAI’s open-weight models designed for powerful reasoning, agentic tasks, and versatile developer use cases ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/openai/gpt-oss-20b",
+    "mo_ta": "OpenAI’s open-weight models designed for powerful reasoning, agentic tasks, and versatile developer use cases ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/qwen/qwen2.5-coder-32b-instruct",
+    "mo_ta": "Qwen2.5-Coder is the latest series of Code-Specific Qwen large language models (formerly known as CodeQwen). A",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "mo_ta": "Qwen3 is the latest generation of large language models in Qwen series, offering a comprehensive suite of dens",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/qwen/qwen3.8-27b",
+    "mo_ta": "Qwen 3.8 27B is a 27-billion-parameter instruction-tuned language model from Alibaba's Qwen family, designed f",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/qwen/qwq-32b",
+    "mo_ta": "QwQ is the reasoning model of the Qwen series. Compared with conventional instruction-tuned models, QwQ, which",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/zai-org/glm-4.7-flash",
+    "mo_ta": "GLM-4.7-Flash is a fast and efficient multilingual text generation model with a 131,072 token context window. ",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/zai-org/glm-5.2",
+    "mo_ta": "Z.ai's flagship agentic coding model",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/zai-org/glm-5.3",
+    "mo_ta": "GLM-5.3 is Z.ai's flagship agentic coding model, pairing a 1M-token context window with reasoning, function ca",
+    "beta": false,
+    "co_gia": true
+   },
+   {
+    "id": "@cf/zai-org/glm-5.3-flash",
+    "mo_ta": "The first natively multimodal model in the GLM-5 series. With 320B total parameters and just 18B active parame",
+    "beta": false,
+    "co_gia": true
+   }
+  ]
+ },
+ "sambanova": {
+  "van_tay_khoa": "len=36 sha256[:8]=6f9b787c",
+  "http": 200,
+  "than": "{\"data\":[{\"context_length\":131072,\"id\":\"DeepSeek-V3.1\",\"max_completion_tokens\":7168,\"object\":\"model\",\"owned_by\":\"no-reply@sambanova.ai\",\"pricing\":{\"completion\":\"0.00000450\",\"prompt\":\"0.00000300\"},\"sn_metadata\":{}},{\"context_length\":32768,\"id\":\"DeepSeek-V3.2\",\"max_completion_tokens\":7168,\"object\":\"model\",\"owned_by\":\"no-reply@sambanova.ai\",\"pricing\":{\"completion\":\"0.00000450\",\"prompt\":\"0.00000300\"},"
+ }
+}

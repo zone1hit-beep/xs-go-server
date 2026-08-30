@@ -1,0 +1,1658 @@
+{
+ "luc": 1788101252,
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "nguong": 0.9,
+ "paid_allowed": false,
+ "seed": 20260829,
+ "max_tokens": 6000,
+ "ket_qua": [
+  {
+   "provider": "cloudflare",
+   "model": "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788098905,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 2809,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 90
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 20,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 12342,
+     "ty_le": 1.0,
+     "don_vi_dat": 20,
+     "out_tok": 668
+    },
+    {
+     "cau": 10,
+     "o_yeu_cau": 40,
+     "dat": 40,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 20496,
+     "ty_le": 1.0,
+     "don_vi_dat": 40,
+     "out_tok": 1113
+    },
+    {
+     "cau": 20,
+     "o_yeu_cau": 80,
+     "dat": 80,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 35098,
+     "ty_le": 1.0,
+     "don_vi_dat": 80,
+     "out_tok": 2061
+    },
+    {
+     "cau": 30,
+     "o_yeu_cau": 120,
+     "dat": 120,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 55588,
+     "ty_le": 1.0,
+     "don_vi_dat": 120,
+     "out_tok": 3189
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 30,
+    "o_yeu_cau": 120,
+    "dat": 120,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 55588,
+    "ty_le": 1.0,
+    "don_vi_dat": 120,
+    "out_tok": 3189
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 20,
+    "lo": 30,
+    "goi": 1,
+    "lo_dat": 1,
+    "lo_thu": 1,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 20,
+      "truot": 0
+     },
+     "my": {
+      "dat": 20,
+      "truot": 0
+     },
+     "ne": {
+      "dat": 20,
+      "truot": 0
+     },
+     "id": {
+      "dat": 20,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 1.0,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 39900,
+    "token": 2841
+   },
+   "truot_mau": [],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 1.0,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [],
+   "do_tre_tb": 39900,
+   "cau_da_cham": 20,
+   "goi": 6,
+   "on_dinh": "1/1 lô",
+   "giay": 180.3,
+   "ly_do_chon": "SEA-LION huấn luyện RIÊNG cho tiếng Đông Nam Á — id và my nằm đúng trong miền của nó; đây là ứng viên đáng nhất cả đợt",
+   "han_muc": {
+    "cf-ai-neurons": "3.37",
+    "cf-ai-req-id": "d7dff06f-39be-4593-a6b2-783eee8ba073"
+   }
+  },
+  {
+   "provider": "cloudflare",
+   "model": "@cf/meta/llama-4-scout-17b-16e-instruct",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100074,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "INFRA_QUOTA",
+     "loi": "HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid pl",
+     "ms": 528,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 0,
+     "ghi_chu": "dừng: INFRA_QUOTA — CHƯA ĐO ĐƯỢC, không phải trượt"
+    }
+   ],
+   "trang_thai": "NOT_TESTABLE",
+   "locale_dat": [],
+   "ly_do": "không bậc lô nào qua: dừng: INFRA_QUOTA — CHƯA ĐO ĐƯỢC, không phải trượt HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Wo",
+   "goi": 1,
+   "giay": 0.5,
+   "ly_do_chon": "Llama 4 đa ngữ, mới hơn llama-3.3 đã đạt cổng ở v1",
+   "han_muc": {
+    "cf-ai-neurons": "3.28",
+    "cf-ai-req-id": "4f5bf404-28fa-4685-acc9-3cab7a662189"
+   }
+  },
+  {
+   "provider": "cloudflare",
+   "model": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100074,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "INFRA_QUOTA",
+     "loi": "HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid pl",
+     "ms": 695,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 0,
+     "ghi_chu": "dừng: INFRA_QUOTA — CHƯA ĐO ĐƯỢC, không phải trượt"
+    }
+   ],
+   "trang_thai": "NOT_TESTABLE",
+   "locale_dat": [],
+   "ly_do": "không bậc lô nào qua: dừng: INFRA_QUOTA — CHƯA ĐO ĐƯỢC, không phải trượt HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Wo",
+   "goi": 1,
+   "giay": 0.7,
+   "ly_do_chon": "mistral-small đã đạt cổng ở nhà Mistral — bản Cloudflare cho thêm hạn mức cho cùng chất lượng đã biết",
+   "han_muc": {
+    "cf-ai-neurons": "4.11",
+    "cf-ai-req-id": "c611273f-453b-4157-ab2e-f3d5b2983d1e"
+   }
+  },
+  {
+   "provider": "cloudflare",
+   "model": "@cf/qwen/qwen3.8-27b",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788099085,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 14894,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 700
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "HTTP 408: {\"errors\":[{\"message\":\"AiError: AiError: Request timeout (60cd4426-d3f5-4c9d-b7bf-29c6211daef0)\",\"code\":3046}],\"success\":false,\"result\":{},\"messages\":",
+     "ms": 120681,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 0,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 1,
+    "o_yeu_cau": 4,
+    "dat": 4,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 14894,
+    "ty_le": 1.0,
+    "don_vi_dat": 4,
+    "out_tok": 700
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 12,
+    "lo": 1,
+    "goi": 14,
+    "lo_dat": 12,
+    "lo_thu": 14,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 12,
+      "truot": 0
+     },
+     "my": {
+      "dat": 12,
+      "truot": 0
+     },
+     "ne": {
+      "dat": 12,
+      "truot": 0
+     },
+     "id": {
+      "dat": 12,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 1.0,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [
+     "lô 6: SCHEMA_ERROR HTTP 408: {\"errors\":[{\"message\":\"AiError: AiError: Request timeout (aab26988-564c-4305-be01-963e086c677c)\",\"code\":3046}],\"success\":false,\"result\":{},\"messages\":[]}",
+     "lô 13: INFRA_QUOTA HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan if you would like to continue usage. (86d3affe-"
+    ],
+    "loai_hong": [
+     "INFRA_QUOTA",
+     "SCHEMA_ERROR"
+    ],
+    "do_tre_tb": 58453,
+    "token": 26858
+   },
+   "truot_mau": [],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 1.0,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [
+    "lô 6: SCHEMA_ERROR HTTP 408: {\"errors\":[{\"message\":\"AiError: AiError: Request timeout (aab26988-564c-4305-be01-963e086c677c)\",\"code\":3046}],\"success\":false,\"result\":{},\"messages\":[]}",
+    "lô 13: INFRA_QUOTA HTTP 429: {\"errors\":[{\"message\":\"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan if you would like to continue usage. (86d3affe-"
+   ],
+   "do_tre_tb": 58453,
+   "cau_da_cham": 12,
+   "goi": 16,
+   "on_dinh": "12/14 lô",
+   "giay": 988.5,
+   "canh_bao": [
+    "chỉ chấm được 12/20 câu",
+    "2/14 lô hỏng (INFRA_QUOTA,SCHEMA_ERROR) — chưa ổn định",
+    "cỡ lô 1 câu — thông lượng quá thấp để gánh hàng đợi"
+   ],
+   "ly_do_chon": "CÙNG HỌ với model đang chạy production trên Groq — nếu đạt thì có nhà thứ hai cho đúng con đã tin dùng",
+   "han_muc": {
+    "cf-ai-neurons": "54.25",
+    "cf-ai-req-id": "667c6ce6-9a8a-458c-951a-d211d45d4958"
+   }
+  },
+  {
+   "provider": "cohere",
+   "model": "c4ai-aya-expanse-32b",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100248,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 3,
+     "truot": 1,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 5784,
+     "ty_le": 0.75,
+     "don_vi_dat": 3,
+     "out_tok": 266,
+     "ghi_chu": "dừng: chất lượng tụt dưới 90%"
+    }
+   ],
+   "trang_thai": "REJECTED",
+   "locale_dat": [],
+   "ly_do": "không bậc lô nào qua: dừng: chất lượng tụt dưới 90%",
+   "goi": 1,
+   "giay": 6.1,
+   "ly_do_chon": "Aya là dòng ĐA NGỮ của Cohere, làm ra để phủ tiếng ít tài nguyên — my và ne đúng là chỗ đó",
+   "han_muc": {
+    "x-endpoint-monthly-call-limit": "1000",
+    "x-trial-endpoint-call-limit": "20",
+    "x-trial-endpoint-call-remaining": "18"
+   }
+  },
+  {
+   "provider": "cohere",
+   "model": "command-a-translate-08-2025",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788099945,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 3546,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 189
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 20,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 19919,
+     "ty_le": 1.0,
+     "don_vi_dat": 20,
+     "out_tok": 1316
+    },
+    {
+     "cau": 10,
+     "o_yeu_cau": 40,
+     "dat": 40,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 36092,
+     "ty_le": 1.0,
+     "don_vi_dat": 40,
+     "out_tok": 2290
+    },
+    {
+     "cau": 20,
+     "o_yeu_cau": 80,
+     "dat": 80,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 67188,
+     "ty_le": 1.0,
+     "don_vi_dat": 80,
+     "out_tok": 4410
+    },
+    {
+     "cau": 30,
+     "o_yeu_cau": 120,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "",
+     "ms": 92659,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 6000,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 20,
+    "o_yeu_cau": 80,
+    "dat": 80,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 67188,
+    "ty_le": 1.0,
+    "don_vi_dat": 80,
+    "out_tok": 4410
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 20,
+    "lo": 20,
+    "goi": 1,
+    "lo_dat": 1,
+    "lo_thu": 1,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 20,
+      "truot": 0
+     },
+     "my": {
+      "dat": 18,
+      "truot": 2
+     },
+     "ne": {
+      "dat": 20,
+      "truot": 0
+     },
+     "id": {
+      "dat": 20,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 0.9,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 70898,
+    "token": 5930
+   },
+   "truot_mau": [
+    [
+     "v223-s14-a9b017d39c",
+     "my",
+     "dài bất thường: dài bất thường (92 so với 12 ký tự) — nghi bịa thêm",
+     "年9連休はその休みの休み",
+     "နှစ်တစ်ခုလျှင် ဒီရာသီခရီးသွားရကြေးရှည်တစ်ခုရှိတယ်၊ အဲ့ဒါကတော့ ဒီရာသီခရီးသွားရကြေးပဲ ဖြစ်တယ်။"
+    ],
+    [
+     "v222-s160-b9f5ca7d62",
+     "my",
+     "dài bất thường: dài bất thường (95 so với 15 ký tự) — nghi bịa thêm",
+     "じゃあ、また来週会いましょう。",
+     "ဒါကြောင့်၊ ဒီနေ့နောက်ပိုင်းတွင် သည်အတွက် သတို့သည် လာပြီးတော့ တစ်ပတ်နောက်တွင် တွေ့ဆုံမည်ဖြစ်သည်။"
+    ]
+   ],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 0.9,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [],
+   "do_tre_tb": 70898,
+   "cau_da_cham": 20,
+   "goi": 6,
+   "on_dinh": "1/1 lô",
+   "giay": 302.4,
+   "canh_bao": [
+    "độ trễ 70898ms/lượt — quá chậm cho hàng đợi"
+   ],
+   "ly_do_chon": "model DỊCH chuyên dụng của Cohere — v1 không hề thử",
+   "han_muc": {
+    "x-endpoint-monthly-call-limit": "1000",
+    "x-trial-endpoint-call-limit": "20",
+    "x-trial-endpoint-call-remaining": "19"
+   }
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.1-flash-lite",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788099015,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 1538,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 81
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 19,
+     "truot": 1,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 6860,
+     "ty_le": 0.95,
+     "don_vi_dat": 19,
+     "out_tok": 827
+    },
+    {
+     "cau": 10,
+     "o_yeu_cau": 40,
+     "dat": 40,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 5328,
+     "ty_le": 1.0,
+     "don_vi_dat": 40,
+     "out_tok": 1450
+    },
+    {
+     "cau": 20,
+     "o_yeu_cau": 80,
+     "dat": 80,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 7266,
+     "ty_le": 1.0,
+     "don_vi_dat": 80,
+     "out_tok": 2377
+    },
+    {
+     "cau": 30,
+     "o_yeu_cau": 120,
+     "dat": 120,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 11291,
+     "ty_le": 1.0,
+     "don_vi_dat": 120,
+     "out_tok": 3551
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 30,
+    "o_yeu_cau": 120,
+    "dat": 120,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 11291,
+    "ty_le": 1.0,
+    "don_vi_dat": 120,
+    "out_tok": 3551
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 20,
+    "lo": 30,
+    "goi": 1,
+    "lo_dat": 1,
+    "lo_thu": 1,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 20,
+      "truot": 0
+     },
+     "my": {
+      "dat": 20,
+      "truot": 0
+     },
+     "ne": {
+      "dat": 20,
+      "truot": 0
+     },
+     "id": {
+      "dat": 20,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 1.0,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 9562,
+    "token": 3124
+   },
+   "truot_mau": [],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 1.0,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [],
+   "do_tre_tb": 9562,
+   "cau_da_cham": 20,
+   "goi": 6,
+   "on_dinh": "1/1 lô",
+   "giay": 55.9,
+   "ly_do_chon": "bể 20 lượt/ngày RIÊNG — cộng thêm chứ không chia với 3.5",
+   "han_muc": {}
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788098790,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 1607,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 82
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 20,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 3349,
+     "ty_le": 1.0,
+     "don_vi_dat": 20,
+     "out_tok": 668
+    },
+    {
+     "cau": 10,
+     "o_yeu_cau": 40,
+     "dat": 39,
+     "truot": 1,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 5071,
+     "ty_le": 0.975,
+     "don_vi_dat": 39,
+     "out_tok": 1469
+    },
+    {
+     "cau": 20,
+     "o_yeu_cau": 80,
+     "dat": 78,
+     "truot": 2,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 9346,
+     "ty_le": 0.975,
+     "don_vi_dat": 78,
+     "out_tok": 2857
+    },
+    {
+     "cau": 30,
+     "o_yeu_cau": 120,
+     "dat": 117,
+     "truot": 3,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 13130,
+     "ty_le": 0.975,
+     "don_vi_dat": 117,
+     "out_tok": 4181
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 30,
+    "o_yeu_cau": 120,
+    "dat": 117,
+    "truot": 3,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 13130,
+    "ty_le": 0.975,
+    "don_vi_dat": 117,
+    "out_tok": 4181
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 19,
+    "lo": 30,
+    "goi": 1,
+    "lo_dat": 1,
+    "lo_thu": 1,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 19,
+      "truot": 0
+     },
+     "my": {
+      "dat": 18,
+      "truot": 1
+     },
+     "ne": {
+      "dat": 19,
+      "truot": 0
+     },
+     "id": {
+      "dat": 19,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 0.9473684210526315,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 1,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 9688,
+    "token": 3599
+   },
+   "truot_mau": [
+    [
+     "v222-s48-4111a6dc1b",
+     "my",
+     "mất số: mất/sai số: ['50000'] (bản dịch có ['5', '5000'])",
+     "5000円じゃない、5万円だ！",
+     "ယန်း ၅၀၀၀ မဟုတ်ဘူး၊ ယန်း ၅ သောင်း!"
+    ]
+   ],
+   "trang_thai": "REJECTED",
+   "locale_dat": [],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 0.9473684210526315,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 1,
+   "su_co": [],
+   "do_tre_tb": 9688,
+   "cau_da_cham": 19,
+   "goi": 6,
+   "on_dinh": "1/1 lô",
+   "giay": 56.3,
+   "canh_bao": [
+    "chỉ chấm được 19/20 câu"
+   ],
+   "ly_do_chon": "bậc lite mới nhất còn gọi được bằng khoá này; bể 20 lượt/ngày riêng",
+   "han_muc": {}
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-flash-lite-latest",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788098901,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 1262,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 82
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 16,
+     "truot": 0,
+     "thieu_cau": 1,
+     "van_de": null,
+     "loi": "",
+     "ms": 3335,
+     "ty_le": 0.8,
+     "don_vi_dat": 16,
+     "out_tok": 688,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 1,
+    "o_yeu_cau": 4,
+    "dat": 4,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 1262,
+    "ty_le": 1.0,
+    "don_vi_dat": 4,
+    "out_tok": 82
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 15,
+    "lo": 1,
+    "goi": 15,
+    "lo_dat": 15,
+    "lo_thu": 15,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 15,
+      "truot": 0
+     },
+     "my": {
+      "dat": 15,
+      "truot": 0
+     },
+     "ne": {
+      "dat": 15,
+      "truot": 0
+     },
+     "id": {
+      "dat": 15,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 1.0,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [
+     "dừng sớm: hết ngân sách lượt của nhà"
+    ],
+    "loai_hong": [],
+    "do_tre_tb": 1367,
+    "token": 3601
+   },
+   "truot_mau": [],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 1.0,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [
+    "dừng sớm: hết ngân sách lượt của nhà"
+   ],
+   "do_tre_tb": 1367,
+   "cau_da_cham": 15,
+   "goi": 17,
+   "on_dinh": "15/15 lô",
+   "giay": 59.2,
+   "canh_bao": [
+    "chỉ chấm được 15/20 câu",
+    "cỡ lô 1 câu — thông lượng quá thấp để gánh hàng đợi"
+   ],
+   "ly_do_chon": "bí danh `latest` tính là model riêng ở phía hạn mức ⇒ thêm 20 lượt/ngày nữa",
+   "han_muc": {}
+  },
+  {
+   "provider": "mistral",
+   "model": "ministral-8b-latest",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100254,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 1439,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 105
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "",
+     "ms": 44872,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 6000,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 1,
+    "o_yeu_cau": 4,
+    "dat": 4,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 1439,
+    "ty_le": 1.0,
+    "don_vi_dat": 4,
+    "out_tok": 105
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 11,
+    "lo": 1,
+    "goi": 13,
+    "lo_dat": 11,
+    "lo_thu": 13,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 11,
+      "truot": 0
+     },
+     "my": {
+      "dat": 11,
+      "truot": 0
+     },
+     "ne": {
+      "dat": 11,
+      "truot": 0
+     },
+     "id": {
+      "dat": 11,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 1.0,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [
+     "lô 5: SCHEMA_ERROR",
+     "lô 12: INFRA_QUOTA HTTP 500: {\"object\":\"error\",\"message\":\"Service unavailable.\",\"type\":\"internal_server_error\",\"param\":null,\"code\":\"3000\",\"raw_status_code\":500}"
+    ],
+    "loai_hong": [
+     "INFRA_QUOTA",
+     "SCHEMA_ERROR"
+    ],
+    "do_tre_tb": 2192,
+    "token": 3375
+   },
+   "truot_mau": [],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 1.0,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [
+    "lô 5: SCHEMA_ERROR",
+    "lô 12: INFRA_QUOTA HTTP 500: {\"object\":\"error\",\"message\":\"Service unavailable.\",\"type\":\"internal_server_error\",\"param\":null,\"code\":\"3000\",\"raw_status_code\":500}"
+   ],
+   "do_tre_tb": 2192,
+   "cau_da_cham": 11,
+   "goi": 15,
+   "on_dinh": "11/13 lô",
+   "giay": 167.8,
+   "canh_bao": [
+    "chỉ chấm được 11/20 câu",
+    "2/13 lô hỏng (INFRA_QUOTA,SCHEMA_ERROR) — chưa ổn định",
+    "cỡ lô 1 câu — thông lượng quá thấp để gánh hàng đợi"
+   ],
+   "ly_do_chon": "rẻ token hơn mistral-small đã đạt cổng ⇒ lô to hơn trong cùng trần token/phút",
+   "han_muc": {
+    "x-ratelimit-limit-tokens-minute": "625000",
+    "x-ratelimit-remaining-tokens-minute": "624901",
+    "x-ratelimit-tokens-query-cost": "99",
+    "x-ratelimit-limit-req-minute": "188",
+    "x-ratelimit-remaining-req-minute": "187"
+   }
+  },
+  {
+   "provider": "nvidia",
+   "model": "minimaxai/minimax-m3",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788099632,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 5615,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 167
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 20,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 55607,
+     "ty_le": 1.0,
+     "don_vi_dat": 20,
+     "out_tok": 1404
+    },
+    {
+     "cau": 10,
+     "o_yeu_cau": 40,
+     "dat": 39,
+     "truot": 1,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 153444,
+     "ty_le": 0.975,
+     "don_vi_dat": 39,
+     "out_tok": 2100
+    },
+    {
+     "cau": 20,
+     "o_yeu_cau": 80,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "INFRA_QUOTA",
+     "loi": "The read operation timed out",
+     "ms": 180442,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 0,
+     "ghi_chu": "dừng: INFRA_QUOTA — CHƯA ĐO ĐƯỢC, không phải trượt"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 10,
+    "o_yeu_cau": 40,
+    "dat": 39,
+    "truot": 1,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 153444,
+    "ty_le": 0.975,
+    "don_vi_dat": 39,
+    "out_tok": 2100
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 20,
+    "lo": 10,
+    "goi": 2,
+    "lo_dat": 2,
+    "lo_thu": 2,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 20,
+      "truot": 0
+     },
+     "my": {
+      "dat": 19,
+      "truot": 1
+     },
+     "ne": {
+      "dat": 20,
+      "truot": 0
+     },
+     "id": {
+      "dat": 20,
+      "truot": 0
+     }
+    },
+    "ty_le": {
+     "vi": 1.0,
+     "my": 0.95,
+     "ne": 1.0,
+     "id": 1.0
+    },
+    "thieu_cau": 0,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 155442,
+    "token": 5297
+   },
+   "truot_mau": [
+    [
+     "v222-s48-4111a6dc1b",
+     "my",
+     "mất số: mất/sai số: ['50000'] (bản dịch có ['5', '5000'])",
+     "5000円じゃない、5万円だ！",
+     "၅၀၀၀ ယန်း မဟုတ်ဘူး၊ ၅ သောင်း ယန်း!"
+    ]
+   ],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 1.0,
+    "my": 0.95,
+    "ne": 1.0,
+    "id": 1.0
+   },
+   "thieu_cau": 0,
+   "su_co": [],
+   "do_tre_tb": 155442,
+   "cau_da_cham": 20,
+   "goi": 6,
+   "on_dinh": "2/2 lô",
+   "giay": 718.0,
+   "canh_bao": [
+    "độ trễ 155442ms/lượt — quá chậm cho hàng đợi"
+   ],
+   "ly_do_chon": "MiniMax đa ngữ; bản :free trên OpenRouter đã đạt cổng ở v1",
+   "han_muc": {}
+  },
+  {
+   "provider": "nvidia",
+   "model": "nvidia/nemotron-3-super-120b-a12b",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788099447,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 34674,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 1507
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "",
+     "ms": 94895,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 6000,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 1,
+    "o_yeu_cau": 4,
+    "dat": 4,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 34674,
+    "ty_le": 1.0,
+    "don_vi_dat": 4,
+    "out_tok": 1507
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 8,
+    "lo": 1,
+    "goi": 9,
+    "lo_dat": 8,
+    "lo_thu": 9,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 7,
+      "truot": 1
+     },
+     "my": {
+      "dat": 5,
+      "truot": 3
+     },
+     "ne": {
+      "dat": 7,
+      "truot": 1
+     },
+     "id": {
+      "dat": 7,
+      "truot": 1
+     }
+    },
+    "ty_le": {
+     "vi": 0.875,
+     "my": 0.625,
+     "ne": 0.875,
+     "id": 0.875
+    },
+    "thieu_cau": 0,
+    "su_co": [
+     "lô 8: INFRA_QUOTA HTTP 503: {\"error\":{\"message\":\"Service temporarily overloaded\",\"type\":\"Service Unavailable\",\"code\":503}}"
+    ],
+    "loai_hong": [
+     "INFRA_QUOTA"
+    ],
+    "do_tre_tb": 43551,
+    "token": 16068
+   },
+   "truot_mau": [
+    [
+     "v222-s8-b9bc74cfd9",
+     "my",
+     "nhiễm chữ khác: nhiễm chữ Devanagari: ['स', '्', 'ट', '्', 'र']",
+     "なので今回は、オーストラリアから",
+     "ဒါကြောင့် ဤအစားအစာမှ အို�स्ट्रेलီယာမှ"
+    ],
+    [
+     "v226-s160-c8e9a9c22c",
+     "vi",
+     "còn chữ Nhật: còn chữ Nhật: ['円'],nhiễm chữ khác: nhiễm chữ Hán: ['円']",
+     "確か1400円ぐらいだったかな。",
+     "Tôi nghĩ khoảng 1400円 thôi."
+    ],
+    [
+     "v226-s160-c8e9a9c22c",
+     "my",
+     "còn chữ Nhật: còn chữ Nhật: ['円'],nhiễm chữ khác: nhiễm chữ Hán: ['円']",
+     "確か1400円ぐらいだったかな。",
+     "ကျွန်တော် 1400円 အ�kira လုပ်ကြောင်း စကားပြောပါတယ်။"
+    ],
+    [
+     "v226-s160-c8e9a9c22c",
+     "ne",
+     "còn chữ Nhật: còn chữ Nhật: ['円'],nhiễm chữ khác: nhiễm chữ Hán: ['円']",
+     "確か1400円ぐらいだったかな。",
+     "म सोच्छु कि त्यस aproximadamente 1400円 थियो।"
+    ],
+    [
+     "v226-s160-c8e9a9c22c",
+     "id",
+     "còn chữ Nhật: còn chữ Nhật: ['円'],nhiễm chữ khác: nhiễm chữ Hán: ['円']",
+     "確か1400円ぐらいだったかな。",
+     "Saya kira sekitar 1400円."
+    ],
+    [
+     "v222-s110-4a2733b355",
+     "my",
+     "bịa fact: tên Latinh không có trong câu gốc: ['Burmese']",
+     "お寺ね。で、その家にはおじいちゃん・おばあちゃんも",
+     "ကျောင်းတော် Burmese: ကျောင်းတော် + အဲဒါ၊ အိမ်ထဲမှာ အဖိုးနှင့် အမိုးလည်း ရှိတယ်।"
+    ]
+   ],
+   "trang_thai": "REJECTED",
+   "locale_dat": [],
+   "ty_le": {
+    "vi": 0.875,
+    "my": 0.625,
+    "ne": 0.875,
+    "id": 0.875
+   },
+   "thieu_cau": 0,
+   "su_co": [
+    "lô 8: INFRA_QUOTA HTTP 503: {\"error\":{\"message\":\"Service temporarily overloaded\",\"type\":\"Service Unavailable\",\"code\":503}}"
+   ],
+   "do_tre_tb": 43551,
+   "cau_da_cham": 8,
+   "goi": 11,
+   "on_dinh": "8/9 lô",
+   "giay": 498.4,
+   "canh_bao": [
+    "chỉ chấm được 8/20 câu",
+    "1/9 lô hỏng (INFRA_QUOTA) — chưa ổn định",
+    "cỡ lô 1 câu — thông lượng quá thấp để gánh hàng đợi"
+   ],
+   "ly_do_chon": "Nemotron đa ngữ, cỡ lớn nhất còn gọi được không trả phí",
+   "han_muc": {}
+  },
+  {
+   "provider": "openrouter",
+   "model": "minimax/minimax-m2.7:free",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100458,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 4,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": null,
+     "loi": "",
+     "ms": 14696,
+     "ty_le": 1.0,
+     "don_vi_dat": 4,
+     "out_tok": 1003
+    },
+    {
+     "cau": 5,
+     "o_yeu_cau": 20,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "",
+     "ms": 70203,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 6000,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "lo_tot_nhat": {
+    "cau": 1,
+    "o_yeu_cau": 4,
+    "dat": 4,
+    "truot": 0,
+    "thieu_cau": 0,
+    "van_de": null,
+    "loi": "",
+    "ms": 14696,
+    "ty_le": 1.0,
+    "don_vi_dat": 4,
+    "out_tok": 1003
+   },
+   "canary": {
+    "seed": 20260829,
+    "co_mau_yeu_cau": 20,
+    "cau_da_cham": 20,
+    "lo": 1,
+    "goi": 20,
+    "lo_dat": 20,
+    "lo_thu": 20,
+    "max_tokens": 6000,
+    "theo_locale": {
+     "vi": {
+      "dat": 19,
+      "truot": 1
+     },
+     "my": {
+      "dat": 19,
+      "truot": 1
+     },
+     "ne": {
+      "dat": 19,
+      "truot": 1
+     },
+     "id": {
+      "dat": 19,
+      "truot": 1
+     }
+    },
+    "ty_le": {
+     "vi": 0.95,
+     "my": 0.95,
+     "ne": 0.95,
+     "id": 0.95
+    },
+    "thieu_cau": 0,
+    "su_co": [],
+    "loai_hong": [],
+    "do_tre_tb": 32132,
+    "token": 51055
+   },
+   "truot_mau": [
+    [
+     "v222-s48-4111a6dc1b",
+     "vi",
+     "còn chữ Nhật: còn chữ Nhật: ['円', '万', '円'],nhiễm chữ khác: nhiễm chữ Hán: ['円', '万', '円']",
+     "5000円じゃない、5万円だ！",
+     "Không phải 5000円, mà là 5万円!"
+    ],
+    [
+     "v222-s48-4111a6dc1b",
+     "my",
+     "còn chữ Nhật: còn chữ Nhật: ['円', '万', '円'],nhiễm chữ khác: nhiễm chữ Hán: ['円', '万', '円']",
+     "5000円じゃない、5万円だ！",
+     "5000円 မဟုတ်ဘူး၊ 5万円 ဖြစ်တယ်!"
+    ],
+    [
+     "v222-s48-4111a6dc1b",
+     "ne",
+     "còn chữ Nhật: còn chữ Nhật: ['円', '万', '円'],nhiễm chữ khác: nhiễm chữ Hán: ['円', '万', '円']",
+     "5000円じゃない、5万円だ！",
+     "यो 5000円 होइन, 5万円 हो!"
+    ],
+    [
+     "v222-s48-4111a6dc1b",
+     "id",
+     "còn chữ Nhật: còn chữ Nhật: ['円', '万', '円'],nhiễm chữ khác: nhiễm chữ Hán: ['円', '万', '円']",
+     "5000円じゃない、5万円だ！",
+     "Bukan 5000円, melainkan 5万円!"
+    ]
+   ],
+   "trang_thai": "READY_FOR_INTEGRATION",
+   "locale_dat": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "ty_le": {
+    "vi": 0.95,
+    "my": 0.95,
+    "ne": 0.95,
+    "id": 0.95
+   },
+   "thieu_cau": 0,
+   "su_co": [],
+   "do_tre_tb": 32132,
+   "cau_da_cham": 20,
+   "goi": 22,
+   "on_dinh": "20/20 lô",
+   "giay": 793.7,
+   "canh_bao": [
+    "cỡ lô 1 câu — thông lượng quá thấp để gánh hàng đợi"
+   ],
+   "ly_do_chon": "MiniMax bản trước m3; v1 mới TESTING, chưa có số",
+   "han_muc": {}
+  },
+  {
+   "provider": "openrouter",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "locales": [
+    "vi",
+    "my",
+    "ne",
+    "id"
+   ],
+   "luc": 1788100436,
+   "bac_lo": [
+    {
+     "cau": 1,
+     "o_yeu_cau": 4,
+     "dat": 0,
+     "truot": 0,
+     "thieu_cau": 0,
+     "van_de": "SCHEMA_ERROR",
+     "loi": "thiếu choices[0].message.content",
+     "ms": 22237,
+     "ty_le": 0.0,
+     "don_vi_dat": 0,
+     "out_tok": 0,
+     "ghi_chu": "dừng: mất ánh xạ stable_id hoặc vỡ JSON"
+    }
+   ],
+   "trang_thai": "NOT_TESTABLE",
+   "locale_dat": [],
+   "ly_do": "không bậc lô nào qua: dừng: mất ánh xạ stable_id hoặc vỡ JSON thiếu choices[0].message.content",
+   "goi": 1,
+   "giay": 22.2,
+   "ly_do_chon": "v1 COOLDOWN; model lớn nhất trong bể free",
+   "han_muc": {}
+  }
+ ]
+}

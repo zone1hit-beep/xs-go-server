@@ -1,0 +1,65 @@
+{
+ "luc": 1788095847,
+ "ket_qua": [
+  {
+   "p": "nvidia",
+   "m": "nvidia/riva-translate-4b-instruct-v2",
+   "ly_do": "model DỊCH chuyên dụng của NVIDIA — ưu tiên số 1 của sếp",
+   "nhom": "dich_chuyen_dung",
+   "loai": "ECHO_TEMPLATE",
+   "http": 200,
+   "chi_tiet": "trả lại nguyên khuôn mẫu trong prompt, không dịch: [{\"id\":\"t1\",\"t\":{\"vi\":\"...\",\"id\":\"...\"}}]",
+   "ms": 1067,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "nvidia",
+   "m": "minimaxai/minimax-m3",
+   "ly_do": "MiniMax đa ngữ; bản :free trên OpenRouter đã đạt cổng ở v1",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Vâng, xin chào mọi người.\",\"id\":\"Ya, halo semuanya.\"}}]",
+   "ms": 7567,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "nvidia",
+   "m": "nvidia/nemotron-3-super-120b-a12b",
+   "ly_do": "Nemotron đa ngữ, cỡ lớn nhất còn gọi được không trả phí",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Có, mọi người, xin chào.\",\"id\":\"Ya, semua orang, halo.\"}}]",
+   "ms": 7730,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "nvidia",
+   "m": "moonshotai/kimi-k3",
+   "ly_do": "Kimi đa ngữ, cửa sổ ngữ cảnh rộng — hợp lô lớn",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Vâng, xin chào mọi người.\",\"id\":\"Ya, halo semuanya.\"}}]",
+   "ms": 177118,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "nvidia",
+   "m": "google/gemma-4-31b-it",
+   "ly_do": "Gemma 4 đa ngữ; đối chứng với cùng model trên Gemini/OpenRouter",
+   "nhom": "da_ngu",
+   "loai": "INFRA_QUOTA",
+   "http": 500,
+   "chi_tiet": "HTTP 500: HTTP 500: {\"type\":\"urn:inference-connection:problem-details:internal-server-error\",\"title\":\"Internal Server Error\",\"status\":500,\"detail\":\"Inference connection error while making inference request\"}",
+   "ms": 2786,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  }
+ ]
+}

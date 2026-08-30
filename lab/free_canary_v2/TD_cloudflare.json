@@ -1,0 +1,79 @@
+{
+ "luc": 1788095902,
+ "ket_qua": [
+  {
+   "p": "cloudflare",
+   "m": "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+   "ly_do": "SEA-LION huấn luyện RIÊNG cho tiếng Đông Nam Á — id và my nằm đúng trong miền của nó; đây là ứng viên đáng nhất cả đợt",
+   "nhom": "chuyen_dong_nam_a",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "```json [   {\"id\":\"t1\", \"t\":{\"vi\":\"Chào mọi người!\", \"id\":\"Chào mọi người!\"}} ] ```",
+   "ms": 1376,
+   "han_muc": {
+    "cf-ai-neurons": "3.37",
+    "cf-ai-req-id": "d7dff06f-39be-4593-a6b2-783eee8ba073"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "cloudflare",
+   "m": "@cf/qwen/qwen3.8-27b",
+   "ly_do": "CÙNG HỌ với model đang chạy production trên Groq — nếu đạt thì có nhà thứ hai cho đúng con đã tin dùng",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Vâng, chào mọi người.\",\"id\":\"Ya, halo semua.\"}}]",
+   "ms": 4570,
+   "han_muc": {
+    "cf-ai-neurons": "54.25",
+    "cf-ai-req-id": "667c6ce6-9a8a-458c-951a-d211d45d4958"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "cloudflare",
+   "m": "@cf/zai-org/glm-5.3-flash",
+   "ly_do": "GLM bản nhanh, sếp nêu đích danh",
+   "nhom": "da_ngu",
+   "loai": "PAYMENT_BLOCKED",
+   "http": 403,
+   "chi_tiet": "HTTP 403: {\"errors\":[{\"message\":\"AiError: Model @cf/zai-org/glm-5.3-flash is not available on the Workers Free plan: Model @cf/zai-org/glm-5.3-flash is not available on the Workers Free plan. Upgrade to access this model: https://",
+   "ms": 706,
+   "han_muc": {
+    "cf-ai-req-id": "c1c62e96-b286-4858-b258-f5963a8940e7"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "cloudflare",
+   "m": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+   "ly_do": "mistral-small đã đạt cổng ở nhà Mistral — bản Cloudflare cho thêm hạn mức cho cùng chất lượng đã biết",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "```json [     {         \"id\": \"t1\",         \"t\": {             \"vi\": \"Xin chào mọi người.\",             \"id\": \"Hai semuanya, selamat siang.\"         }     } ] ```",
+   "ms": 1958,
+   "han_muc": {
+    "cf-ai-neurons": "4.11",
+    "cf-ai-req-id": "c611273f-453b-4157-ab2e-f3d5b2983d1e"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "cloudflare",
+   "m": "@cf/meta/llama-4-scout-17b-16e-instruct",
+   "ly_do": "Llama 4 đa ngữ, mới hơn llama-3.3 đã đạt cổng ở v1",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\": \"t1\", \"t\": {\"id\": \"Halo semua.\", \"vi\": \"Xin chào mọi người.\"}}]",
+   "ms": 944,
+   "han_muc": {
+    "cf-ai-neurons": "3.28",
+    "cf-ai-req-id": "4f5bf404-28fa-4685-acc9-3cab7a662189"
+   },
+   "tran_token_da_ha": null
+  }
+ ]
+}
