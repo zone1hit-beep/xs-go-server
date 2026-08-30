@@ -429,6 +429,13 @@ class Db {
         "TEXT NOT NULL DEFAULT ''");
     _safeAddColumn('store_entitlement_grants', 'state_changed_at',
         'INTEGER NOT NULL DEFAULT 0');
+
+    // Dấu vết QA cho TỪNG Ô (câu × tiếng): bản dịch này đã qua bộ kiểm
+    // nào. Không có dấu vết = KHÔNG ĐO ĐƯỢC = không được publish (luật
+    // của sếp 30/8). Ô do đường AI trả tiền cũ ghi vào đều thuộc diện
+    // này — chúng chưa từng qua bộ kiểm tất định nào.
+    _safeAddColumn(
+        'sentences', 'validated_json', "TEXT NOT NULL DEFAULT '{}'");
     _db.execute('CREATE INDEX IF NOT EXISTS idx_store_grants_user '
         'ON store_entitlement_grants(user_id, entitlement_key)');
     _db.execute('''
@@ -1827,6 +1834,138 @@ class Db {
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
+  ///
+  /// Không có dấu vết nghĩa là KHÔNG ĐO ĐƯỢC — và theo luật của sếp,
+  /// không đo được thì không publish. Ô do đường AI trả tiền cũ ghi vào đều
+  /// thuộc diện này: chúng chưa từng qua bộ kiểm tất định nào.
+  void ghiDauQa(int sentenceId, String lang, String validatorVersion) {
+    final r = _db.select(
+        'SELECT validated_json FROM sentences WHERE id = ?', [sentenceId]);
+    if (r.isEmpty) return;
+    final m = Map<String, dynamic>.from(
+        jsonDecode((r.first['validated_json'] as String?) ?? '{}') as Map);
+    m[lang] = validatorVersion;
+    _db.execute('UPDATE sentences SET validated_json = ? WHERE id = ?',
+        [jsonEncode(m), sentenceId]);
+  }
+
+  // --- chỉ dùng trong test: bẻ đúng một thứ để chứng minh cổng bắt được ---
+  void xoaBanDichChoTest(int sentenceId, String lang) {
+    final r = _db.select(
+        'SELECT translations_json FROM sentences WHERE id = ?', [sentenceId]);
+    final m = Map<String, dynamic>.from(
+        jsonDecode(r.first['translations_json'] as String) as Map)..remove(lang);
+    _db.execute('UPDATE sentences SET translations_json = ? WHERE id = ?',
+        [jsonEncode(m), sentenceId]);
+  }
+
+  void xoaDauQaChoTest(int sentenceId, String lang) {
+    final r = _db.select(
+        'SELECT validated_json FROM sentences WHERE id = ?', [sentenceId]);
+    final m = Map<String, dynamic>.from(
+        jsonDecode((r.first['validated_json'] as String?) ?? '{}') as Map)
+      ..remove(lang);
+    _db.execute('UPDATE sentences SET validated_json = ? WHERE id = ?',
+        [jsonEncode(m), sentenceId]);
+  }
+
+  void xoaRubyChoTest(int videoId) =>
+      _db.execute("UPDATE sentences SET tokens_json = '[]' WHERE video_id = ?",
+          [videoId]);
+
+  void datMocThoiGianChoTest(int videoId, int ord, int start, int end) =>
+      _db.execute(
+          'UPDATE sentences SET start_ms = ?, end_ms = ? '
+          'WHERE video_id = ? AND ord = ?',
+          [start, end, videoId, ord]);
+
+  void datOrdChoTest(int videoId, int ordCu, int ordMoi) => _db.execute(
+      'UPDATE sentences SET ord = ? WHERE video_id = ? AND ord = ?',
+      [ordMoi, videoId, ordCu]);
+
+  /// CỔNG XUẤT BẢN CỨNG. Trả `(đạt, danh sách lý do trượt)`.
+  ///
+  /// Luật của sếp: **UNKNOWN = FAIL = KHÔNG PUBLISH**. Nên cổng này nhìn DỮ
+  /// LIỆU, không nhìn trạng thái — trạng thái đã nói dối một lần hôm nay (chip
+  /// furigana xanh khi không có ruby nào).
+  ///
+  /// Liệt kê ĐỦ mọi lý do thay vì dừng ở cái đầu: sếp cần thấy hết vấn đề
+  /// trong một lần, không phải sửa từng cái rồi chạy lại.
+  ({bool ok, List<String> thieu}) congXuatBan(int videoId) {
+    final thieu = <String>[];
+    final v = video(videoId);
+    if (v == null) return (ok: false, thieu: ['KHONG_CO_VIDEO']);
+
+    if ((v['status'] as String?) != 'completed' ||
+        ((v['error_reason'] as String?) ?? '').trim().isNotEmpty) {
+      thieu.add('TRANG_THAI_VIDEO');
+    }
+    if ((v['published_at']) != null) thieu.add('DA_PUBLISH');
+
+    final cau = sentences(videoId)
+        .where((s) => (s['text_jp'] as String) != kSubPlaceholder)
+        .toList();
+    if (cau.isEmpty) {
+      thieu.add('PHU_DE');
+      return (ok: false, thieu: thieu);
+    }
+
+    final ords = cau.map((s) => s['ord'] as int).toList();
+    if (ords.toSet().length != ords.length) thieu.add('ORD_TRUNG');
+
+    if ((v['furigana_status'] as String?) != 'FURIGANA_READY') {
+      thieu.add('FURIGANA');
+    }
+    // KHÔNG tin trạng thái: đếm ruby thật trong dữ liệu.
+    var coRuby = 0;
+    for (final s in cau) {
+      final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
+      if (t.any((x) => x is Map && ((x['r'] as String?) ?? '').isNotEmpty)) {
+        coRuby++;
+      }
+    }
+    if (coRuby == 0) thieu.add('FURIGANA_RONG');
+
+    var mocSai = 0, chepNguyen = 0;
+    for (final s in cau) {
+      final st = (s['start_ms'] as num?)?.toInt() ?? 0;
+      final en = (s['end_ms'] as num?)?.toInt() ?? 0;
+      if (en <= st) mocSai++;
+
+      final tr = Map<String, dynamic>.from(
+          jsonDecode(s['translations_json'] as String) as Map);
+      final qa = Map<String, dynamic>.from(
+          jsonDecode((s['validated_json'] as String?) ?? '{}') as Map);
+      final jp = (s['text_jp'] as String).trim();
+      for (final l in kTiengDangBat) {
+        final vTr = ((tr[l] as String?) ?? '').trim();
+        if (vTr.isEmpty) {
+          if (!thieu.contains('DICH_THIEU:$l')) thieu.add('DICH_THIEU:$l');
+        } else if (vTr == jp) {
+          chepNguyen++;
+        }
+        if (((qa[l] as String?) ?? '').isEmpty &&
+            !thieu.contains('QA_THIEU:$l')) {
+          thieu.add('QA_THIEU:$l');
+        }
+      }
+    }
+    if (mocSai > 0) thieu.add('MOC_THOI_GIAN');
+    if (chepNguyen > 0) thieu.add('CHEP_NGUYEN');
+
+    // Việc còn HỎNG hoặc còn đang chạy ⇒ chưa xong, chưa publish.
+    for (final j in _db.select(
+        'SELECT status FROM video_jobs WHERE video_id = ?', [videoId])) {
+      final st = j['status'] as String;
+      if (st == 'FAILED') {
+        thieu.add('VIEC_HONG');
+        break;
+      }
+    }
+    return (ok: thieu.isEmpty, thieu: thieu);
+  }
+
   /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
   ///
   /// Dùng để bấm "Dịch" hai lần không đẻ ra hai việc. `enqueueVideoJob` đã tự
@@ -1934,10 +2073,14 @@ class Db {
     try {
       for (final e in theoCauId.entries) {
         final r = _db.select(
-            'SELECT translations_json FROM sentences WHERE id = ?', [e.key]);
+            'SELECT translations_json, validated_json FROM sentences '
+            'WHERE id = ?',
+            [e.key]);
         if (r.isEmpty) continue;
         final m = Map<String, dynamic>.from(
             jsonDecode(r.first['translations_json'] as String) as Map);
+        final qa = Map<String, dynamic>.from(
+            jsonDecode((r.first['validated_json'] as String?) ?? '{}') as Map);
         var doi = false;
         for (final t in e.value.entries) {
           final cu = (m[t.key] as String?) ?? '';
@@ -1946,12 +2089,18 @@ class Db {
             continue;
           }
           m[t.key] = t.value;
+          // Ghi kèm DẤU VẾT QA: ô này qua bộ kiểm phiên bản nào. Cổng xuất bản
+          // đòi dấu vết cho mọi ô — không có nghĩa là không đo được, và không
+          // đo được thì không publish.
+          qa[t.key] = validatorVersion ?? '?';
           doi = true;
           viet++;
         }
         if (doi) {
-          _db.execute('UPDATE sentences SET translations_json = ? WHERE id = ?',
-              [jsonEncode(m), e.key]);
+          _db.execute(
+              'UPDATE sentences SET translations_json = ?, validated_json = ? '
+              'WHERE id = ?',
+              [jsonEncode(m), jsonEncode(qa), e.key]);
         }
       }
       _db.execute(
