@@ -1810,6 +1810,23 @@ class Db {
     return n;
   }
 
+  /// Video CÓ phụ đề thật nhưng furigana chưa sẵn sàng.
+  ///
+  /// "Chưa sẵn sàng" gồm cả trạng thái cũ (`pending-local`, rỗng) lẫn trạng
+  /// thái mới — để những video làm từ trước cũng được worker nhặt lên, không
+  /// phải sửa tay từng cái.
+  List<Map<String, dynamic>> videoCanGanFurigana({int gioiHan = 10}) {
+    final r = _db.select(
+        'SELECT v.id, v.title FROM videos v '
+        'WHERE EXISTS (SELECT 1 FROM sentences s '
+        '              WHERE s.video_id = v.id AND s.text_jp <> ?1) '
+        "  AND COALESCE(v.furigana_status, '') NOT IN "
+        "      ('FURIGANA_READY', 'FURIGANA_PROCESSING', 'FURIGANA_FAILED') "
+        'ORDER BY v.id DESC LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    return r.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
   ///
   /// Dùng để bấm "Dịch" hai lần không đẻ ra hai việc. `enqueueVideoJob` đã tự

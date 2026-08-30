@@ -3361,7 +3361,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         // gọi trả tiền — nên chip Furigana xanh trong khi không có ruby nào.
         // Trạng thái nói dối còn tệ hơn trạng thái xấu: sếp nhìn màn hình để
         // quyết định.
-        furiganaStatus: duocGoiAi ? 'completed' : 'pending-local',
+        furiganaStatus:
+            duocGoiAi ? 'FURIGANA_READY' : 'FURIGANA_PENDING',
         wordTimingStatus: alignedCount > 0
             ? 'verified'
             : (segs.isNotEmpty ? 'estimated' : 'missing'));
@@ -3696,6 +3697,52 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   // NHẬN FURIGANA LÀM SẴN Ở MÁY KHÁC: `scripts/furigana_offline.py` (SudachiPy)
   // gắn `[漢字|かな]` miễn phí, ở đây chỉ tách token lại và GIỮ mốc karaoke
   // (mốc từng từ được chuyển sang token mới theo vị trí ký tự).
+  // ---- FURIGANA OFFLINE (SudachiPy ở máy nhà) ----
+  //
+  // Sếp chốt 30/8: furigana KHÔNG được gọi AI trả tiền, nhưng cũng KHÔNG được
+  // bỏ. Đường offline đã có sẵn (`scripts/furigana_offline.py` + route
+  // `/admin/videos/<id>/furigana`); ở đây chỉ thêm cửa cho worker TỰ TÌM việc,
+  // thay vì phải có người chạy tay từng video.
+
+  /// Video đang chờ gắn furigana — worker ở nhà đọc cửa này rồi tự làm.
+  r.get('/worker/furigana/pending', (Request req) {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final gioiHan =
+        int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 50) ?? 10;
+    final ra = <Map<String, dynamic>>[];
+    for (final v in db.videoCanGanFurigana(gioiHan: gioiHan)) {
+      final vid = v['id'] as int;
+      ra.add({
+        'videoId': vid,
+        'title': v['title'],
+        // Vân tay nguồn: phụ đề đổi giữa chừng thì furigana của bản cũ không
+        // được dán vào bản mới — cùng nguyên tắc với đường dịch.
+        'sourceRevision': db.sourceRevision(vid),
+        'sentences': [
+          for (final c in db.sentences(vid))
+            if ((c['text_jp'] as String) != Db.kSubPlaceholder)
+              {'ord': c['ord'], 'jp': c['text_jp']}
+        ],
+      });
+    }
+    return ok({'videos': ra});
+  });
+
+  /// Worker báo KHÔNG gắn được. Ghi thật, không giả thành công (§5).
+  r.post('/worker/furigana/<id|[0-9]+>/failed', (Request req, String id) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    final b = await readJson(req);
+    final ly = ((b['reason'] as String?) ?? '').trim();
+    db.updateVideoStatus(vid,
+        furiganaStatus: 'FURIGANA_FAILED',
+        errorReason: ly.isEmpty ? 'Gắn furigana offline thất bại' : ly);
+    return ok({'videoId': vid, 'furiganaStatus': 'FURIGANA_FAILED'});
+  });
+
   r.post('/admin/videos/<id|[0-9]+>/furigana', (Request req, String id) async {
     final g = adminOrWorker(req);
     if (g != null) return g;
@@ -3806,6 +3853,11 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       });
     }
     db.replaceVideoSentences(vid, sents);
+    // Furigana đã thật sự nằm trong DB ⇒ mới được gọi là READY. Trước đây
+    // route này KHÔNG cập nhật trạng thái, nên video kẹt mãi ở
+    // 'pending-local' dù worker đã đẩy ruby lên — chip trên máy sếp nói
+    // sai về việc đã làm.
+    db.updateVideoStatus(vid, furiganaStatus: 'FURIGANA_READY');
     return ok({'updated': changed, 'total': rows.length});
   });
 
