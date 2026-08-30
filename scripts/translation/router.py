@@ -63,11 +63,17 @@ def chon(so: R.So, locale: str, loai_cau: str | None = None) -> dict | None:
     return sorted(ung_vien, key=khoa)[0]
 
 
-def ghi_429(so: R.So, p: str, m: str, nghi_giay: int = 3600) -> None:
-    """429 ⇒ COOLDOWN, KHÔNG phải trượt chất lượng (§13). Không quay vòng thử lại."""
+def ghi_429(so: R.So, p: str, m: str, nghi_giay: float = 60) -> None:
+    """429 ⇒ COOLDOWN, KHÔNG phải trượt chất lượng (§13).
+
+    `nghi_giay` nên lấy từ `providers.nghi_bao_lau(kq)` — chính nhà cung cấp
+    nói bao lâu thì hồi. Mặc định 60 giây (một cửa sổ phút), KHÔNG phải một
+    tiếng: 429 vì token/phút hồi sau vài giây, cho nghỉ một tiếng nghĩa là mỗi
+    giờ chỉ dịch được một mẻ.
+    """
     so.dat(p, m, '429 — hết hạn mức, chuyển nhà khác',
            quota_state='COOLDOWN', last_429=int(time.time()),
-           cooldown_until=int(time.time()) + nghi_giay)
+           cooldown_until=int(time.time() + nghi_giay))
     so.luu()
 
 

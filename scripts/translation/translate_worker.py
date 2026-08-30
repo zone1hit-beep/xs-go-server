@@ -163,7 +163,8 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
         RT.ghi_mui_tra_tien(so, p, m, kq['mui_tra_tien'])
         return {}, 'MUI_TRA_TIEN', f'{p}/{m}: {kq["mui_tra_tien"]}'
     if kq.get('het_quota') or kq.get('http') == 429:
-        RT.ghi_429(so, p, m)
+        # HỎI nhà cung cấp nghỉ bao lâu, đừng đoán.
+        RT.ghi_429(so, p, m, nghi_giay=P.nghi_bao_lau(kq))
         return {}, 'HET_QUOTA', f'{p}/{m}: 429 het han muc'
     if kq.get('loi'):
         return {}, 'LOI_NHA_CUNG_CAP', f'{p}/{m}: {kq["loi"]}'

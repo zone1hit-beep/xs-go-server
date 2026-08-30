@@ -103,8 +103,15 @@ class So:
         os.replace(tam, self.duong)
 
     def vet(self, hanh_dong: str, **chi_tiet) -> None:
-        os.makedirs(THU_MUC, exist_ok=True)
-        with open(DUONG_VET, 'a', encoding='utf-8') as f:
+        # Nhật ký đi THEO SỔ, không phải một đường cố định: sổ tạm dùng trong
+        # test mà vẫn ghi vào nhật ký thật thì lịch sử production bị trộn lẫn
+        # với dữ liệu giả, và câu hỏi "vì sao con này vào production" mất giá
+        # trị. Đã thấy điều đó xảy ra ngày 30/8.
+        duong = (DUONG_VET if self.duong == DUONG_SO
+                 else os.path.join(os.path.dirname(self.duong),
+                                   'registry_audit.jsonl'))
+        os.makedirs(os.path.dirname(duong), exist_ok=True)
+        with open(duong, 'a', encoding='utf-8') as f:
             f.write(json.dumps({'luc': _now(), 'hanh_dong': hanh_dong,
                                 **chi_tiet}, ensure_ascii=False) + '\n')
 

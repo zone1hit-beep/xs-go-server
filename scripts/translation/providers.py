@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -85,6 +86,49 @@ def co_mui_tra_tien(kq: KetQua) -> str | None:
         if d in than:
             return f'lỗi HTTP {ma} nhắc "{d}"'
     return None
+
+
+def doc_thoi_gian(v: str) -> float | None:
+    """Đọc kiểu thời gian Groq trả về: `105ms`, `7.66s`, `5h42m43.2s`, `2m30s`.
+
+    Trả số GIÂY. Không đọc được thì None.
+    """
+    if not v:
+        return None
+    v = v.strip()
+    try:                       # `retry-after` thuần số giây
+        return float(v)
+    except ValueError:
+        pass
+    tong, thay = 0.0, False
+    for so, don_vi in re.findall(r'([0-9]*\.?[0-9]+)\s*(ms|s|m|h|d)', v):
+        n = float(so)
+        tong += n * {'ms': 0.001, 's': 1, 'm': 60, 'h': 3600, 'd': 86400}[don_vi]
+        thay = True
+    return tong if thay else None
+
+
+def nghi_bao_lau(kq: KetQua, mac_dinh: float = 60.0) -> float:
+    """429 thì nghỉ bao lâu — HỎI nhà cung cấp, đừng tự đoán.
+
+    Lỗi 30/8: mọi 429 đều bị cho nghỉ 3600 giây. Nhưng 429 vì token/PHÚT hồi
+    sau vài giây, còn 429 vì hết lượt/NGÀY mới cần nghỉ lâu. Cho nghỉ một tiếng
+    sau mỗi lần chạm trần phút nghĩa là mỗi giờ chỉ dịch được đúng một mẻ.
+
+    Đo được: sau lô 1 (100 ô), Groq trả 429 token/phút; bản cũ cho nghỉ 3600s
+    trong khi `x-ratelimit-reset-tokens` nói `105ms`.
+    """
+    h = {k.lower(): str(v) for k, v in (kq.get('headers') or {}).items()}
+    if (t := doc_thoi_gian(h.get('retry-after', ''))) is not None:
+        return max(1.0, t)
+    # Hết lượt NGÀY thì phải chờ tới lúc reset lượt; hết token/phút thì chỉ chờ
+    # cửa sổ phút trôi qua. Phân biệt bằng số lượt còn lại.
+    con_luot = h.get('x-ratelimit-remaining-requests')
+    het_ngay = con_luot is not None and con_luot.strip() in ('0', '0.0')
+    khoa = 'x-ratelimit-reset-requests' if het_ngay else 'x-ratelimit-reset-tokens'
+    if (t := doc_thoi_gian(h.get(khoa, ''))) is not None:
+        return max(1.0, t)
+    return mac_dinh
 
 
 def _khoa(ten: str) -> str:
