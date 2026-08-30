@@ -409,6 +409,11 @@ bool _constantTimeEquals(String a, String b) {
   return d == 0;
 }
 
+/// Nguyên văn lỗi của lượt lấy nguồn gần nhất — để phân loại "YouTube chặn"
+/// với "video hỏng thật". Chỉ đọc ngay sau lượt gọi, không phải trạng thái
+/// lâu dài.
+String _loiNguonGanNhat = '';
+
 Future<List<Map<String, dynamic>>> _fetchYoutubeCaptions(String ytId) async {
   Directory? dir;
   try {
@@ -438,6 +443,9 @@ Future<List<Map<String, dynamic>>> _fetchYoutubeCaptions(String ytId) async {
         .where((f) => f.path.endsWith('.json3'))
         .toList();
     if (files.isEmpty) {
+      // Giữ nguyên văn để phía trên phân loại được: bị chặn thì máy nhà làm
+      // được, còn video bị xoá thì máy nào cũng chịu.
+      _loiNguonGanNhat = res.stderr.toString().trim();
       stderr.writeln('[SUB] không có caption ja (exit ${res.exitCode}): '
           '${res.stderr.toString().trim()}');
       return const [];
@@ -3496,6 +3504,17 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       // chặn IP trung tâm dữ liệu, Groq trả 403...). Đây là lỗi HẠ NGUỒN —
       // phải là 502, không phải 422 (422 nghĩa là client gửi sai, gây hiểu lầm
       // và làm admin tưởng mình nhập sai).
+      // Fly bị YouTube chặn KHÔNG phải kết luận cuối: cùng video đó máy ở
+      // nhà lấy được (đã chứng minh 30/8). Chuyển việc sang máy nhà thay vì
+      // đánh `failed` rồi bắt sếp bấm lại từng cái — đúng thứ zero-touch
+      // phải bỏ.
+      if (Db.laChanNguon(_loiNguonGanNhat)) {
+        db.datChoNguonLocal(vid, _loiNguonGanNhat);
+        return bad(
+            'YouTube đang chặn máy chủ. Đã chuyển việc cho máy ở nhà — '
+            'không cần làm gì thêm.',
+            code: 202);
+      }
       db.updateVideoStatus(vid,
           status: 'failed',
           errorReason: 'Không nguồn nào trả phụ đề (YouTube/bóc tiếng đều bị '
@@ -3697,6 +3716,53 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   // NHẬN FURIGANA LÀM SẴN Ở MÁY KHÁC: `scripts/furigana_offline.py` (SudachiPy)
   // gắn `[漢字|かな]` miễn phí, ở đây chỉ tách token lại và GIỮ mốc karaoke
   // (mốc từng từ được chuyển sang token mới theo vị trí ký tự).
+  // ---- NGUỒN PHỤ ĐỀ CHẠY Ở MÁY NHÀ ----
+  //
+  // Fly bị YouTube chặn (`Sign in to confirm you're not a bot`, đo được 30/8
+  // trên MỌI video). Cùng những video đó lấy được đầy đủ từ máy cá nhân. Nên
+  // bước lấy nguồn phải chạy ở nơi YouTube cho vào — giống hệt furigana và
+  // dịch. Sếp vẫn không phải bấm gì.
+
+  /// Video đang chờ máy nhà đi lấy nguồn.
+  r.get('/worker/source/pending', (Request req) {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final gioiHan =
+        int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 20) ?? 5;
+    return ok({
+      'videos': [
+        for (final v in db.videoCanLayNguonLocal(gioiHan: gioiHan))
+          {
+            'videoId': v['id'],
+            'title': v['title'],
+            'youtubeId': v['youtube_id'],
+            'lyDo': v['error_reason'],
+          }
+      ]
+    });
+  });
+
+  /// Máy nhà báo KHÔNG lấy được, và hỏng vĩnh viễn (video bị xoá, riêng tư…).
+  ///
+  /// Tách khỏi "bị chặn": bị chặn thì để nguyên hàng chờ, hôm sau thử lại. Hỏng
+  /// vĩnh viễn thì đưa sang cần-kiểm-tra, đừng quay vòng mãi.
+  r.post('/worker/source/<id|[0-9]+>/failed', (Request req, String id) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    final b = await readJson(req);
+    final ly = ((b['reason'] as String?) ?? '').trim();
+    final vinhVien = b['permanent'] == true;
+    if (vinhVien) {
+      db.datNguonHongVinhVien(vid, ly.isEmpty ? 'máy nhà không lấy được' : ly);
+    } else {
+      // Tạm thời ⇒ giữ nguyên hàng chờ, chỉ cập nhật lý do.
+      db.datChoNguonLocal(vid, ly.isEmpty ? 'máy nhà thử lại sau' : ly);
+    }
+    return ok({'videoId': vid, 'permanent': vinhVien});
+  });
+
   // ---- FURIGANA OFFLINE (SudachiPy ở máy nhà) ----
   //
   // Sếp chốt 30/8: furigana KHÔNG được gọi AI trả tiền, nhưng cũng KHÔNG được

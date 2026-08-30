@@ -555,6 +555,10 @@ class Db {
       FROM videos v
       WHERE v.hidden = 0 AND v.youtube_id IS NOT NULL
         AND v.is_official = 1
+        -- Video đã chuyển sang chờ MÁY NHÀ thì Fly đừng thử nữa: ta biết
+        -- chắc sẽ bị chặn, nên gọi lại mỗi 11 phút vừa vô ích vừa làm IP
+        -- bị chặn nặng hơn.
+        AND COALESCE(v.status, '') <> 'waiting_local_source'
         AND COALESCE(v.subs_attempted_at, 0) < ?
         AND (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) <= 1
       ORDER BY v.id LIMIT ?
@@ -1859,6 +1863,55 @@ class Db {
       if (publishVideoJob(j['id'] as int)) n++;
     }
     return n;
+  }
+
+  /// Lỗi này là YouTube CHẶN NGUỒN, hay video hỏng thật?
+  ///
+  /// Phân biệt quyết định số phận công việc: bị chặn thì máy ở nhà làm được
+  /// (đã chứng minh — cùng video đó lấy được 554 câu từ máy cá nhân), còn video
+  /// bị xoá/riêng tư thì máy nào cũng chịu.
+  ///
+  /// Bằng chứng production 30/8: Fly nhận `Sign in to confirm you're not a
+  /// bot` cho MỌI video, cả đường caption lẫn đường tải audio.
+  static bool laChanNguon(String loi) {
+    final l = loi.toLowerCase();
+    return l.contains("not a bot") ||
+        l.contains('sign in to confirm') ||
+        l.contains('403') ||
+        l.contains('forbidden') ||
+        l.contains('too many requests') ||
+        l.contains('429');
+  }
+
+  /// Chuyển video sang CHỜ MÁY NHÀ lấy nguồn.
+  ///
+  /// Không phải `failed`: chẳng có gì hỏng cả, chỉ là Fly không vào được
+  /// YouTube. Đánh `failed` thì video nằm im vĩnh viễn và sếp phải bấm lại
+  /// từng cái — đúng thứ zero-touch phải bỏ.
+  void datChoNguonLocal(int videoId, String lyDo) => updateVideoStatus(videoId,
+      status: 'waiting_local_source',
+      errorReason: 'SOURCE_UNAVAILABLE (chờ máy nhà): $lyDo');
+
+  /// Máy nhà cũng chịu, và chịu VĨNH VIỄN (video bị xoá, riêng tư...).
+  void datNguonHongVinhVien(int videoId, String lyDo) => updateVideoStatus(
+      videoId,
+      status: 'needs_attention',
+      errorReason: 'SOURCE_PERMANENT: $lyDo');
+
+  /// Video đang chờ máy nhà lấy nguồn — worker ở nhà đọc cửa này.
+  ///
+  /// Loại sẵn video ĐÃ có phụ đề thật: trạng thái có thể bị đặt nhầm, nhưng dữ
+  /// liệu mới là thứ quyết định.
+  List<Map<String, dynamic>> videoCanLayNguonLocal({int gioiHan = 5}) {
+    final r = _db.select(
+        'SELECT id, title, youtube_id, error_reason FROM videos '
+        "WHERE status = 'waiting_local_source' "
+        '  AND COALESCE(youtube_id, \'\') <> \'\' '
+        '  AND NOT EXISTS (SELECT 1 FROM sentences s '
+        '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
+        'ORDER BY id ASC LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
