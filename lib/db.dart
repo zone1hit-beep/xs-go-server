@@ -2024,8 +2024,14 @@ class Db {
     final v = video(videoId);
     if (v == null) return (ok: false, thieu: ['KHONG_CO_VIDEO']);
 
-    if ((v['status'] as String?) != 'completed' ||
-        ((v['error_reason'] as String?) ?? '').trim().isNotEmpty) {
+    // `needs_attention` do CHÍNH cổng này đặt ở vòng trước cũng phải được xét
+    // lại — nếu không, lần chặn đầu tiên khoá video vĩnh viễn dù nguyên nhân
+    // gốc đã được sửa. Đó là bẫy tự-khoá, gặp thật ở video 301.
+    final st = (v['status'] as String?) ?? '';
+    final ly = ((v['error_reason'] as String?) ?? '').trim();
+    final lyDoCuaCong = ly.startsWith('Cổng xuất bản chưa đạt');
+    if ((st != 'completed' && st != 'needs_attention') ||
+        (ly.isNotEmpty && !lyDoCuaCong)) {
       thieu.add('TRANG_THAI_VIDEO');
     }
     if ((v['published_at']) != null) thieu.add('DA_PUBLISH');
@@ -2048,7 +2054,11 @@ class Db {
     var coRuby = 0;
     for (final s in cau) {
       final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
-      if (t.any((x) => x is Map && ((x['r'] as String?) ?? '').isNotEmpty)) {
+      // Khoá THẬT của token là `reading` (xem `_parseJp`/`parseJpUnits`), không
+      // phải `r`. Kiểm sai khoá làm cổng báo FURIGANA_RONG cho cả video đã có
+      // đầy đủ ruby — gặp thật ở video 300/301/302.
+      if (t.any((x) =>
+          x is Map && ((x['reading'] as String?) ?? '').trim().isNotEmpty)) {
         coRuby++;
       }
     }

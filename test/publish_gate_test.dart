@@ -27,8 +27,8 @@ void main() {
           'ord': i, 'startMs': i * 1000, 'endMs': i * 1000 + 900,
           'textJp': '文$i。',
           'tokens': [
-            {'t': '文$i', 'r': 'ぶん'},
-            {'t': '。'}
+            {'surface': '文$i', 'reading': 'ぶん', 'tappable': true},
+            {'surface': '。', 'tappable': false}
           ],
           'words': const <Map<String, dynamic>>[],
           'translations': const <String, String>{},

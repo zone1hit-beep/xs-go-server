@@ -20,7 +20,7 @@ void main() {
           'textJp': '文$i。',
           'tokens': coRuby
               ? [
-                  {'t': '文$i', 'r': 'ぶん'}
+                  {'surface': '文$i', 'reading': 'ぶん', 'tappable': true}
                 ]
               : const <Map<String, dynamic>>[],
           'words': const <Map<String, dynamic>>[],
