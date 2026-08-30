@@ -1,0 +1,17 @@
+{
+ "provider": "nvidia",
+ "model": "meta/llama-3.3-70b-instruct",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788091597,
+ "locale_dat": [],
+ "goi": 1,
+ "trang_thai": "DISABLED",
+ "chan_do": "MODEL_GONE",
+ "ly_do": "nhà đã gỡ model này (HTTP 410) — model_id trong sổ đã cũ, cần sếp chốt model thay thế",
+ "co_mau": 20
+}

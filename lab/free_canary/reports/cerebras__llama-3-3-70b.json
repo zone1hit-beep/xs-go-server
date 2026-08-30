@@ -1,0 +1,17 @@
+{
+ "provider": "cerebras",
+ "model": "llama-3.3-70b",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788090963,
+ "locale_dat": [],
+ "goi": 1,
+ "trang_thai": "DISABLED",
+ "chan_do": "AUTH",
+ "ly_do": "khoá không dùng được (HTTP 401) — CHƯA ĐO, không phải trượt chất lượng",
+ "co_mau": 20
+}

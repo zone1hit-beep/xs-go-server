@@ -1,0 +1,155 @@
+{
+ "provider": "cohere",
+ "model": "command-r-08-2024",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788092655,
+ "bac_lo": [
+  {
+   "cau": 1,
+   "tieng": 4,
+   "o_yeu_cau": 4,
+   "dat": 4,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 7178,
+   "ty_le": 1.0,
+   "don_vi_dat": 4
+  },
+  {
+   "cau": 5,
+   "tieng": 4,
+   "o_yeu_cau": 20,
+   "dat": 20,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 22305,
+   "ty_le": 1.0,
+   "don_vi_dat": 20
+  },
+  {
+   "cau": 10,
+   "tieng": 4,
+   "o_yeu_cau": 40,
+   "dat": 40,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 56269,
+   "ty_le": 1.0,
+   "don_vi_dat": 40
+  },
+  {
+   "cau": 20,
+   "tieng": 4,
+   "o_yeu_cau": 80,
+   "dat": 0,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": "SCHEMA_FAILURE",
+   "loi": null,
+   "latency_ms": 97249,
+   "ty_le": 0.0,
+   "don_vi_dat": 0,
+   "ghi_chu": "dừng: mất ánh xạ id hoặc vỡ JSON"
+  }
+ ],
+ "lo_tot_nhat": {
+  "cau": 10,
+  "tieng": 4,
+  "don_vi_moi_luot": 40
+ },
+ "canary": {
+  "provider": "cohere",
+  "model": "command-r-08-2024",
+  "seed": 20260829,
+  "co_mau_yeu_cau": 20,
+  "cau_da_cham": 10,
+  "lo": 10,
+  "goi": 2,
+  "lo_dat": 1,
+  "lo_thu": 2,
+  "max_tokens": 6000,
+  "theo_locale": {
+   "vi": {
+    "dat": 10,
+    "truot": 0
+   },
+   "my": {
+    "dat": 9,
+    "truot": 1
+   },
+   "ne": {
+    "dat": 10,
+    "truot": 0
+   },
+   "id": {
+    "dat": 10,
+    "truot": 0
+   }
+  },
+  "ty_le": {
+   "vi": 1.0,
+   "my": 0.9,
+   "ne": 1.0,
+   "id": 1.0
+  },
+  "thieu_cau": 0,
+  "su_co": [
+   "lô 0: SCHEMA_FAILURE"
+  ],
+  "do_tre_tb": 41085,
+  "token": 2482
+ },
+ "truot_mau": [
+  [
+   "v222-s48-4111a6dc1b",
+   "my",
+   "mất số: mất/sai số: ['5000', '50000'] (bản dịch có không có số)",
+   "5000円じゃない、5万円だ！",
+   "သူတို့က သူတို့ရဲ့ ဘယ်လိုလုပ်ဆောင်မှုတွေကို လုပ်ဆောင်ပေးမယ်။"
+  ]
+ ],
+ "trang_thai": "CERTIFIED_FREE",
+ "locale_dat": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "goi": 7,
+ "ty_le": {
+  "vi": 1.0,
+  "my": 0.9,
+  "ne": 1.0,
+  "id": 1.0
+ },
+ "thieu_cau": 0,
+ "su_co": [
+  "lô 0: SCHEMA_FAILURE"
+ ],
+ "do_tre_tb": 41085,
+ "cau_da_cham": 10,
+ "on_dinh": "1/2 lô",
+ "giay": 347.4,
+ "canh_bao": [
+  "chỉ chấm được 10/20 câu",
+  "1/2 lô vỡ JSON — model không ổn định"
+ ],
+ "co_mau": 20,
+ "han_muc": {},
+ "thong_luong": {
+  "don_vi_ngay": null,
+  "video_ngay": null,
+  "ghi_chu": "nhà không trả header hạn mức — không đo được"
+ }
+}

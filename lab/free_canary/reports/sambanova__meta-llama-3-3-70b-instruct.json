@@ -1,0 +1,18 @@
+{
+ "provider": "sambanova",
+ "model": "Meta-Llama-3.3-70B-Instruct",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788091606,
+ "locale_dat": [],
+ "goi": 1,
+ "trang_thai": "DISABLED",
+ "chan_do": "PAID_SIGNAL",
+ "ly_do": "tín hiệu tính tiền: HTTP 402 Payment Required",
+ "dung_ca_nha": true,
+ "co_mau": 20
+}

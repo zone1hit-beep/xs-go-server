@@ -242,8 +242,25 @@ def _goi_cloudflare(model: str, prompt: str, max_tokens: int) -> KetQua:
         return kq
     try:
         d = json.loads(kq['body'])
-        kq['text'] = (d['result']['response'] or '').strip()
-        u = (d['result'].get('usage') or {})
+        r = d['result']
+        # `result.response` KHÔNG phải lúc nào cũng là chuỗi.
+        #
+        # Đo được 30/8 khi canary bảy nhà: khi model trả về JSON hợp lệ,
+        # Cloudflare **tự parse hộ** và `response` thành list/dict Python. Bản
+        # cũ làm `(… or '').strip()` nên ném ngay ở đó, và cả hai model
+        # Cloudflare bị chấm REJECTED — trong khi bản dịch nằm sẵn trong thân
+        # trả lời và HOÀN TOÀN đúng. Một model tốt bị loại vì cái vỏ.
+        #
+        # Ba dạng đã thấy thật, theo thứ tự ưu tiên: chuỗi · JSON đã parse ·
+        # dạng OpenAI-compatible mà Cloudflare cũng trả kèm.
+        raw = r.get('response')
+        if isinstance(raw, str):
+            kq['text'] = raw.strip()
+        elif raw is not None:
+            kq['text'] = json.dumps(raw, ensure_ascii=False)
+        else:
+            kq['text'] = (r['choices'][0]['message']['content'] or '').strip()
+        u = (r.get('usage') or {})
         kq['in_tok'] = u.get('prompt_tokens', 0)
         kq['out_tok'] = u.get('completion_tokens', 0)
     except Exception:
@@ -275,12 +292,37 @@ GOI = {
 }
 
 
+# "max_tokens của anh quá lớn" — trần ĐẦU RA của model, không phải lỗi prompt.
+#
+# Cohere command-r chặn ở 4096 và trả HTTP 400. Bản cũ đọc 400 thành
+# SCHEMA_FAILURE ⇒ model bị chấm trượt vì một tham số của NGƯỜI ĐO. Trần token
+# là thuộc tính của model, và ta biết được nó từ chính câu lỗi — nên hạ xuống
+# rồi thử lại đúng một lần, thay vì kết án.
+_TRAN_TOKEN = re.compile(r'less than or equal to (\d+)', re.I)
+
+
+def _xin_ha_tran(kq: KetQua) -> int | None:
+    if (kq.get('http') or 0) != 400:
+        return None
+    than = (kq.get('body') or '')
+    if 'token' not in than.lower():
+        return None
+    m = _TRAN_TOKEN.search(than)
+    if m:
+        return int(m.group(1))
+    return 4096 if 'max' in than.lower() else None
+
+
 def goi(provider_id: str, model_id: str, prompt: str, max_tokens: int) -> KetQua:
     f = GOI.get(provider_id)
     if f is None:
         return KetQua(loi=f'chưa có adapter cho {provider_id}', http=0)
     try:
         kq = f(model_id, prompt, max_tokens)
+        tran = _xin_ha_tran(kq)
+        if tran and tran < max_tokens:
+            kq = f(model_id, prompt, tran)
+            kq['tran_token_da_ha'] = tran
     except LookupError as e:
         return KetQua(loi=str(e), http=0, thieu_khoa=True)
     mui = co_mui_tra_tien(kq)
