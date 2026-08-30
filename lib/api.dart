@@ -3799,6 +3799,45 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   // `/admin/videos/<id>/furigana`); ở đây chỉ thêm cửa cho worker TỰ TÌM việc,
   // thay vì phải có người chạy tay từng video.
 
+  /// Soi RUBY THẬT của một video — chỉ đọc, để kiểm chứng không qua nhãn.
+  ///
+  /// Có cửa này vì cả phiên 30/8 cho thấy: nhãn trạng thái nói dối được, con số
+  /// worker tự đếm cũng nói dối được. Thứ duy nhất không nói dối là dữ liệu.
+  r.get('/worker/videos/<id|[0-9]+>/ruby-sample', (Request req, String id) {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    final n =
+        int.tryParse(req.url.queryParameters['n'] ?? '')?.clamp(1, 20) ?? 5;
+    final cau = db
+        .sentences(vid)
+        .where((s) => (s['text_jp'] as String) != Db.kSubPlaceholder)
+        .toList();
+    var coRuby = 0;
+    final mau = <Map<String, dynamic>>[];
+    for (final s in cau) {
+      final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
+      final ruby = [
+        for (final x in t)
+          if (x is Map && ((x['reading'] as String?) ?? '').trim().isNotEmpty)
+            '[${x['surface']}|${x['reading']}]'
+      ];
+      if (ruby.isEmpty) continue;
+      coRuby++;
+      if (mau.length < n) {
+        mau.add({'ord': s['ord'], 'jp': s['text_jp'], 'ruby': ruby});
+      }
+    }
+    return ok({
+      'videoId': vid,
+      'furiganaStatus': db.video(vid)!['furigana_status'],
+      'tongCau': cau.length,
+      'cauCoRuby': coRuby,
+      'mau': mau,
+    });
+  });
+
   /// Video đang chờ gắn furigana — worker ở nhà đọc cửa này rồi tự làm.
   r.get('/worker/furigana/pending', (Request req) {
     final g = adminOrWorker(req);
