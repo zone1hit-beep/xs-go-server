@@ -75,6 +75,16 @@ def boc_json(txt: str):
         for k in ('items', 'results', 'translations', 'data'):
             if isinstance(d.get(k), list):
                 return d[k]
+        # MỘT món trả về trần, không bọc mảng: `{"id":…,"t":{…}}`.
+        #
+        # Đo được 30/8: khi lô thu nhỏ còn ĐÚNG một câu, model trả object đơn
+        # thay vì mảng một phần tử — bản dịch đúng và đủ, chỉ khác lớp vỏ. Bộ
+        # bóc cũ trả None nên nhánh "thu nhỏ rồi thử lại" luôn thất bại ở bậc
+        # cuối, và 145 câu của video 300 kẹt lại vì đúng lý do đó.
+        #
+        # Chỉ nhận khi có ĐỦ `id` và `t` là dict — không đoán mò hình dạng khác.
+        if isinstance(d.get('id'), str) and isinstance(d.get('t'), dict):
+            return [d]
         return None
     return d if isinstance(d, list) else None
 

@@ -89,5 +89,15 @@ kt('chi bo cuoc khi con MOT cau', 'len(cau) > 1' in _khoi)
 kt('cau loi mang theo finish/out_tok de lan sau khoi doan',
    'out_tok' in _g and 'finish' in _g)
 
+
+print('\nboc JSON: mot mon tra ve tran cung phai nhan')
+import canary as _c  # noqa: E402
+kt('object don {id,t} -> mang mot phan tu',
+   _c.boc_json('{"id":"v1-s0-x","t":{"my":"a"}}') == [{'id':'v1-s0-x','t':{'my':'a'}}])
+kt('mang binh thuong van chay',
+   _c.boc_json('[{"id":"a","t":{"vi":"x"}}]') == [{'id':'a','t':{'vi':'x'}}])
+kt('object khong co id/t thi VAN tu choi', _c.boc_json('{"foo":1}') is None)
+kt('rac thi tu choi', _c.boc_json('khong phai json') is None)
+
 print(f'\n  {"tat ca test DAT" if not so_loi else f"{so_loi} TRUOT"}\n')
 raise SystemExit(1 if so_loi else 0)
