@@ -3843,9 +3843,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         mau.add({'ord': s['ord'], 'jp': s['text_jp'], 'ruby': ruby});
       }
     }
+    final v = db.video(vid)!;
+    // Kèm trạng thái + lý do lỗi: theo dõi một video đi qua đường ống mà không
+    // đọc được hai thứ này thì chỉ còn cách đoán. Cửa chỉ ĐỌC, không sửa gì.
     return ok({
       'videoId': vid,
-      'furiganaStatus': db.video(vid)!['furigana_status'],
+      'status': v['status'],
+      'errorReason': v['error_reason'],
+      'publishedAt': v['published_at'],
+      'furiganaStatus': v['furigana_status'],
+      'sourceRevision': db.sourceRevision(vid),
+      'thieuTiengBatBuoc': db.missingRequiredLocales(vid),
+      'congXuatBan': db.congXuatBan(vid).thieu,
       'tongCau': cau.length,
       'cauCoRuby': coRuby,
       'mau': mau,
