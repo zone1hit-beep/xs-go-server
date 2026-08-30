@@ -1,5 +1,10 @@
 // Trạng thái furigana phải NÓI THẬT (§4).
 //
+// LƯU Ý HỢP ĐỒNG: route đọc chuỗi ruby từ trường **`jp`**, không phải `ruby`.
+// Bản đầu của test này dùng `ruby` — cùng lỗi với worker, nên nó xác nhận một
+// hợp đồng không tồn tại và che mất chuyện 0 dòng được ghi. Test viết theo trí
+// nhớ về API, không theo mã API, thì chỉ chứng minh hai chỗ sai giống nhau.
+//
 // Trước đây chỉ có hai giá trị mơ hồ: `completed` (ghi cả khi không gọi gì) và
 // `pending-local` (ghi rồi kẹt mãi ở đó vì route nhận furigana không cập nhật
 // trạng thái). Sếp nhìn chip xanh mà câu không có ruby nào.
@@ -80,9 +85,9 @@ void main() {
   test('đẩy furigana lên → trạng thái thành FURIGANA_READY', () async {
     final r = await call('POST', '/admin/videos/$vid/furigana', {
       'lines': [
-        {'ord': 0, 'ruby': '[日本語|にほんご]を[勉強|べんきょう]します。',
+        {'ord': 0, 'jp': '[日本語|にほんご]を[勉強|べんきょう]します。',
          'units': ['[日本語|にほんご]', 'を', '[勉強|べんきょう]', 'します', '。']},
-        {'ord': 1, 'ruby': 'こんにちは。', 'units': ['こんにちは', '。']},
+        {'ord': 1, 'jp': 'こんにちは。', 'units': ['こんにちは', '。']},
       ]
     });
     expect(r.statusCode, 200);
@@ -92,8 +97,8 @@ void main() {
   test('sau khi READY thì không còn nằm trong danh sách chờ', () async {
     await call('POST', '/admin/videos/$vid/furigana', {
       'lines': [
-        {'ord': 0, 'ruby': '[日本語|にほんご]を[勉強|べんきょう]します。'},
-        {'ord': 1, 'ruby': 'こんにちは。'},
+        {'ord': 0, 'jp': '[日本語|にほんご]を[勉強|べんきょう]します。'},
+        {'ord': 1, 'jp': 'こんにちは。'},
       ]
     });
     final ds = ((await json_(await call('GET', '/worker/furigana/pending')))
@@ -113,7 +118,7 @@ void main() {
   test('đẩy lại lần hai KHÔNG nhân đôi câu hay đơn vị', () async {
     final goi = {
       'lines': [
-        {'ord': 0, 'ruby': '[日本語|にほんご]を[勉強|べんきょう]します。',
+        {'ord': 0, 'jp': '[日本語|にほんご]を[勉強|べんきょう]します。',
          'units': ['[日本語|にほんご]', 'を', '[勉強|べんきょう]', 'します', '。']},
       ]
     };
@@ -121,8 +126,15 @@ void main() {
     final sau1 = db.sentences(vid);
     await call('POST', '/admin/videos/$vid/furigana', goi);
     final sau2 = db.sentences(vid);
-    expect(sau2.length, sau1.length);
-    expect(sau2.first['tokens_json'], sau1.first['tokens_json']);
+    expect(sau2.length, sau1.length, reason: 'không nhân đôi câu');
+    // So SỐ TOKEN và mặt chữ, không so nguyên chuỗi JSON: lượt hai bổ sung mốc
+    // thời gian (`tMs`) cho từng token — đó là làm giàu dữ liệu, không phải
+    // nhân đôi. Assertion so nguyên chuỗi bắt nhầm chính hành vi đúng.
+    List<String> mat(Map<String, dynamic> r) => [
+          for (final t in jsonDecode(r['tokens_json'] as String) as List)
+            '${(t as Map)['surface']}|${t['reading'] ?? ''}'
+        ];
+    expect(mat(sau2), mat(sau1), reason: 'token và cách đọc không đổi');
   });
 
   test('cửa worker cần token — người lạ không đọc được', () async {
