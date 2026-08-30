@@ -31,6 +31,7 @@ Chạy:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -369,6 +370,75 @@ def co_lo_cho_locale(lan_hong: int) -> int | None:
     return None
 
 
+def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
+                 ket_qua: str) -> str:
+    """Gắn TIẾN ĐỘ THẬT vào câu kết quả, đo bằng /source chứ không bằng bộ đếm.
+
+    `missing_before - missing_after` là con số duy nhất không nói dối được: nó
+    đọc thẳng dữ liệu. Bộ đếm của worker và `written` của máy chủ đều có thể
+    lệch — RAMP 1 đã chứng minh.
+    """
+    thieu_sau = dem_o_thieu(job_id, worker_id)
+    truoc_t, sau_t = sum(thieu_truoc.values()), sum(thieu_sau.values())
+    return (f'{ket_qua} · TIẾN ĐỘ THẬT: {truoc_t} → {sau_t} '
+            f'(giảm {truoc_t - sau_t} ô) {thieu_sau}')
+
+
+def op_id_cua(nop: list[dict], validator_version: str,
+              policy_version: str) -> str:
+    """Khoá của MỘT lượt nộp, sinh từ NỘI DUNG thật của nó.
+
+    Sự cố 30/8 (RAMP 1, video 300): opId cũ là `f'{job_id}-lo{lo}'`, mà `lo`
+    đếm lại từ 1 mỗi lượt chạy. jobId / sourceRevision / policy đều không đổi,
+    nên mỗi lượt chạy phát lại đúng cùng bộ khoá. Máy chủ làm ĐÚNG — từ chối
+    ghi lại và trả `duplicate:true` kèm con số cũ — nhưng worker không đọc cờ
+    đó nên cộng con số cũ như vừa ghi. Bốn lượt chạy độc lập cho ra y hệt dãy
+    89,95,81,28,… trong khi không ô nào được ghi.
+
+    Ngữ nghĩa cần có:
+      • gửi lại ĐÚNG payload cũ  ⇒ cùng opId ⇒ máy chủ bỏ qua, ghi 0
+      • cùng câu/tiếng nhưng BẢN DỊCH đổi ⇒ opId khác ⇒ là lượt nộp mới
+
+    Nên phải băm cả bản dịch, không chỉ danh sách câu và tiếng. Chuẩn hoá thứ
+    tự trước khi băm để "cùng nội dung, khác thứ tự" vẫn ra cùng khoá.
+    """
+    o = []
+    for m in nop:
+        sid = m.get('stableId', '')
+        for l in sorted(k for k in m if k != 'stableId'):
+            o.append((str(sid), str(l), str(m[l])))
+    o.sort()
+    than = json.dumps(
+        {'cells': o, 'validator': validator_version, 'policy': policy_version},
+        ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+    return hashlib.sha256(than.encode('utf-8')).hexdigest()[:32]
+
+
+def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int]:
+    """Đếm ô còn thiếu ở các tiếng ĐANG BẬT, đọc thẳng từ máy chủ.
+
+    Đây là NGUỒN SỰ THẬT về tiến độ. Con số `written` máy chủ trả về chỉ là
+    telemetry: khi lượt nộp bị coi là trùng, nó là con số của lần trước và
+    không phản ánh gì về lần này.
+    """
+    dem = {l: 0 for l in LOC_CHINH}
+    sau = None
+    for _ in range(200):
+        q = f'?workerId={worker_id}' + (f'&afterOrd={sau}' if sau is not None else '')
+        ma, src = _api(f'/worker/video-jobs/{job_id}/source{q}')
+        if ma != 200:
+            return dem            # đọc không được thì đừng bịa số
+        ds = src.get('sentences') or []
+        if not ds:
+            break
+        for s in ds:
+            for l in s['missing']:
+                if l in LOC_CHINH:
+                    dem[l] += 1
+        sau = max(s['ord'] for s in ds)
+    return dem
+
+
 def _luu_o_bi_loai(job_id: int, muc: list[dict]) -> None:
     """Ghi lại NGUYÊN VĂN những ô bị bộ kiểm loại, ra file cục bộ.
 
@@ -475,6 +545,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         # Trả ngay: ta đã tìm được việc cần làm, không giữ hộ nữa.
         _tra_lai(worker_id, giu)
 
+    # NGUỒN SỰ THẬT về tiến độ là /source, không phải bộ đếm của worker.
+    thieu_truoc = dem_o_thieu(job_id, worker_id)
+    print(f'    còn thiếu trước khi chạy: {thieu_truoc} '
+          f'(tổng {sum(thieu_truoc.values())})')
     tong_nop = tong_truot = 0
     lo = 0
     # Con trỏ đi tiếp khi một cửa sổ bị KẸT.
@@ -527,7 +601,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                 'workerId': worker_id,
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
-            return f'CHO_HAN_MUC ({tong_nop} o da ghi, giu nguyen)'
+            return _bao_tien_do(job_id, worker_id, thieu_truoc,
+                                f'CHO_HAN_MUC ({tong_nop} ô ghi mới)')
         if ma_dung:
             # Lỗi của NHÀ CUNG CẤP không phải lỗi của video. Một HTTP 400 ở
             # một lượt gọi không có lý do gì giết cả job — nhất là khi job đã
@@ -540,7 +615,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                     'workerId': worker_id,
                     'reason': f'{ma_dung}: {mo_ta}'[:200]})
-                return f'HOAN ({tong_nop} ô đã ghi) · {ma_dung} {mo_ta[:90]}'
+                return _bao_tien_do(job_id, worker_id, thieu_truoc,
+                                    f'HOAN · {ma_dung} {mo_ta[:80]}')
             _api(f'/worker/jobs/{job_id}/fail', 'POST', {
                 'workerId': worker_id, 'errorCode': ma_dung,
                 'message': mo_ta[:200], 'stage': 'translate'})
@@ -589,7 +665,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 for r in so.ban_ghi.values() if r['enabled']))[:200] or 'none',
             'validatorVersion': BO_KIEM,
             'batchPolicyVersion': CHINH_SACH,
-            'opId': f'{job_id}-lo{lo}',
+            'opId': op_id_cua(nop, BO_KIEM, CHINH_SACH),
             'translations': nop,
         })
         if ma != 200:
@@ -597,10 +673,18 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'workerId': worker_id, 'errorCode': f'NOP_TU_CHOI_{kq.get("code", ma)}',
                 'message': str(kq.get('error', ''))[:200], 'stage': 'translate'})
             return f'NOP_TU_CHOI {ma} {kq.get("code", "")}'
-        viet = kq.get('written', 0)
+        la_trung = bool(kq.get('duplicate'))
+        # Máy chủ trả `duplicate:true` kèm `written` của LẦN TRƯỚC. Cộng con số
+        # đó vào tiến độ là tự báo cáo khống — đúng lỗi đã làm hỏng RAMP 1.
+        viet = 0 if la_trung else kq.get('written', 0)
         tong_nop += viet
-        print(f'    lô {lo}: ghi {viet} ô, '
-              f'bỏ qua {kq.get("skippedExisting", 0)} ô đã có')
+        if la_trung:
+            print(f'    lô {lo}: DUPLICATE_SUBMISSION — máy chủ đã có lượt nộp '
+                  f'y hệt, KHÔNG ghi gì (máy chủ báo written={kq.get("written")} '
+                  f'là của lần trước)')
+        else:
+            print(f'    lô {lo}: ghi {viet} ô, '
+                  f'bỏ qua {kq.get("skippedExisting", 0)} ô đã có')
         if viet == 0:
             # Cửa sổ này không tiến thêm được ô nào ⇒ nhảy qua nó. Không nhảy
             # thì vòng sau lấy lại đúng chỗ này và lặp mãi.
@@ -626,9 +710,11 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         _api(f'/worker/jobs/{job_id}/defer', 'POST', {
             'workerId': worker_id,
             'reason': f'chua du tieng bat buoc: {",".join(thieu)}'[:200]})
-        return (f'CON_KET ({tong_nop} ô đã ghi, thiếu tiếng bắt buộc: '
-                f'{",".join(thieu) or than}, {len(ket)} câu kẹt)')
-    return f'XONG (ghi {tong_nop} ô, loại {tong_truot}, {len(ket)} câu kẹt)'
+        return _bao_tien_do(job_id, worker_id, thieu_truoc,
+                            f'CON_KET (thiếu tiếng bắt buộc: '
+                            f'{",".join(thieu) or than}, {len(ket)} câu kẹt)')
+    return _bao_tien_do(job_id, worker_id, thieu_truoc,
+                        f'XONG (loại {tong_truot}, {len(ket)} câu kẹt)')
 
 
 def main() -> int:
