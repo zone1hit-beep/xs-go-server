@@ -3832,10 +3832,15 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
     final b = await readJson(req);
     final ly = ((b['reason'] as String?) ?? '').trim();
+    // Hỏng TẠM (ruby chưa khớp, máy nhà bận) thì trả về hàng chờ, không phải
+    // bản án: FURIGANA_FAILED bị loại khỏi danh sách chờ, nên đánh nhầm nó là
+    // khoá video lại vĩnh viễn. Chỉ `permanent: true` mới là kết luận cuối.
+    final vinhVien = b['permanent'] != false;
+    final tt = vinhVien ? 'FURIGANA_FAILED' : 'FURIGANA_PENDING';
     db.updateVideoStatus(vid,
-        furiganaStatus: 'FURIGANA_FAILED',
+        furiganaStatus: tt,
         errorReason: ly.isEmpty ? 'Gắn furigana offline thất bại' : ly);
-    return ok({'videoId': vid, 'furiganaStatus': 'FURIGANA_FAILED'});
+    return ok({'videoId': vid, 'furiganaStatus': tt});
   });
 
   r.post('/admin/videos/<id|[0-9]+>/furigana', (Request req, String id) async {
