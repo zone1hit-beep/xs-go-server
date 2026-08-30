@@ -169,7 +169,18 @@ def _goi_mot_nha(so: R.So, p: str, m: str, cau: list[dict], loc: list[str],
         RT.ghi_429(so, p, m, nghi_giay=P.nghi_bao_lau(kq))
         return {}, 'HET_QUOTA', f'{p}/{m}: 429 het han muc'
     if kq.get('loi'):
-        return {}, 'LOI_NHA_CUNG_CAP', f'{p}/{m}: {kq["loi"]}'
+        # Chế độ JSON của Groq thỉnh thoảng trả 400 "Failed to generate JSON"
+        # cho đúng cỡ lô mà lần khác lại chạy được. Đây là vấn đề CỠ LÔ, không
+        # phải hỏng việc: thu nhỏ rồi thử lại, giống nhánh vượt trần token.
+        if 'generate JSON' in str(kq.get('loi', '')) and len(cau) > 1:
+            gop: dict[str, dict[str, str]] = {}
+            for me in [cau[:len(cau) // 2], cau[len(cau) // 2:]]:
+                out, ma, ct = _goi_mot_nha(so, p, m, me, loc, dieu_tiet)
+                if ma:
+                    return (gop, ma, ct) if not gop else (gop, None, '')
+                gop.update(out)
+            return gop, None, ''
+        return {}, 'LOI_NHA_CUNG_CAP', f'{p}/{m}: {kq["loi"]} (lô {len(cau)}×{len(loc)}, max_tokens={max_tok})'
     if p == 'groq':
         dieu_tiet.ghi_thuc_te(kq.get('in_tok', 0) + kq.get('out_tok', 0),
                               vao + ra_uoc, kq.get('quota') or {})
@@ -386,8 +397,18 @@ def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
     return nop, truot
 
 
+def _tra_lai(worker_id: str, giu: list[int]) -> None:
+    """Trả về hàng đợi những việc đã giữ lease nhưng không làm.
+
+    Dùng /defer chứ không /fail: chúng không hỏng, chỉ là không thuộc lượt này.
+    """
+    for j in giu:
+        _api(f'/worker/jobs/{j}/defer', 'POST', {
+            'workerId': worker_id, 'reason': 'khong thuoc luot chay nay'})
+
+
 def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
-                 so: R.So) -> str:
+                 so: R.So, chi_video: int | None = None) -> str:
     ma, job = _api('/worker/jobs/claim', 'POST',
                    {'workerId': worker_id, 'leaseSeconds': 1800})
     if ma == 204:
@@ -395,7 +416,26 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     if ma != 200:
         return f'CLAIM_LOI {ma} {job.get("error", "")}'
     job_id, vid = job['id'], job['videoId']
+    giu: list[int] = []          # việc của video khác, GIỮ lease rồi trả sau
+    while chi_video is not None and vid != chi_video:
+        # Sếp chỉ định đúng một video (bậc thang ramp). Không defer ngay: defer
+        # đưa việc về PENDING và lượt claim sau lại bốc trúng nó — kẹt vòng.
+        # Giữ lease, claim tiếp, xong việc rồi mới trả tất cả về.
+        giu.append(job_id)
+        print(f'  (bỏ qua việc #{job_id} · video {vid})')
+        if len(giu) > 20:
+            _tra_lai(worker_id, giu)
+            return f'BO_QUA (không thấy việc nào của video {chi_video})'
+        ma, job = _api('/worker/jobs/claim', 'POST',
+                       {'workerId': worker_id, 'leaseSeconds': 1800})
+        if ma != 200:
+            _tra_lai(worker_id, giu)
+            return f'BO_QUA (hàng đợi hết, không có việc của video {chi_video})'
+        job_id, vid = job['id'], job['videoId']
     print(f'  việc #{job_id} · video {vid}')
+    if giu:
+        # Trả ngay: ta đã tìm được việc cần làm, không giữ hộ nữa.
+        _tra_lai(worker_id, giu)
 
     tong_nop = tong_truot = 0
     lo = 0
@@ -553,9 +593,10 @@ def main() -> int:
     dieu_tiet = DieuTietToken(TranQuota())
     for i in range(a.max_jobs):
         print(f'[{i + 1}/{a.max_jobs}]')
-        kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so)
+        kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so,
+                          chi_video=a.video)
         print(f'  → {kq}')
-        if (kq.startswith(('CHO_HAN_MUC', 'CON_KET', 'HOAN'))
+        if (kq.startswith(('CHO_HAN_MUC', 'CON_KET', 'HOAN', 'BO_QUA'))
                 or kq in ('HANG_DOI_RONG', 'THU_KHAN')):
             break
         time.sleep(2)
