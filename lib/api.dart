@@ -863,6 +863,16 @@ bool _realTranslation(String s) {
 bool _dichMienPhiTruoc() =>
     (Platform.environment['TRANSLATION_FREE_WORKER_ENABLED'] ?? '').trim() == '1';
 
+/// Có phát ô ĐÃ TRƯỢT bộ kiểm ra để dịch lại hay không.
+///
+/// Cờ RIÊNG, mặc định TẮT, cố ý không đi kèm `TRANSLATION_FREE_WORKER_ENABLED`.
+/// Bật nó là cho cửa `/source` phát ra những ô đang CÓ bản dịch — tức là đổi
+/// hành vi của một đường ống đang chạy liên tục trên production, và nếu nhà
+/// cung cấp miễn phí dịch sai mãi thì đó là hạn mức đốt vào chỗ không về đích.
+/// Quyết định như thế phải có người gạt công tắc, không được đi ké cờ khác.
+bool _dichLaiOTruot() =>
+    (Platform.environment['TRANSLATION_QA_REQUEUE_ENABLED'] ?? '').trim() == '1';
+
 Future<void> _translateWholeVideo(Db db, Ai ai, int vid, String lang) async {
   final key = '$vid|$lang';
   if (_bgTranslating.contains(key)) return; // đã có lượt đang chạy
@@ -3242,6 +3252,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           // §12: đọc cờ lúc GỌI, không phải lúc dựng router — ngắt bằng biến
           // môi trường, khỏi phải sửa code rồi deploy lại.
           translationIntakeEnabled: _dichMienPhiTruoc,
+          // Cờ RIÊNG, mặc định TẮT: phát ô đã trượt bộ kiểm ra để dịch lại là
+          // thay đổi hành vi của đường ống đang chạy liên tục, nên nó phải là
+          // một quyết định riêng chứ không đi kèm cờ dịch miễn phí.
+          qaRequeueEnabled: _dichLaiOTruot,
           guard: (req) => _isWorker(req)
               ? null
               : Response.forbidden(jsonEncode(

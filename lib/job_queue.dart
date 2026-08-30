@@ -92,9 +92,16 @@ const kToiDaCauMoiLuot = 20;
 const _kToiDaKyTuMotBanDich = 4000;
 const _kToiDaByteThan = 512 * 1024;
 
+/// Trần ô mỗi lượt BACKFILL dấu vết. Rộng hơn trần câu của cửa dịch (20) vì ở
+/// đây không có lượt gọi model nào: worker chỉ chạy bộ kiểm tất định trên bản
+/// dịch SẴN CÓ. Vẫn phải có trần — một lượt nộp khổng lồ nghĩa là worker đang
+/// chạy chính sách khác với chính sách đã kiểm.
+const _kToiDaOMoiLuot = 400;
+
 Router buildWorkerJobRouter(Db db,
     {required Guard guard,
     bool Function()? translationIntakeEnabled,
+    bool Function()? qaRequeueEnabled,
     void Function(Map<String, dynamic>)? audit}) {
   final r = Router();
   final ghiNhatKy = audit ?? _auditRaStdout;
@@ -230,6 +237,17 @@ Router buildWorkerJobRouter(Db db,
     // còn lại của video: worker lấy về, trượt, vòng sau lấy đúng chỗ đó — lặp
     // vô hạn và đốt hạn mức miễn phí.
     final sau = int.tryParse(req.url.queryParameters['afterOrd'] ?? '');
+    // DIỆN DỊCH LẠI: ô CÓ bản dịch nhưng bản đó đã TRƯỢT bộ kiểm tất định.
+    // Cửa này vốn chỉ biết "thiếu = rỗng", nên một bản dịch hỏng vĩnh viễn coi
+    // như đủ và không ai dịch lại nó bao giờ.
+    //
+    // Mặc định TẮT: bật lên là thay đổi hành vi của đường ống đang chạy liên
+    // tục trên production, và một ô Groq dịch sai mãi sẽ ngốn hạn mức miễn phí.
+    // Trần lượt thử nằm trong `oDangCachLy`.
+    final cachLy = (qaRequeueEnabled?.call() ?? false)
+        ? db.oDangCachLy(videoId)
+        : const <int, Set<String>>{};
+    final daPhat = <int, Set<String>>{};
     final ra = <Map<String, dynamic>>[];
     for (final c in db.sentences(videoId)) {
       if (sau != null && (c['ord'] as int) <= sau) continue;
@@ -242,7 +260,11 @@ Router buildWorkerJobRouter(Db db,
           }
         }
       } catch (_) {/* JSON hỏng ⇒ coi như chưa có gì, dịch lại */}
-      final thieu = kNgonNguChoPhep.difference(da).toList()..sort();
+      // Ô cách ly được xếp ngang hàng với ô rỗng: cả hai đều CHƯA CÓ bản dịch
+      // đo được, chỉ khác là một cái đang hiển thị chuỗi hỏng cho học viên.
+      final lai = cachLy[c['id'] as int] ?? const <String>{};
+      final thieu = kNgonNguChoPhep.difference(da.difference(lai)).toList()
+        ..sort();
       if (thieu.isEmpty) continue;
       // Câu chỉ có dấu câu (`。`) không có gì để dịch. Đưa nó cho worker thì
       // model trả lại đúng dấu đó, bộ kiểm chặn vì "chép nguyên bản", và video
@@ -255,8 +277,14 @@ Router buildWorkerJobRouter(Db db,
         'jp': c['text_jp'],
         'missing': thieu,
       });
+      final phat = lai.intersection(thieu.toSet());
+      if (phat.isNotEmpty) daPhat[c['id'] as int] = phat;
       if (ra.length >= kToiDaCauMoiLuot) break;
     }
+    // Đếm lượt Ở ĐÂY vì đây là chỗ DUY NHẤT nhìn thấy nó: ô dịch lại mà vẫn
+    // trượt thì worker không nộp gì cả, nên nhánh ghi không bao giờ biết vừa
+    // tốn thêm một lượt — và ô đó sẽ được phát lại vô hạn.
+    if (daPhat.isNotEmpty) db.demLuotCachLy(videoId, daPhat);
     return _ok({
       'jobId': jobId,
       'videoId': videoId,
@@ -419,12 +447,25 @@ Router buildWorkerJobRouter(Db db,
       return _ok({'ok': true, 'duplicate': true, 'written': daCo});
     }
 
+    // Đè CHỈ những ô đang nằm trong diện dịch lại, và chỉ khi băm bản dịch cũ
+    // vẫn khớp (`oDangCachLy` lo việc đó). Ai sửa tay ô đó trong lúc chờ thì
+    // băm lệch và bản sửa được giữ nguyên.
+    final choDe = <String>{};
+    if (qaRequeueEnabled?.call() ?? false) {
+      for (final e in db.oDangCachLy(videoId).entries) {
+        for (final l in e.value) {
+          choDe.add('${e.key}|$l');
+        }
+      }
+    }
+
     final kq = db.ghiBanDich(
       idemKey: idemKey,
       jobId: jobId,
       videoId: videoId,
       sourceRevision: revHienTai,
       theoCauId: theoCauId,
+      choDe: choDe,
       provider: b['provider'] as String?,
       model: b['model'] as String?,
       validatorVersion: b['validatorVersion'] as String?,
@@ -455,6 +496,191 @@ Router buildWorkerJobRouter(Db db,
       'skippedExisting': kq.boQua,
       'sentences': theoCauId.length,
     });
+  });
+
+
+  // ---- BACKFILL DẤU VẾT QA (§92) ----
+  //
+  // Vì sao phải có cửa riêng: hàng nghìn ô vi/id được ghi từ đường AI TRẢ TIỀN
+  // cũ (trước 30/8) không mang dấu vết bộ kiểm nào, cộng với những ô mất dấu
+  // do lỗi lịch sử ở `replaceVideoSentences`. Cổng xuất bản cứng coi ô không
+  // dấu vết là KHÔNG ĐO ĐƯỢC, và không đo được = KHÔNG PUBLISH. Những video đó
+  // vì thế không bao giờ tự publish được, dù bản dịch có thể hoàn toàn tốt.
+  //
+  // Cửa này KHÔNG dịch lại gì cả và KHÔNG gọi nhà cung cấp nào: nó chỉ cho
+  // worker đọc bản dịch SẴN CÓ, chạy bộ kiểm tất định đã chứng nhận ở máy nhà,
+  // rồi đóng dấu ô nào ĐẠT. Ô TRƯỢT không được đóng dấu — xếp vào diện dịch
+  // lại bằng nhà cung cấp miễn phí.
+  //
+  // Dùng CHUNG cờ với cửa nhận bản dịch: một công tắc cho cả đường ghi nội
+  // dung, gạt xuống là đóng hết, không phải nhớ hai cái.
+
+  /// Video nào còn ô thiếu dấu vết, và bao nhiêu ô. CHỈ ĐỌC.
+  r.get('/qa-backfill/videos', (Request req) {
+    final g = guard(req);
+    if (g != null) return g;
+    final q = req.url.queryParameters;
+    final gioiHan = (int.tryParse(q['limit'] ?? '') ?? 50).clamp(1, 200);
+    final sauId = int.tryParse(q['afterVideoId'] ?? '') ?? 0;
+    final ds = db.videoCanDauQa(gioiHan: gioiHan, sauId: sauId);
+    return _ok({
+      'videos': ds,
+      // Con số để worker biết đã hết trang hay chưa. KHÔNG phải tổng toàn kho:
+      // nói "tổng" cho một trang là đúng kiểu báo cáo sai đã trả giá ở §88.
+      'trang': ds.length,
+      'locales': Db.kTiengDangBat,
+    });
+  });
+
+  /// Ô cần đóng dấu của MỘT video, kèm bản dịch để worker chạy bộ kiểm.
+  r.get('/qa-backfill/<id|[0-9]+>', (Request req, String id) {
+    final g = guard(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) {
+      return _bad('Không có video này', code: 404, extra: {'code': 'NO_VIDEO'});
+    }
+    final q = req.url.queryParameters;
+    final gioiHan = (int.tryParse(q['limit'] ?? '') ?? 100).clamp(1, 300);
+    final sau = int.tryParse(q['afterOrd'] ?? '');
+    return _ok({
+      'videoId': vid,
+      // Worker phải gửi lại đúng chuỗi này. Nguồn đổi giữa chừng thì dấu vết
+      // sẽ nói về một văn bản khác — im lặng và không ai phát hiện ra.
+      'sourceRevision': db.sourceRevision(vid),
+      'locales': Db.kTiengDangBat,
+      'sentences': db.oCanDauQa(vid, sauOrd: sau, gioiHan: gioiHan),
+    });
+  });
+
+  /// Nhận kết quả bộ kiểm: đóng dấu ô ĐẠT, xếp ô TRƯỢT vào diện dịch lại.
+  r.post('/qa-backfill/<id|[0-9]+>', (Request req, String id) async {
+    final g = guard(req);
+    if (g != null) return g;
+    if (!(translationIntakeEnabled?.call() ?? false)) {
+      return _bad('Cửa nhận bản dịch đang tắt', code: 404,
+          extra: {'code': 'INTAKE_DISABLED'});
+    }
+    final vid = int.parse(id);
+    if (db.video(vid) == null) {
+      return _bad('Không có video này', code: 404, extra: {'code': 'NO_VIDEO'});
+    }
+    final raw = await req.readAsString();
+    if (raw.length > _kToiDaByteThan) {
+      return _bad('Thân yêu cầu quá lớn', code: 413,
+          extra: {'code': 'PAYLOAD_TOO_LARGE'});
+    }
+    Map<String, dynamic> b;
+    try {
+      final v = jsonDecode(raw.trim().isEmpty ? '{}' : raw);
+      b = v is Map<String, dynamic> ? v : <String, dynamic>{};
+    } catch (_) {
+      return _bad('JSON hỏng', extra: {'code': 'BAD_JSON'});
+    }
+    if (((b['workerId'] as String?)?.trim() ?? '').isEmpty) {
+      return _bad('Thiếu workerId');
+    }
+    final bo = ((b['validatorVersion'] as String?) ?? '').trim();
+    if (bo.isEmpty) {
+      return _bad('Thiếu validatorVersion — dấu vết không nói được ai đã duyệt',
+          extra: {'code': 'NO_VALIDATOR'});
+    }
+    final revNay = db.sourceRevision(vid);
+    if (((b['sourceRevision'] as String?) ?? '').trim() != revNay) {
+      return _bad('Bản nguồn đã đổi kể từ lúc đọc', code: 409,
+          extra: {'code': 'STALE_SOURCE', 'expected': revNay});
+    }
+    List<Map<String, dynamic>> ds(String k) {
+      final v = b[k];
+      if (v is! List) return const [];
+      return [
+        for (final e in v)
+          if (e is Map) Map<String, dynamic>.from(e)
+      ];
+    }
+
+    final dat = ds('pass');
+    final truot = ds('fail');
+    if (dat.isEmpty && truot.isEmpty) {
+      return _bad('Không có ô nào', extra: {'code': 'EMPTY_PAYLOAD'});
+    }
+    if (dat.length + truot.length > _kToiDaOMoiLuot) {
+      return _bad('Tối đa $_kToiDaOMoiLuot ô mỗi lượt',
+          extra: {'code': 'TOO_MANY_CELLS'});
+    }
+
+    final kq = db.backfillDauQa(
+        videoId: vid, validatorVersion: bo, dat: dat, truot: truot);
+    ghiNhatKy({
+      'hanh_dong': 'qa_backfill',
+      'videoId': vid,
+      'sourceRevision': revNay,
+      'validatorVersion': bo,
+      'nhan': {'pass': dat.length, 'fail': truot.length},
+      'dongDau': kq.viet,
+      'daCoDau': kq.daCo,
+      'cachLy': kq.cachLy,
+      'tuChoi': kq.tuChoi,
+      'luc': DateTime.now().toUtc().toIso8601String(),
+    });
+    return _ok({
+      'ok': true,
+      // CON SỐ THẬT của từng nhánh. Worker phải đọc `stamped`, không phải mã
+      // HTTP: 200 kèm `stamped: 0` là "không ghi được gì", và đã hai lần trong
+      // phiên 30/8 chuyện đó bị đọc thành "xong".
+      'stamped': kq.viet,
+      'alreadyStamped': kq.daCo,
+      'quarantined': kq.cachLy,
+      'rejected': kq.tuChoi,
+      'rejectReasons': kq.lyDo,
+    });
+  });
+
+  /// Diện dịch lại — ô đã trượt bộ kiểm. CHỈ ĐỌC, để báo cáo.
+  r.get('/qa-quarantine', (Request req) {
+    final g = guard(req);
+    if (g != null) return g;
+    final ds = db.tomTatCachLy();
+    var tong = 0;
+    for (final r in ds) {
+      tong += (r['so'] as num).toInt();
+    }
+    return _ok({
+      'nhom': ds,
+      'tongO': tong,
+      // Cửa /source có phát ô cách ly ra để dịch lại hay không.
+      'requeueEnabled': qaRequeueEnabled?.call() ?? false,
+    });
+  });
+
+  /// CỔNG XUẤT BẢN CỨNG — chỉ ĐỌC kết quả, không publish gì cả.
+  ///
+  /// Cửa worker cố ý KHÔNG có route publish nào (xem đầu tệp). Đây là cửa ĐO:
+  /// để trả lời "video này còn vướng gì" bằng dữ liệu LIVE thay vì suy đoán từ
+  /// snapshot cũ.
+  r.get('/publish-gate/<id|[0-9]+>', (Request req, String id) {
+    final g = guard(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) {
+      return _bad('Không có video này', code: 404, extra: {'code': 'NO_VIDEO'});
+    }
+    final r0 = db.congXuatBan(vid);
+    return _ok({'videoId': vid, 'ok': r0.ok, 'thieu': r0.thieu});
+  });
+
+  r.get('/publish-gate', (Request req) {
+    final g = guard(req);
+    if (g != null) return g;
+    final q = req.url.queryParameters;
+    final gioiHan = (int.tryParse(q['limit'] ?? '') ?? 25).clamp(1, 100);
+    final sau = int.tryParse(q['afterVideoId'] ?? '') ?? 0;
+    final ra = <Map<String, dynamic>>[];
+    for (final v in db.videoIdSau(sauId: sau, gioiHan: gioiHan)) {
+      final r0 = db.congXuatBan(v);
+      ra.add({'videoId': v, 'ok': r0.ok, 'thieu': r0.thieu});
+    }
+    return _ok({'videos': ra, 'trang': ra.length});
   });
 
   return r;

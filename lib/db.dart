@@ -436,6 +436,26 @@ class Db {
     // này — chúng chưa từng qua bộ kiểm tất định nào.
     _safeAddColumn(
         'sentences', 'validated_json', "TEXT NOT NULL DEFAULT '{}'");
+    // Ô (câu × tiếng) có bản dịch nhưng TRƯỢT bộ kiểm tất định.
+    //
+    // Thuần thêm mới, và cố ý KHÔNG xoá bản dịch hỏng: video đã publish thì
+    // học viên đang đọc chuỗi đó: xoá đi là lấy mất nội dung để đổi lấy một ô
+    // trống. Giữ nguyên, đánh dấu, rồi đè khi có bản ĐẠT thay thế.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS translation_qa_quarantine (
+        sentence_id INTEGER NOT NULL,
+        locale TEXT NOT NULL,
+        video_id INTEGER NOT NULL,
+        text_sha TEXT NOT NULL,
+        reasons TEXT NOT NULL,
+        validator_version TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (sentence_id, locale)
+      );
+    ''');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_qa_quarantine_video '
+        'ON translation_qa_quarantine(video_id)');
     _db.execute('CREATE INDEX IF NOT EXISTS idx_store_grants_user '
         'ON store_entitlement_grants(user_id, entitlement_key)');
     _db.execute('''
@@ -2026,6 +2046,268 @@ class Db {
         [jsonEncode(m), sentenceId]);
   }
 
+
+  // ---------------- BACKFILL DẤU VẾT QA (di sản đường AI trả tiền) ----------
+
+  /// Băm bản dịch để hai đầu chứng minh đang nói về CÙNG một chuỗi.
+  ///
+  /// Worker chạy bộ kiểm ở máy nhà rồi mới báo "ĐẠT". Giữa lúc nó đọc và lúc
+  /// nó nộp, bản dịch có thể đã bị đổi. Không có băm này thì dấu vết QA sẽ gắn
+  /// lên một chuỗi CHƯA TỪNG qua bộ kiểm — đúng thứ cột `validated_json` sinh
+  /// ra để chặn.
+  static String bamBanDich(String s) =>
+      sha256.convert(utf8.encode(s)).toString().substring(0, 16);
+
+  static Map<String, dynamic> _map(String? raw) {
+    try {
+      final v = jsonDecode((raw ?? '{}').trim().isEmpty ? '{}' : raw!);
+      return v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  /// Ô ĐÃ CÓ bản dịch nhưng CHƯA CÓ dấu vết QA.
+  ///
+  /// Di sản của đường AI trả tiền cũ: bản dịch có thật, nhưng chưa từng đi qua
+  /// bộ kiểm tất định nào. Theo luật "UNKNOWN = FAIL" thì cổng xuất bản coi
+  /// chúng là không đo được và chặn vĩnh viễn — đó là lý do có cửa này.
+  ///
+  /// Chỉ xét BỐN tiếng đang bật. si/bn/fil tắt hoàn toàn: kéo chúng vào đây là
+  /// dựng việc cho thứ không ai dịch.
+  List<Map<String, dynamic>> oCanDauQa(int videoId,
+      {int? sauOrd, int gioiHan = 100}) {
+    final ra = <Map<String, dynamic>>[];
+    for (final c in sentences(videoId)) {
+      final ord = c['ord'] as int;
+      if (sauOrd != null && ord <= sauOrd) continue;
+      final jp = c['text_jp'] as String;
+      // Câu giữ chỗ và câu không có gì để dịch không bị cổng đòi bản dịch, nên
+      // cũng không bị đòi dấu vết — xem `congXuatBan`.
+      if (jp == kSubPlaceholder || !coChuDeDich(jp)) continue;
+      final tr = _map(c['translations_json'] as String?);
+      final qa = _map(c['validated_json'] as String?);
+      final o = <String, String>{};
+      for (final l in kTiengDangBat) {
+        final t = ((tr[l] as String?) ?? '').trim();
+        if (t.isEmpty) continue; // thiếu HẲN bản dịch: việc của cửa /source
+        if (((qa[l] as String?) ?? '').trim().isNotEmpty) continue; // đã có dấu
+        o[l] = t;
+      }
+      if (o.isEmpty) continue;
+      ra.add({
+        'stableId': stableIdCua(videoId, ord, jp),
+        'ord': ord,
+        'jp': jp,
+        'cells': o,
+      });
+      if (ra.length >= gioiHan) break;
+    }
+    return ra;
+  }
+
+  /// Video nào còn ô thiếu dấu vết QA, và bao nhiêu ô — để ĐO, không để ghi.
+  List<Map<String, dynamic>> videoCanDauQa({int gioiHan = 50, int sauId = 0}) {
+    final vs = _db.select(
+        'SELECT id FROM videos WHERE id > ? ORDER BY id ASC LIMIT ?',
+        [sauId, gioiHan]);
+    final ra = <Map<String, dynamic>>[];
+    for (final v in vs) {
+      final vid = v['id'] as int;
+      var o = 0, cau = 0;
+      for (final c in oCanDauQa(vid, gioiHan: 1000000)) {
+        cau++;
+        o += (c['cells'] as Map).length;
+      }
+      ra.add({'videoId': vid, 'cells': o, 'sentences': cau});
+    }
+    return ra;
+  }
+
+  /// Ghi dấu vết QA cho một mẻ ô ĐẠT, và xếp mẻ ô TRƯỢT vào diện dịch lại.
+  ///
+  /// Máy chủ KHÔNG tin worker. Bộ kiểm chạy ở máy nhà (Python), máy chủ không
+  /// chạy lại được — nhưng nó kiểm được ba điều rẻ mà quyết định tính đúng đắn
+  /// của dấu vết: ô có thuộc video này không, tiếng có đang bật không, và
+  /// **bản dịch bây giờ có đúng là chuỗi worker đã kiểm không** (so băm). Đó là
+  /// cùng ranh giới tin cậy `ghiBanDich` đang dùng, không nới thêm.
+  ///
+  /// Trả về CON SỐ THẬT của từng nhánh. HTTP 200 không có nghĩa là đã ghi —
+  /// bài học phải trả giá hai lần trong phiên 30/8.
+  ({int viet, int daCo, int cachLy, int tuChoi, List<String> lyDo})
+      backfillDauQa({
+    required int videoId,
+    required String validatorVersion,
+    required List<Map<String, dynamic>> dat,
+    required List<Map<String, dynamic>> truot,
+  }) {
+    var viet = 0, daCo = 0, cachLy = 0, tuChoi = 0;
+    final lyDo = <String>[];
+    final banDo = banDoStableId(videoId);
+    final nguon = {
+      for (final c in sentences(videoId))
+        c['id'] as int: c['text_jp'] as String
+    };
+
+    void bac(String sid, String l, String vi) {
+      tuChoi++;
+      if (lyDo.length < 40) lyDo.add('$sid/$l: $vi');
+    }
+
+    /// Ba kiểm tra chung. Trả id câu, hoặc null nếu ô này không được đụng tới.
+    int? soi(String sid, String l, String sha) {
+      final id = banDo[sid];
+      if (id == null) {
+        bac(sid, l, 'stableId không thuộc video này');
+        return null;
+      }
+      if (!kTiengDangBat.contains(l)) {
+        bac(sid, l, 'tiếng không nằm trong danh sách đang bật');
+        return null;
+      }
+      final r = _db.select(
+          'SELECT translations_json FROM sentences WHERE id = ?', [id]);
+      if (r.isEmpty) {
+        bac(sid, l, 'không tìm thấy câu');
+        return null;
+      }
+      final text = ((_map(r.first['translations_json'] as String?)[l]
+              as String?) ??
+          '')
+          .trim();
+      if (text.isEmpty) {
+        bac(sid, l, 'ô chưa có bản dịch — không có gì để đóng dấu');
+        return null;
+      }
+      if (bamBanDich(text) != sha) {
+        bac(sid, l, 'bản dịch đã đổi kể từ lúc worker kiểm');
+        return null;
+      }
+      return id;
+    }
+
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      for (final m in dat) {
+        final sid = ((m['stableId'] as String?) ?? '').trim();
+        final l = ((m['locale'] as String?) ?? '').trim();
+        final sha = ((m['textSha'] as String?) ?? '').trim();
+        final id = soi(sid, l, sha);
+        if (id == null) continue;
+        final r = _db.select(
+            'SELECT translations_json, validated_json FROM sentences '
+            'WHERE id = ?',
+            [id]);
+        final text =
+            ((_map(r.first['translations_json'] as String?)[l] as String?) ?? '')
+                .trim();
+        // Lưới cuối máy chủ tự giăng được: chép nguyên câu nguồn không phải là
+        // bản dịch, dù worker có báo ĐẠT.
+        if (text == (nguon[id] ?? '').trim()) {
+          bac(sid, l, 'chép nguyên câu nguồn');
+          continue;
+        }
+        final qa = _map(r.first['validated_json'] as String?);
+        if (((qa[l] as String?) ?? '').trim().isNotEmpty) {
+          daCo++;
+          continue;
+        }
+        qa[l] = validatorVersion;
+        _db.execute('UPDATE sentences SET validated_json = ? WHERE id = ?',
+            [jsonEncode(qa), id]);
+        // Ô này vừa được chứng nhận ĐẠT ⇒ không còn nằm trong diện dịch lại.
+        _db.execute(
+            'DELETE FROM translation_qa_quarantine '
+            'WHERE sentence_id = ? AND locale = ?',
+            [id, l]);
+        viet++;
+      }
+      for (final m in truot) {
+        final sid = ((m['stableId'] as String?) ?? '').trim();
+        final l = ((m['locale'] as String?) ?? '').trim();
+        final sha = ((m['textSha'] as String?) ?? '').trim();
+        final id = soi(sid, l, sha);
+        if (id == null) continue;
+        final vs = (m['reasons'] as List?)?.join(' · ') ?? '';
+        _db.execute(
+            'INSERT OR REPLACE INTO translation_qa_quarantine '
+            '(sentence_id, locale, video_id, text_sha, reasons, '
+            ' validator_version, attempts, created_at) '
+            'VALUES (?,?,?,?,?,?,'
+            ' COALESCE((SELECT attempts FROM translation_qa_quarantine '
+            '           WHERE sentence_id = ? AND locale = ?), 0), ?)',
+            [id, l, videoId, sha, vs, validatorVersion, id, l, _now()]);
+        cachLy++;
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return (viet: viet, daCo: daCo, cachLy: cachLy, tuChoi: tuChoi, lyDo: lyDo);
+  }
+
+  /// Ô đang nằm trong diện dịch lại và CÒN hợp lệ để đưa ra dịch lại.
+  ///
+  /// "Còn hợp lệ" = bản dịch chưa đổi kể từ lúc bị loại (so băm) và chưa thử
+  /// quá [tranLuot] lần. Không có trần thì một ô mà Groq dịch sai mãi sẽ được
+  /// phát ra vô hạn và đốt sạch hạn mức miễn phí — đúng cái bẫy `afterOrd` đã
+  /// phải sinh ra để gỡ một lần rồi.
+  Map<int, Set<String>> oDangCachLy(int videoId, {int tranLuot = 3}) {
+    final ra = <int, Set<String>>{};
+    final rows = _db.select(
+        'SELECT q.sentence_id, q.locale, q.text_sha, q.attempts, '
+        '       s.translations_json '
+        'FROM translation_qa_quarantine q '
+        'JOIN sentences s ON s.id = q.sentence_id '
+        'WHERE q.video_id = ?',
+        [videoId]);
+    for (final r in rows) {
+      if ((r['attempts'] as int? ?? 0) >= tranLuot) continue;
+      final l = r['locale'] as String;
+      if (!kTiengDangBat.contains(l)) continue;
+      final t =
+          ((_map(r['translations_json'] as String?)[l] as String?) ?? '').trim();
+      // Bản dịch đã đổi ⇒ hồ sơ cách ly nói về một chuỗi không còn tồn tại.
+      if (t.isEmpty || bamBanDich(t) != (r['text_sha'] as String)) continue;
+      (ra[r['sentence_id'] as int] ??= <String>{}).add(l);
+    }
+    return ra;
+  }
+
+  /// Đếm một lượt phát ô cách ly ra ngoài để dịch lại.
+  ///
+  /// Ghi ở nhánh ĐỌC (`/source`) vì đó là chỗ DUY NHẤT nhìn thấy lượt thử: ô
+  /// dịch lại vẫn trượt thì worker không nộp gì cả, nên nhánh ghi không bao giờ
+  /// biết đã tốn thêm một lượt.
+  void demLuotCachLy(int videoId, Map<int, Set<String>> o) {
+    for (final e in o.entries) {
+      for (final l in e.value) {
+        _db.execute(
+            'UPDATE translation_qa_quarantine SET attempts = attempts + 1 '
+            'WHERE sentence_id = ? AND locale = ?',
+            [e.key, l]);
+      }
+    }
+  }
+
+  /// Id video theo trang, để công cụ đo quét cả kho mà không kéo về một cục.
+  List<int> videoIdSau({int sauId = 0, int gioiHan = 25}) => _db
+      .select('SELECT id FROM videos WHERE id > ? ORDER BY id ASC LIMIT ?',
+          [sauId, gioiHan])
+      .map((r) => r['id'] as int)
+      .toList();
+
+  /// Toàn cảnh diện dịch lại — để BÁO CÁO, không để ghi.
+  List<Map<String, dynamic>> tomTatCachLy({int gioiHan = 500}) => _db
+      .select(
+          'SELECT video_id, locale, COUNT(*) AS so, MAX(attempts) AS luot '
+          'FROM translation_qa_quarantine '
+          'GROUP BY video_id, locale ORDER BY video_id, locale LIMIT ?',
+          [gioiHan])
+      .map((r) => Map<String, dynamic>.from(r))
+      .toList();
+
   // --- chỉ dùng trong test: bẻ đúng một thứ để chứng minh cổng bắt được ---
   void xoaBanDichChoTest(int sentenceId, String lang) {
     final r = _db.select(
@@ -2264,6 +2546,7 @@ class Db {
     String? validatorVersion,
     String? batchPolicyVersion,
     bool ganDe = false,
+    Set<String> choDe = const {},
   }) {
     var viet = 0;
     var boQua = 0;
@@ -2282,7 +2565,11 @@ class Db {
         var doi = false;
         for (final t in e.value.entries) {
           final cu = (m[t.key] as String?) ?? '';
-          if (cu.trim().isNotEmpty && !ganDe) {
+          // `choDe` chỉ chứa những ô ĐANG NẰM TRONG DIỆN DỊCH LẠI: bản dịch cũ
+          // đã trượt bộ kiểm tất định và băm vẫn khớp. Đè lên một ô như thế là
+          // thay thứ hỏng bằng thứ đã qua kiểm, không phải xoá công người soát.
+          final duocDe = ganDe || choDe.contains('${e.key}|${t.key}');
+          if (cu.trim().isNotEmpty && !duocDe) {
             boQua++;
             continue;
           }
@@ -2299,6 +2586,14 @@ class Db {
               'UPDATE sentences SET translations_json = ?, validated_json = ? '
               'WHERE id = ?',
               [jsonEncode(m), jsonEncode(qa), e.key]);
+          // Ô vừa nhận bản dịch MỚI kèm dấu vết ⇒ rời diện dịch lại. Không xoá
+          // ở đây thì cửa /source cứ phát lại mãi một ô đã sửa xong.
+          for (final t in e.value.keys) {
+            _db.execute(
+                'DELETE FROM translation_qa_quarantine '
+                'WHERE sentence_id = ? AND locale = ?',
+                [e.key, t]);
+          }
         }
       }
       _db.execute(
