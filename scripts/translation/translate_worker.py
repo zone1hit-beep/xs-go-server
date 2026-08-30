@@ -216,7 +216,19 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
     gop: dict[str, dict[str, str]] = {}
     ma_dung, mo_ta = None, ''
     for (p, m), loc in nhom.items():
-        out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
+        # 429 giữa lượt gọi cũng là NGHỈ, không phải hết việc. Groq siết theo
+        # token/phút chặt hơn ước tính của ta, nên chạm trần là chuyện thường —
+        # đợi vài giây rồi gọi lại, thay vì hoãn cả video.
+        for lan in range(4):
+            out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
+            if ma != 'HET_QUOTA' or lan == 3:
+                break
+            cho = RT.cho_bao_lau(so, loc)
+            if cho is None or cho <= 0 or cho > CHO_TOI_DA_GIAY:
+                break
+            print(f'    ({p} nghỉ {cho:.0f}s, đợi rồi gọi lại)')
+            time.sleep(cho + 1)
+            so.nap()
         if ma == 'MUI_TRA_TIEN':
             return {}, ma, chi_tiet     # §21: dung ngay, khong thu nha khac
         if ma:
