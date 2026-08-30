@@ -56,9 +56,11 @@ def _http(url: str, *, headers: dict, body: dict | None = None,
                           latency_ms=int((time.time() - t0) * 1000))
     except urllib.error.HTTPError as e:
         raw = e.read().decode('utf-8', 'replace')
+        # Kèm THÂN trả lời vào câu lỗi: "HTTP 400" một mình không nói được
+        # điều gì, và lúc gỡ lỗi thì phải gọi lại mới biết — tốn hạn mức.
         return KetQua(http=e.code, headers=dict(e.headers or {}), body=raw,
                       latency_ms=int((time.time() - t0) * 1000),
-                      loi=f'HTTP {e.code}', het_quota=e.code == 429)
+                      loi=f'HTTP {e.code}: {raw[:200]}', het_quota=e.code == 429)
     except Exception as e:
         return KetQua(http=0, headers={}, body='', loi=str(e)[:150],
                       latency_ms=int((time.time() - t0) * 1000))

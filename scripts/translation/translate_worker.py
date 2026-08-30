@@ -358,6 +358,18 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
             return f'CHO_HAN_MUC ({tong_nop} o da ghi, giu nguyen)'
         if ma_dung:
+            # Lỗi của NHÀ CUNG CẤP không phải lỗi của video. Một HTTP 400 ở
+            # một lượt gọi không có lý do gì giết cả job — nhất là khi job đã
+            # dịch xong hàng trăm ô.
+            #
+            # Sự cố 30/8: lượt resume ghi được 868 ô rồi gặp một HTTP 400, bị
+            # gọi /fail, và vì attempt đã là 3/3 nên job sang FAILED vĩnh viễn.
+            # Muốn chạy tiếp phải nhờ admin xếp hàng lại.
+            if ma_dung in ('LOI_NHA_CUNG_CAP', 'JSON_HONG'):
+                _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+                    'workerId': worker_id,
+                    'reason': f'{ma_dung}: {mo_ta}'[:200]})
+                return f'HOAN ({tong_nop} ô đã ghi) · {ma_dung} {mo_ta[:90]}'
             _api(f'/worker/jobs/{job_id}/fail', 'POST', {
                 'workerId': worker_id, 'errorCode': ma_dung,
                 'message': mo_ta[:200], 'stage': 'translate'})
@@ -445,7 +457,7 @@ def main() -> int:
         print(f'[{i + 1}/{a.max_jobs}]')
         kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so)
         print(f'  → {kq}')
-        if (kq.startswith(('CHO_HAN_MUC', 'CON_KET'))
+        if (kq.startswith(('CHO_HAN_MUC', 'CON_KET', 'HOAN'))
                 or kq in ('HANG_DOI_RONG', 'THU_KHAN')):
             break
         time.sleep(2)
