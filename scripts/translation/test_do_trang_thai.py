@@ -35,7 +35,13 @@ src = '\n'.join(l for l in _raw.split('\n') if not l.strip().startswith('#'))
 
 print('\nphan hoi khac 200 phai BAO LOI, khong duoc nuot')
 kt('co kiem ma HTTP truoc khi doc du lieu', "if ma != 200:" in src)
-kt('bao loi thay vi tra rong', 'raise SystemExit' in src.split('if ma != 200:')[1][:200])
+# Kiem MOI cho `if ma != 200:` deu thoat, khong chi cho dau tien: file co hai
+# cho kiem ma (luc nhan viec va luc doc /source), va chi kiem mot cho la de lot
+# dung cho con lai.
+_khoi = src.split('if ma != 200:')[1:]
+kt('moi nhanh khac-200 deu thoat, khong tra rong',
+   all(('raise SystemExit' in k[:300] or 'SystemExit' in k[:300]) for k in _khoi),
+   f'{len(_khoi)} nhanh')
 kt('khong con .get("sentences", []) nuot loi',
    "src.get('sentences', [])" not in src and 'src.get("sentences", [])' not in src)
 kt('doc thang src["sentences"] sau khi da kiem ma', "src['sentences']" in src)
