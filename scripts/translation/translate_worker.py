@@ -300,8 +300,20 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
 
     tong_nop = tong_truot = 0
     lo = 0
+    # Con trỏ đi tiếp khi một cửa sổ bị KẸT.
+    #
+    # Bẫy 30/8: cửa /source luôn trả 20 câu thiếu ĐẦU TIÊN. Vài câu kẹt ở một
+    # thứ tiếng (model nhét sai hệ chữ) sẽ mãi mãi "còn thiếu", nên vòng sau
+    # lấy lại đúng chỗ đó — lặp vô hạn, mỗi vòng đốt một lượt miễn phí. Nên khi
+    # một cửa sổ không tiến thêm được, ta bỏ qua nó và làm nốt phần còn lại;
+    # chỗ kẹt để lượt sau hoặc nhà cung cấp khác.
+    sau_ord: int | None = None
+    ket: list[int] = []
     while True:
-        ma, src = _api(f'/worker/video-jobs/{job_id}/source?workerId={worker_id}')
+        q = f'?workerId={worker_id}'
+        if sau_ord is not None:
+            q += f'&afterOrd={sau_ord}'
+        ma, src = _api(f'/worker/video-jobs/{job_id}/source{q}')
         if ma != 200:
             _api(f'/worker/jobs/{job_id}/fail', 'POST', {
                 'workerId': worker_id, 'errorCode': 'SOURCE_LOI',
@@ -360,12 +372,27 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'workerId': worker_id, 'errorCode': f'NOP_TU_CHOI_{kq.get("code", ma)}',
                 'message': str(kq.get('error', ''))[:200], 'stage': 'translate'})
             return f'NOP_TU_CHOI {ma} {kq.get("code", "")}'
-        tong_nop += kq.get('written', 0)
-        print(f'    lô {lo}: ghi {kq.get("written", 0)} ô, '
+        viet = kq.get('written', 0)
+        tong_nop += viet
+        print(f'    lô {lo}: ghi {viet} ô, '
               f'bỏ qua {kq.get("skippedExisting", 0)} ô đã có')
+        if viet == 0:
+            # Cửa sổ này không tiến thêm được ô nào ⇒ nhảy qua nó. Không nhảy
+            # thì vòng sau lấy lại đúng chỗ này và lặp mãi.
+            ket.extend(s['ord'] for s in src['sentences'])
+            sau_ord = max(s['ord'] for s in src['sentences'])
+            print(f'    (kẹt tại ord ≤ {sau_ord} — bỏ qua, để lượt sau)')
         _api(f'/worker/jobs/{job_id}/heartbeat', 'POST',
              {'workerId': worker_id, 'leaseSeconds': 1800, 'stage': 'translate'})
 
+    if ket:
+        # Còn chỗ kẹt ⇒ CHƯA xong. Hoãn để lượt sau làm nốt, đừng gọi complete:
+        # complete là lời khẳng định "video này dịch xong rồi".
+        _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+            'workerId': worker_id,
+            'reason': f'con {len(ket)} cau ket (ord {ket[0]}..{ket[-1]})'[:200]})
+        return (f'CON_KET ({tong_nop} ô đã ghi, {len(ket)} câu kẹt, '
+                f'loại {tong_truot} món)')
     ma, _ = _api(f'/worker/jobs/{job_id}/complete', 'POST', {
         'workerId': worker_id,
         'qaSummary': f'groq/{batch.MODEL} · {CHINH_SACH} · ghi {tong_nop} ô, '
@@ -394,7 +421,7 @@ def main() -> int:
         print(f'[{i + 1}/{a.max_jobs}]')
         kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so)
         print(f'  → {kq}')
-        if (kq.startswith('CHO_HAN_MUC')
+        if (kq.startswith(('CHO_HAN_MUC', 'CON_KET'))
                 or kq in ('HANG_DOI_RONG', 'THU_KHAN')):
             break
         time.sleep(2)

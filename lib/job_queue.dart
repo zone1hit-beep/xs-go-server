@@ -223,8 +223,16 @@ Router buildWorkerJobRouter(Db db,
           extra: {'code': 'NOT_LEASE_OWNER'});
     }
     final videoId = job['video_id'] as int;
+    // `afterOrd` để worker ĐI TIẾP qua một cửa sổ đang kẹt.
+    //
+    // Không có nó thì cửa này luôn trả 20 câu thiếu ĐẦU TIÊN, nên vài câu kẹt
+    // ở một thứ tiếng (model nhét sai hệ chữ chẳng hạn) sẽ chặn vĩnh viễn phần
+    // còn lại của video: worker lấy về, trượt, vòng sau lấy đúng chỗ đó — lặp
+    // vô hạn và đốt hạn mức miễn phí.
+    final sau = int.tryParse(req.url.queryParameters['afterOrd'] ?? '');
     final ra = <Map<String, dynamic>>[];
     for (final c in db.sentences(videoId)) {
+      if (sau != null && (c['ord'] as int) <= sau) continue;
       final da = <String>{};
       final raw = c['translations_json'] as String? ?? '{}';
       try {
