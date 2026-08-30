@@ -1858,6 +1858,10 @@ class Db {
         updateVideoStatus(vid,
             status: 'needs_attention',
             errorReason: 'Cổng xuất bản chưa đạt: ${r.thieu.join(', ')}');
+        // Ghi ra nhật ký luôn: cổng chặn mà chỉ ghi vào DB thì muốn biết lý do
+        // phải có quyền admin — trong khi đây đúng là lúc cần nhìn thấy nhất.
+        stdout.writeln('AUTO_PUBLISH_BLOCKED '
+            '{"videoId":$vid,"thieu":${jsonEncode(r.thieu)}}');
         continue;
       }
       if (publishVideoJob(j['id'] as int)) n++;
