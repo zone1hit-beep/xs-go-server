@@ -3493,15 +3493,20 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         // `Null check operator used on a null value`, không catch nào bắt, nên
         // middleware trả 500 "Lỗi máy chủ". 500 sai ở hai mặt — máy chủ vẫn
         // chạy tốt, và sếp không biết phải làm gì. Đây là sự cố sếp báo 30/8.
-        db.updateVideoStatus(vid,
-            status: 'failed',
-            errorReason: 'SOURCE_UNAVAILABLE: yt-dlp chạy xong nhưng không có '
-                'tệp âm thanh nào (YouTube có thể đang chặn, hoặc video không '
-                'còn khả dụng).');
+        // Trên production, "yt-dlp chạy xong mà không ra tệp" CHÍNH LÀ chữ ký
+        // của việc bị chặn IP — đo được cả ngày 30/8. Chuyển thẳng cho máy nhà
+        // thay vì ghi `failed` rồi chờ thêm một vòng chuyển việc.
+        //
+        // Video 332 (video sếp thêm để chứng nhận zero-touch) mắc kẹt đúng ở
+        // đây: `failed` không nằm trong hàng chờ máy nhà, mà mỗi lần deploy lại
+        // đặt lại đồng hồ 11 phút của bộ chuyển việc.
+        db.datChoNguonLocal(vid,
+            'yt-dlp chạy xong nhưng không có tệp âm thanh nào (YouTube chặn '
+            'IP máy chủ, hoặc video không còn khả dụng)');
         return bad(
-            'Video này hiện không lấy được phụ đề. Dữ liệu cũ vẫn giữ nguyên '
-            '— hệ thống sẽ thử lại sau.',
-            code: 502);
+            'YouTube đang chặn máy chủ. Đã chuyển việc cho máy ở nhà — '
+            'không cần làm gì thêm.',
+            code: 202);
       }
       try {
         segs = await asr.transcribe(audio, lang: 'ja');

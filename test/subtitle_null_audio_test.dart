@@ -122,8 +122,15 @@ void _khongEpNull() {
     expect(than.contains('transcribe(audio!'), isFalse,
         reason: 'ép null ở đây ném Null check operator → 500 chung chung');
     expect(than.contains('if (audio == null)'), isTrue,
-        reason: 'phải kiểm null rồi trả 502 kèm lý do');
-    expect(than.contains('SOURCE_UNAVAILABLE'), isTrue);
+        reason: 'phải kiểm null TRƯỚC khi dùng');
+    // Canh BẤT BIẾN, không canh chuỗi: nhánh null phải xử lý tường minh — nay
+    // là chuyển việc cho máy nhà (`datChoNguonLocal`) thay vì ghi `failed`.
+    // Bản trước canh chữ 'SOURCE_UNAVAILABLE' nên đỏ oan khi đổi cách xử lý mà
+    // bất biến vẫn nguyên.
+    final nhanh = than.split('if (audio == null)')[1].split('}')[0];
+    expect(nhanh.contains('datChoNguonLocal') || nhanh.contains('updateVideoStatus'),
+        isTrue,
+        reason: 'null phải được xử lý tường minh, không rơi xuống dùng tiếp');
   });
 
   test('furigana trả tiền bị chặn khi FREE_FIRST bật', () {
