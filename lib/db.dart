@@ -1967,8 +1967,16 @@ class Db {
   /// mãi ở TRANG_THAI_VIDEO. Vá đường ghi rồi thì vẫn còn những video đã kẹt
   /// sẵn; hàm này gỡ chúng ra mà không cần ai sửa tay từng cái.
   int suaTrangThaiNguonSai({int gioiHan = 200}) {
+    // Hai nhãn cùng nghĩa "chưa có nguồn": `waiting_local_source` (đang chờ
+    // máy nhà) và `pending` (chưa có gì xảy ra). Cả hai đều SAI khi trong DB
+    // đã có câu thật, và cả hai đều làm cổng xuất bản chặn ở TRANG_THAI_VIDEO
+    // — đo được 31/8 trên 15 video ĐÃ DỊCH XONG cả bốn tiếng.
+    //
+    // KHÔNG đụng `failed` (tự gỡ nhãn thất bại là giấu lỗi) và KHÔNG đụng
+    // `processing` (việc đang chạy, chưa tới lượt kết luận).
     final rows = _db.select(
-        "SELECT id FROM videos WHERE status = 'waiting_local_source' "
+        "SELECT id FROM videos WHERE status IN ('waiting_local_source', "
+        "                                       'pending') "
         '  AND EXISTS (SELECT 1 FROM sentences s '
         '              WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
         'LIMIT ?2',

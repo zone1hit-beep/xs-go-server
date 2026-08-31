@@ -109,4 +109,42 @@ void main() {
         reason: 'có câu thật thì không còn là "đang chờ nguồn"');
     expect((db.video(v)!['error_reason'] as String?) ?? '', isEmpty);
   });
+
+  test('video nhãn pending mà đã có câu thật cũng phải được chốt lại', () {
+    // 15 video đã dịch xong cả 4 tiếng vẫn bị cổng chặn ở TRANG_THAI_VIDEO chỉ
+    // vì nhãn còn nằm ở `pending` — trạng thái nghĩa là "chưa có gì xảy ra",
+    // trong khi trong DB đã có đủ câu và đủ bản dịch. Cùng một lỗi với video
+    // 332, chỉ khác tên nhãn.
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'abc', official: true);
+    db.updateVideoStatus(v, status: 'pending');
+    db.replaceVideoSentences(v, [
+      {'ord': 0, 'startMs': 0, 'endMs': 1, 'textJp': '元気ですか?'},
+    ]);
+    expect(db.suaTrangThaiNguonSai(), greaterThan(0));
+    expect(db.video(v)!['status'], 'completed');
+  });
+
+  test('video FAILED thì KHÔNG được tự chốt thành xong', () {
+    // Thất bại thật phải nhìn thấy được. Tự gỡ nhãn failed là giấu lỗi.
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'abc', official: true);
+    db.updateVideoStatus(v, status: 'failed', errorReason: 'nguồn hỏng');
+    db.replaceVideoSentences(v, [
+      {'ord': 0, 'startMs': 0, 'endMs': 1, 'textJp': '元気ですか?'},
+    ]);
+    db.suaTrangThaiNguonSai();
+    expect(db.video(v)!['status'], 'failed');
+  });
+
+  test('video đang PROCESSING thì để yên', () {
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5', youtubeId: 'abc', official: true);
+    db.updateVideoStatus(v, status: 'processing');
+    db.replaceVideoSentences(v, [
+      {'ord': 0, 'startMs': 0, 'endMs': 1, 'textJp': '元気ですか?'},
+    ]);
+    db.suaTrangThaiNguonSai();
+    expect(db.video(v)!['status'], 'processing');
+  });
 }
