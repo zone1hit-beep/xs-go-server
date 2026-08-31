@@ -2114,11 +2114,15 @@ class Db {
         'SELECT id, title, youtube_id, error_reason FROM videos '
         'WHERE hidden = 0 AND is_official = 1 '
         "  AND COALESCE(error_reason, '') LIKE 'NEEDS_ASR%' "
+        // Ẩn việc ĐANG có máy khác giữ: vòng ống cũ đọc thẳng hàng chờ mà
+        // không thuê, nên nếu không lọc ở đây thì hai tiến trình cùng tải một
+        // video — tốn băng thông và hai lượt ghi đè nhau.
+        '  AND COALESCE(nguon_lease_den, 0) <= ?3 '
         '  AND COALESCE(youtube_id, \'\') <> \'\' '
         '  AND NOT EXISTS (SELECT 1 FROM sentences s '
         '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
         'ORDER BY id ASC LIMIT ?2',
-        [kSubPlaceholder, gioiHan]);
+        [kSubPlaceholder, gioiHan, _now()]);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -2180,13 +2184,15 @@ class Db {
         // NEEDS_ASR cũng là KẾT CỤC của chặng lấy caption: nguyên liệu còn,
         // nhưng phải bóc từ âm thanh. Để nó ở lại đây là quay vòng vô hạn.
         "  AND COALESCE(error_reason, '') NOT LIKE 'NEEDS_ASR%' "
+        // Ẩn việc đang bị thuê — xem `videoCanAsr`.
+        '  AND COALESCE(nguon_lease_den, 0) <= ?3 '
         '  AND NOT EXISTS (SELECT 1 FROM sentences s '
         '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
         // Video đang chờ đúng nhãn thì lên trước — chúng đã qua một lượt thử
         // và biết chắc Fly không lấy được.
         "ORDER BY CASE WHEN status = 'waiting_local_source' THEN 0 ELSE 1 END, "
         '         id ASC LIMIT ?2',
-        [kSubPlaceholder, gioiHan]);
+        [kSubPlaceholder, gioiHan, _now()]);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 

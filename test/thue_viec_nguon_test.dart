@@ -83,4 +83,29 @@ void main() {
     expect((db.video(a)!['error_reason'] as String?) ?? '', isNotEmpty,
         reason: 'dừng thì phải nói vì sao');
   });
+
+  test('video ĐANG bị thuê không hiện trong hàng chờ chung', () {
+    // Vòng ống cũ (`source_worker.py`) đọc thẳng hàng chờ mà không thuê. Nếu
+    // hàng chờ vẫn trả video đang có máy khác giữ thì hai tiến trình cùng tải
+    // một video: tốn băng thông, và hai lượt ghi đè nhau.
+    v('a');
+    final x = db.nhanViecNguon(worker: 'mac-1', loai: 'CAPTION')!;
+    expect(db.videoCanLayNguonLocal(gioiHan: 50).map((r) => r['id']),
+        isNot(contains(x['id'])));
+  });
+
+  test('hết hạn thuê thì hiện lại trong hàng chờ chung', () {
+    v('a');
+    final x = db.nhanViecNguon(worker: 'mac-1', loai: 'CAPTION')!;
+    db.epHetHanThueNguon(x['id'] as int);
+    expect(db.videoCanLayNguonLocal(gioiHan: 50).map((r) => r['id']),
+        contains(x['id']));
+  });
+
+  test('hàng ASR cũng ẩn việc đang bị thuê', () {
+    final a = v('a');
+    db.datCanAsr(a, 'x');
+    db.nhanViecNguon(worker: 'mac-1', loai: 'ASR');
+    expect(db.videoCanAsr(gioiHan: 50), isEmpty);
+  });
 }
