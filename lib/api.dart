@@ -3817,6 +3817,66 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     });
   });
 
+  /// Máy nhà chốt PHÂN LOẠI KẾT THÚC cho chặng lấy nguồn.
+  ///
+  /// Luật sếp đặt 31/8, sau khi hai video quay vòng vô hạn trong hàng chờ:
+  ///   phụ đề `ja` THẬT           → dùng caption (không qua cửa này)
+  ///   không có ja + audio Nhật   → NEEDS_ASR, máy nhà bóc tiếng, ¥0
+  ///   audio không phải tiếng Nhật → SOURCE_PERMANENT
+  ///   caption dạng `ja-en`       → KHÔNG BAO GIỜ là nguồn tiếng Nhật
+  ///
+  /// Vì sao phải có cửa này: `THU_LAI_SAU` đúng ở nhịp trước mắt (không mất
+  /// video) nhưng SAI ở kết cục — thử lại thêm một nghìn lần cũng không làm
+  /// track `ja` xuất hiện. Điều kiện vĩnh viễn phải có kết luận hữu hạn.
+  ///
+  /// Máy nhà quyết định vì chỉ nó gọi được YouTube; máy chủ chỉ GHI kết luận
+  /// kèm bằng chứng, để ba tháng sau còn trả lời được "vì sao video này bị
+  /// loại".
+  r.post('/worker/source/<id|[0-9]+>/phan-loai', (Request req, String id) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    final b = await readJson(req);
+    final kl = ((b['ketLuan'] as String?) ?? '').trim();
+    final ly = ((b['lyDo'] as String?) ?? '').trim();
+    if (ly.isEmpty) {
+      return bad('Thiếu lyDo — kết luận không có bằng chứng thì không ghi.');
+    }
+    switch (kl) {
+      case 'NEEDS_ASR':
+        db.datCanAsr(vid, ly);
+      case 'SOURCE_PERMANENT':
+        db.datNguonHongVinhVien(vid, ly);
+      default:
+        return bad('ketLuan phải là NEEDS_ASR hoặc SOURCE_PERMANENT '
+            '(nhận được: "$kl")');
+    }
+    stdout.writeln('SOURCE_PHAN_LOAI {"videoId":$vid,"ketLuan":"$kl",'
+        '"lyDo":${jsonEncode(ly)},'
+        '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+    return ok({'videoId': vid, 'ketLuan': kl});
+  });
+
+  /// Video đang chờ BÓC TIẾNG ở máy nhà (¥0, không dịch vụ trả tiền).
+  r.get('/worker/asr/pending', (Request req) {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final gioiHan =
+        int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 20) ?? 5;
+    return ok({
+      'videos': [
+        for (final v in db.videoCanAsr(gioiHan: gioiHan))
+          {
+            'videoId': v['id'],
+            'title': v['title'],
+            'youtubeId': v['youtube_id'],
+            'lyDo': v['error_reason'],
+          }
+      ]
+    });
+  });
+
   /// Máy nhà báo KHÔNG lấy được, và hỏng vĩnh viễn (video bị xoá, riêng tư…).
   ///
   /// Tách khỏi "bị chặn": bị chặn thì để nguyên hàng chờ, hôm sau thử lại. Hỏng

@@ -1950,6 +1950,33 @@ class Db {
       errorReason: 'SOURCE_UNAVAILABLE (chờ máy nhà): $lyDo');
 
   /// Máy nhà cũng chịu, và chịu VĨNH VIỄN (video bị xoá, riêng tư...).
+  /// Video CÓ tiếng Nhật nhưng YouTube KHÔNG có phụ đề `ja` thật.
+  ///
+  /// Khác `SOURCE_PERMANENT` ở chỗ nguyên liệu VẪN CÒN — chỉ là phải bóc từ âm
+  /// thanh chứ không lấy sẵn được. Và khác `THU_LAI_SAU` ở chỗ đây là kết cục:
+  /// thử lại lấy caption thêm một nghìn lần cũng không làm phụ đề xuất hiện.
+  ///
+  /// Sếp chốt 31/8: việc này chạy ở MÁY NHÀ, không gọi dịch vụ trả tiền.
+  void datCanAsr(int videoId, String lyDo) => updateVideoStatus(videoId,
+      status: 'needs_attention', errorReason: 'NEEDS_ASR: $lyDo');
+
+  /// Video đang chờ BÓC TIẾNG ở máy nhà.
+  ///
+  /// Loại sẵn video đã có câu thật: nhãn có thể cũ, nhưng có nguyên liệu rồi
+  /// thì không cần bóc tiếng nữa.
+  List<Map<String, dynamic>> videoCanAsr({int gioiHan = 5}) {
+    final r = _db.select(
+        'SELECT id, title, youtube_id, error_reason FROM videos '
+        'WHERE hidden = 0 AND is_official = 1 '
+        "  AND COALESCE(error_reason, '') LIKE 'NEEDS_ASR%' "
+        '  AND COALESCE(youtube_id, \'\') <> \'\' '
+        '  AND NOT EXISTS (SELECT 1 FROM sentences s '
+        '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
+        'ORDER BY id ASC LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    return r.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   void datNguonHongVinhVien(int videoId, String lyDo) => updateVideoStatus(
       videoId,
       status: 'needs_attention',
@@ -2005,6 +2032,9 @@ class Db {
         'WHERE hidden = 0 AND is_official = 1 '
         '  AND COALESCE(youtube_id, \'\') <> \'\' '
         "  AND COALESCE(error_reason, '') NOT LIKE 'SOURCE_PERMANENT%' "
+        // NEEDS_ASR cũng là KẾT CỤC của chặng lấy caption: nguyên liệu còn,
+        // nhưng phải bóc từ âm thanh. Để nó ở lại đây là quay vòng vô hạn.
+        "  AND COALESCE(error_reason, '') NOT LIKE 'NEEDS_ASR%' "
         '  AND NOT EXISTS (SELECT 1 FROM sentences s '
         '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
         // Video đang chờ đúng nhãn thì lên trước — chúng đã qua một lượt thử
