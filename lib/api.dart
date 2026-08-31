@@ -3886,6 +3886,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       'furiganaStatus': v['furigana_status'],
       'sourceRevision': db.sourceRevision(vid),
       'thieuTiengBatBuoc': db.missingRequiredLocales(vid),
+      // `thieuTiengBatBuoc` là được-ăn-cả-ngã-về-không: một tiếng chỉ rời danh
+      // sách khi ĐỦ cả video. Trong lúc worker dịch hàng nghìn câu, bên ngoài
+      // nhìn vào thấy y hệt lúc worker chết cứng — đúng khoảng mù đã nuốt 40
+      // vòng chạy ngày 31/8. Hai số dưới cho thấy tiến độ BÊN TRONG từng tiếng.
+      'cauCanDich': db.soCauCanDich(vid),
+      'oDaDich': db.demODaDich(vid),
       'congXuatBan': db.congXuatBan(vid).thieu,
       'tongCau': cau.length,
       'cauCoRuby': coRuby,

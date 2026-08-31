@@ -2475,6 +2475,37 @@ class Db {
   /// Khác `missingRequiredLocales` (chỉ xét 4 tiếng của cổng hoàn thành): ở đây
   /// xét cả bảy, vì nút của sếp ghi "Dịch 7 ngôn ngữ" — còn thiếu tiếng nào thì
   /// vẫn còn việc để làm.
+  /// Số câu THẬT SỰ cần bản dịch (bỏ câu giữ chỗ và câu chỉ có dấu câu).
+  /// Đây là mẫu số của tiến độ; tính cả câu không có gì để dịch thì tiến độ
+  /// không bao giờ chạm đáy.
+  int soCauCanDich(int videoId) => _db
+      .select('SELECT text_jp FROM sentences WHERE video_id = ?', [videoId])
+      .where((r) {
+        final jp = (r['text_jp'] as String?) ?? '';
+        return jp != kSubPlaceholder && coChuDeDich(jp);
+      })
+      .length;
+
+  /// Đã dịch được bao nhiêu ô, theo từng tiếng đang bật. Chỉ ĐỌC — dùng để
+  /// nhìn tiến độ bên trong một tiếng chưa xong.
+  Map<String, int> demODaDich(int videoId,
+      {List<String> locales = kTiengDangBat}) {
+    final rows = _db.select(
+        'SELECT text_jp, translations_json FROM sentences WHERE video_id = ?',
+        [videoId]);
+    final dem = {for (final l in locales) l: 0};
+    for (final r in rows) {
+      final jp = (r['text_jp'] as String?) ?? '';
+      if (jp == kSubPlaceholder || !coChuDeDich(jp)) continue;
+      final m = jsonDecode((r['translations_json'] as String?) ?? '{}');
+      if (m is! Map) continue;
+      for (final l in locales) {
+        if (((m[l] as String?) ?? '').trim().isNotEmpty) dem[l] = dem[l]! + 1;
+      }
+    }
+    return dem;
+  }
+
   List<String> thieuBanDich(int videoId,
       {List<String> locales = const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']}) {
     // Lọc ở Dart chứ không nhét thêm điều kiện vào SQL: chỉ cần một câu CÓ CHỮ
