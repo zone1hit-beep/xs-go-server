@@ -1981,13 +1981,28 @@ class Db {
   }
 
   List<Map<String, dynamic>> videoCanLayNguonLocal({int gioiHan = 5}) {
+    // Điều kiện là DỮ LIỆU, không phải NHÃN: chưa có câu thật thì còn phải đi
+    // lấy nguồn, dù nhãn đang nói gì.
+    //
+    // Bản trước đòi đúng `status = 'waiting_local_source'`, nên 119 video mang
+    // nhãn `completed` mà trong DB chỉ có câu giữ chỗ nằm im vô thời hạn: máy
+    // nhà không thấy chúng, còn đường Fly thì 24h mới thử lại một lần và đang
+    // bị YouTube chặn 100%. Sếp thêm link xong, nguyên liệu không ai đi lấy.
+    //
+    // Vẫn loại hai nhóm: video đã chốt HỎNG VĨNH VIỄN (`needs_attention` +
+    // SOURCE_PERMANENT — thử lại vô hạn một video đã chết là đốt lượt của
+    // video sống), và video RIÊNG của học viên (chủ video có đường riêng).
     final r = _db.select(
         'SELECT id, title, youtube_id, error_reason FROM videos '
-        "WHERE status = 'waiting_local_source' "
+        'WHERE hidden = 0 AND is_official = 1 '
         '  AND COALESCE(youtube_id, \'\') <> \'\' '
+        "  AND COALESCE(error_reason, '') NOT LIKE 'SOURCE_PERMANENT%' "
         '  AND NOT EXISTS (SELECT 1 FROM sentences s '
         '                  WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
-        'ORDER BY id ASC LIMIT ?2',
+        // Video đang chờ đúng nhãn thì lên trước — chúng đã qua một lượt thử
+        // và biết chắc Fly không lấy được.
+        "ORDER BY CASE WHEN status = 'waiting_local_source' THEN 0 ELSE 1 END, "
+        '         id ASC LIMIT ?2',
         [kSubPlaceholder, gioiHan]);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
