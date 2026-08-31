@@ -221,8 +221,14 @@ class Db {
         completed_at INTEGER
       );
     ''');
+    // Đếm số VÒNG mà một việc dịch chạy xong nhưng KHÔNG thêm được ô nào.
+    // Dùng để xếp hàng công bằng: việc thử mãi không xong phải nhường lượt.
+    // KHÔNG dùng `attempt` được — đường hoãn vì hết hạn mức cố ý TRỪ lượt thử
+    // để không đốt hạn ngạch ba-lần-thử, nên nó luôn quanh 0.
+    _safeAddColumn('video_jobs', 'luot_khong_tien',
+        'INTEGER NOT NULL DEFAULT 0');
     _db.execute('CREATE INDEX IF NOT EXISTS ix_video_jobs_claim '
-        'ON video_jobs(status, priority DESC, id)');
+        'ON video_jobs(status, priority DESC, luot_khong_tien, id)');
     // Một video chỉ được có MỘT job còn sống — chặn xếp hàng trùng ngay ở DB,
     // không dựa vào lời hứa của tầng trên.
     _db.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_video_jobs_active '
@@ -1808,6 +1814,7 @@ class Db {
     _db.execute(
         'UPDATE video_jobs SET status = ?, lease_owner = NULL, '
         'lease_expires_at = NULL, attempt = MAX(0, attempt - 1), '
+        'luot_khong_tien = luot_khong_tien + 1, '
         'error_code = ?, last_error = ?, updated_at = ? WHERE id = ?',
         ['PENDING', 'WAIT_FOR_FREE_QUOTA', ly_do, _now(), id]);
     return true;
@@ -2655,6 +2662,13 @@ class Db {
           'VALUES (?,?,?,?,?,?,?,?,?,?)',
           [idemKey, jobId, videoId, sourceRevision, provider, model,
            validatorVersion, batchPolicyVersion, viet, _now()]);
+      // Có tiến ⇒ xoá dấu "vòng không tiến". Không xoá thì một video đông câu
+      // (dịch nhiều vòng mới xong) sẽ tụt hạng dần y như một video kẹt thật,
+      // và rốt cuộc không bao giờ xong.
+      if (viet > 0) {
+        _db.execute(
+            'UPDATE video_jobs SET luot_khong_tien = 0 WHERE id = ?', [jobId]);
+      }
       _db.execute('COMMIT');
     } catch (e) {
       _db.execute('ROLLBACK');
@@ -3369,7 +3383,16 @@ class Db {
     try {
       final r = _db.select(
           "SELECT id FROM video_jobs WHERE status = 'PENDING' "
-          'ORDER BY priority DESC, id ASC LIMIT 1');
+          // `attempt` trước `id`: một việc THỬ MÃI KHÔNG XONG chỉ được chiếm
+          // MỘT suất trong vòng quay, không giữ đầu hàng vĩnh viễn.
+          //
+          // Sự cố 31/8: video 225 còn đúng một ô mà ô đó không bao giờ qua bộ
+          // kiểm (bản dịch giữ nguyên chữ Hán 爆笑). Bộ xếp lịch xếp "gần xong
+          // đứng trước", cửa nhận việc xếp theo id tăng dần ⇒ nó thắng MỌI
+          // lượt, và video sếp vừa thêm không bao giờ tới lượt. Việc kẹt vẫn
+          // nằm trong hàng đợi và cổng xuất bản vẫn chặn nó — chỉ là nó không
+          // được phép chặn cả những video khác.
+          'ORDER BY priority DESC, luot_khong_tien ASC, id ASC LIMIT 1');
       if (r.isNotEmpty) {
         final id = r.first['id'] as int;
         final now = _now();
@@ -3509,6 +3532,7 @@ class Db {
       // không để lại dấu vết là thứ không ai gỡ nổi lúc 2 giờ sáng.
       _db.execute(
           "UPDATE video_jobs SET error_code = 'INCOMPLETE_REQUIRED_LOCALES', "
+          'luot_khong_tien = luot_khong_tien + 1, '
           "last_error = ?, error_stage = 'QA', updated_at = ? WHERE id = ?",
           ['Thiếu ngôn ngữ bắt buộc: ${thieu.join(', ')}', now, id]);
       return (ok: false, missingLocales: thieu);

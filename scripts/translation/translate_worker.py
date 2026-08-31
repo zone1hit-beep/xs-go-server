@@ -135,6 +135,11 @@ def chia_vua_tran(cau: list[dict], loc: list[str], tran: int) -> list[list[dict]
     return ra
 
 
+# Bao nhiêu NHÀ được thử cho cùng một lô trước khi chịu thua. Bằng số nhà đang
+# bật là đủ; đặt trần để một sổ cấu hình sai không thành vòng lặp vô tận.
+SO_NHA_THU_TOI_DA = 6
+
+
 def _nhom_theo_nha(so: R.So, locales: list[str]) -> dict[tuple, list[str]]:
     """Gom các thứ tiếng theo nhà cung cấp mà bộ chọn chỉ định.
 
@@ -267,31 +272,55 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
 
     gop: dict[str, dict[str, str]] = {}
     ma_dung, mo_ta = None, ''
-    for (p, m), loc in nhom.items():
-        # 429 giữa lượt gọi cũng là NGHỈ, không phải hết việc. Groq siết theo
-        # token/phút chặt hơn ước tính của ta, nên chạm trần là chuyện thường —
-        # đợi vài giây rồi gọi lại, thay vì hoãn cả video.
-        for lan in range(4):
-            out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
-            if ma != 'HET_QUOTA' or lan == 3:
-                break
-            cho = RT.cho_bao_lau(so, loc)
-            if cho is None or cho <= 0 or cho > CHO_TOI_DA_GIAY:
-                break
-            print(f'    ({p} nghỉ {cho:.0f}s, đợi rồi gọi lại)')
-            time.sleep(cho + 1)
-            so.nap()
-        if ma == 'MUI_TRA_TIEN':
-            return {}, ma, chi_tiet     # §21: dung ngay, khong thu nha khac
-        if ma:
-            # Giu ma DAU TIEN, nhung HET_QUOTA duoc uu tien: no quyet dinh job
-            # di duong "cho" hay duong "hong", va "cho" la ket luan an toan hon
-            # cho mot job moi chi thieu han muc.
-            if ma_dung is None or ma == 'HET_QUOTA':
-                ma_dung, mo_ta = ma, chi_tiet
-            continue
-        for sid, t in out.items():
-            gop.setdefault(sid, {}).update(t)
+    # Nhà hết hạn mức GIỮA LÔ thì tiếng của nhà đó phải sang nhà kế tiếp, ngay
+    # trong lượt này.
+    #
+    # Bản trước gom tiếng theo nhà đúng MỘT lần ở đầu, nên A chạm 429 giữa
+    # chừng là cả nhóm tiếng của A trả về HET_QUOTA và worker hoãn cả job — dù
+    # B đang rảnh và thừa sức làm. Với sổ chỉ có một nhà thì không thấy; có
+    # nhiều nhà rồi thì đó chính là cảnh đường ống đứng.
+    con_lai, da_thu = list(can), set()
+    for _vong in range(SO_NHA_THU_TOI_DA):
+        if not con_lai:
+            break
+        vong_nay = {k: v for k, v in _nhom_theo_nha(so, con_lai).items()
+                    if k not in da_thu}
+        if not vong_nay:
+            break
+        het_han_muc: list[str] = []
+        for (p, m), loc in vong_nay.items():
+            da_thu.add((p, m))
+            # 429 giữa lượt gọi cũng là NGHỈ, không phải hết việc. Groq siết
+            # theo token/phút chặt hơn ước tính của ta, nên chạm trần là chuyện
+            # thường — đợi vài giây rồi gọi lại, thay vì hoãn cả video.
+            for lan in range(4):
+                out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
+                if ma != 'HET_QUOTA' or lan == 3:
+                    break
+                cho = RT.cho_bao_lau(so, loc)
+                if cho is None or cho <= 0 or cho > CHO_TOI_DA_GIAY:
+                    break
+                print(f'    ({p} nghỉ {cho:.0f}s, đợi rồi gọi lại)')
+                time.sleep(cho + 1)
+                so.nap()
+            if ma == 'MUI_TRA_TIEN':
+                return {}, ma, chi_tiet   # §21: dung ngay, khong thu nha khac
+            if ma:
+                # Giu ma DAU TIEN, nhung HET_QUOTA duoc uu tien: no quyet dinh
+                # job di duong "cho" hay duong "hong", va "cho" la ket luan an
+                # toan hon cho mot job moi chi thieu han muc.
+                if ma_dung is None or ma == 'HET_QUOTA':
+                    ma_dung, mo_ta = ma, chi_tiet
+                if ma == 'HET_QUOTA':
+                    het_han_muc.extend(loc)   # nhà khác gánh, đừng bỏ mặc
+                continue
+            for sid, t in out.items():
+                gop.setdefault(sid, {}).update(t)
+        con_lai = het_han_muc
+    if not con_lai and ma_dung == 'HET_QUOTA':
+        # Mọi tiếng rốt cuộc đều có nhà làm ⇒ đây không phải lượt thiếu hạn
+        # mức. Báo HET_QUOTA lúc này sẽ hoãn một job đã dịch xong.
+        ma_dung, mo_ta = None, ''
     # Tiếng nào đang bị TÁCH thì chạy riêng, lô nhỏ hơn, một tiếng một prompt.
     #
     # Vì sao một-tiếng-một-prompt: ramp 1 cho thấy model đổ nội dung tiếng

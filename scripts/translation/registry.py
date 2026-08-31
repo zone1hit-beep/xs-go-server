@@ -21,6 +21,10 @@ DUONG_VET = os.path.join(THU_MUC, 'registry_audit.jsonl')
 
 LOCALES = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
 
+# Tiếng ĐANG BẬT theo lệnh sếp. `si`/`bn`/`fil` bị TẮT HẲN từ 30/8: không chạy
+# nền, không dùng hạn mức dư, không bật lại bằng cờ lúc chạy. Chỉ sếp mới mở.
+TIENG_DANG_BAT = ['vi', 'my', 'ne', 'id']
+
 LOAI_CAU = ['binh_thuong', 'tien', 'so_luong', 'ngay_gio', 'manh_cut',
             'ten_rieng', 'cau_dai', 'tung_hong']
 
@@ -34,6 +38,10 @@ TRANG_THAI = {
     'COOLDOWN',                 # dính 429, nghỉ
     'DISABLED',                 # tắt: thiếu khoá, hoặc CÓ MÙI TRẢ TIỀN
     'REJECTED',                 # trượt nặng, không dùng
+    # Đạt cổng chất lượng NHƯNG chỉ ở lô 1 câu = 4 đơn vị/lượt. Với trần
+    # 20–50 lượt/ngày thì cả nhóm này cộng lại không gánh nổi MỘT video, mà
+    # lại chen chỗ trong hàng đợi chính. Giữ ngoài, chờ sếp bật (§6).
+    'EMERGENCY_RESERVE',
 }
 
 DUOC_DUNG = {'CERTIFIED_FREE', 'LOCALE_LIMITED', 'SENTENCE_TYPE_LIMITED'}

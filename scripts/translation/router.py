@@ -16,9 +16,25 @@ import registry as R
 
 
 def _con_luot(r: dict) -> int | None:
-    """Số lượt còn lại hôm nay, nếu biết. None = không rõ."""
+    """Số lượt còn lại, nếu biết. None = không rõ.
+
+    Ưu tiên con số theo NGÀY. Nhà nào không khai trần ngày thì lấy trần
+    PHÚT — vẫn là con số nhà tự khai, không phải tôi đoán.
+
+    Vì sao phải có đường lùi này: Mistral khai `50 lượt/phút` nhưng không khai
+    trần ngày, nên bản trước tính nó "còn 1 lượt" và dìm xuống áp chót — trong
+    khi Cohere (1.000 lượt/THÁNG, tức ~33/ngày, và chậm gấp đôi) leo lên hạng
+    nhất. Tức là bộ chọn tiêu bể khan hiếm nhất trước và để con ngựa kéo đứng
+    không. Đúng ngược mục tiêu "tối đa video/ngày".
+
+    Lấy trần phút là ước lượng THẬN TRỌNG so với một ngày, và rộng rãi so với
+    con số 1 — đủ để xếp hạng đúng mà không bịa ra một trần ngày chưa ai đo.
+    """
     q = r.get('quota_limits') or {}
-    for k in ('remaining_requests_day', 'rpd_remaining'):
+    for k in ('remaining_requests_day', 'rpd_remaining', 'rpd'):
+        if q.get(k) is not None:
+            return int(q[k])
+    for k in ('rpm', 'luot_phut'):
         if q.get(k) is not None:
             return int(q[k])
     return None
@@ -51,9 +67,14 @@ def chon(so: R.So, locale: str, loai_cau: str | None = None) -> dict | None:
     ung_vien = so.dung_duoc(locale, loai_cau)
     if not ung_vien:
         return None
+    # Xếp hạng theo BỂ, không theo bản ghi: hai model Cohere dùng chung một bể
+    # 1.000 lượt/tháng, nên mỗi con KHÔNG được mang cả bể ra khoe. §5.
+    theo_be = nang_luc_theo_be(so, locale)
+
     def khoa(r):
+        be = r.get('quota_pool') or f"{r['provider_id']}/{r['model_id']}"
         return (
-            -nang_luc_con_lai(r),                        # thông lượng trước hết
+            -theo_be.get(be, nang_luc_con_lai(r)),       # thông lượng trước hết
             0 if r.get('health') == 'OK' else 1,
             {'AVAILABLE': 0, 'NEAR_LIMIT': 1}.get(r.get('quota_state'), 2),
             (r.get('quota_limits') or {}).get('latency_ms') or 10**9,
@@ -63,6 +84,37 @@ def chon(so: R.So, locale: str, loai_cau: str | None = None) -> dict | None:
     return sorted(ung_vien, key=khoa)[0]
 
 
+def cung_be(so: R.So, p: str, m: str) -> list[dict]:
+    """Mọi bản ghi DÙNG CHUNG bể hạn mức với (p, m), kể cả chính nó.
+
+    `quota_pool` là ĐƠN VỊ TÍNH hạn mức, không phải tên nhà. Cloudflare tính
+    theo Neuron cho cả tài khoản (10.000/ngày, nhà tự khai trong thân 429) nên
+    mọi model Cloudflare chung một bể. Gemini thì ngược lại — nhà ghi rõ
+    `...PerProjectPerModel...`, nên mỗi model một bể riêng và tên bể mang theo
+    tên model.
+    """
+    be = (so.lay(p, m) or {}).get('quota_pool')
+    if not be:
+        return [r for r in so.ban_ghi.values()
+                if r['provider_id'] == p and r['model_id'] == m]
+    return [r for r in so.ban_ghi.values() if r.get('quota_pool') == be]
+
+
+def nang_luc_theo_be(so: R.So, locale: str) -> dict[str, float]:
+    """Công suất còn lại hôm nay, gộp theo BỂ — mỗi bể đếm đúng MỘT lần.
+
+    §5 của sếp: không được cộng capacity giả theo số model. Cắm thêm model
+    Cloudflare KHÔNG thêm Neuron nào; cắm thêm model Gemini thì CÓ thêm 20
+    lượt, vì trần của nó là per-model. Khác biệt đó nằm ở tên bể, nên chỗ này
+    chỉ cần gộp theo bể là ra đúng cả hai ca.
+    """
+    ra: dict[str, float] = {}
+    for r in so.dung_duoc(locale):
+        be = r.get('quota_pool') or f"{r['provider_id']}/{r['model_id']}"
+        ra[be] = max(ra.get(be, 0.0), nang_luc_con_lai(r))
+    return ra
+
+
 def ghi_429(so: R.So, p: str, m: str, nghi_giay: float = 60) -> None:
     """429 ⇒ COOLDOWN, KHÔNG phải trượt chất lượng (§13).
 
@@ -70,10 +122,20 @@ def ghi_429(so: R.So, p: str, m: str, nghi_giay: float = 60) -> None:
     nói bao lâu thì hồi. Mặc định 60 giây (một cửa sổ phút), KHÔNG phải một
     tiếng: 429 vì token/phút hồi sau vài giây, cho nghỉ một tiếng nghĩa là mỗi
     giờ chỉ dịch được một mẻ.
+
+    Nghỉ áp cho CẢ BỂ, không riêng model bị chạm. Bể cạn rồi mà vẫn cho model
+    anh em trong cùng bể chạy tiếp là gọi vào chỗ chắc chắn 429: tốn lượt, và
+    mỗi lần chạm lại đẩy giờ nghỉ xa thêm.
     """
-    so.dat(p, m, '429 — hết hạn mức, chuyển nhà khác',
-           quota_state='COOLDOWN', last_429=int(time.time()),
-           cooldown_until=int(time.time() + nghi_giay))
+    den = int(time.time() + nghi_giay)
+    for r in cung_be(so, p, m):
+        cu = int(r.get('cooldown_until') or 0)
+        so.dat(r['provider_id'], r['model_id'],
+               '429 — hết hạn mức, chuyển nhà khác'
+               + ('' if (r['provider_id'], r['model_id']) == (p, m)
+                  else f' (chung bể với {p}/{m})'),
+               quota_state='COOLDOWN', last_429=int(time.time()),
+               cooldown_until=max(cu, den))
     so.luu()
 
 
