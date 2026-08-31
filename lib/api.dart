@@ -1018,13 +1018,20 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         if (retryAfterSec != null) 'retry-after': '$retryAfterSec',
       });
 
-  Future<Map<String, dynamic>> readJson(Request req) async {
+  /// Trần mặc định 1 MB cho MỌI cửa công khai. Cửa nào cần lớn hơn phải nói
+  /// rõ, và chỉ khi đã có xác thực — nới toàn cục là mở đường nhồi payload.
+  ///
+  /// Caption json3 của video dài vượt 1 MB (đo được: video 328 bị chặn ở đây,
+  /// làm đứt chuỗi zero-touch). Cửa đó có token worker/admin nên rủi ro bị
+  /// chặn bởi chính token.
+  Future<Map<String, dynamic>> readJson(Request req, {int? tranByte}) async {
+    final tran = tranByte ?? (1 << 20);
     // Chặn body quá lớn TRƯỚC khi đọc vào RAM (chống nhồi payload khổng lồ).
     final cl = int.tryParse(req.headers['content-length'] ?? '');
-    if (cl != null && cl > 1 << 20) throw const FormatException('Body quá lớn');
+    if (cl != null && cl > tran) throw const FormatException('Body quá lớn');
     final s = await req.readAsString();
     if (s.isEmpty) return {};
-    if (s.length > 1 << 20) throw const FormatException('Body quá lớn');
+    if (s.length > tran) throw const FormatException('Body quá lớn');
     final decoded = jsonDecode(s);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('JSON phải là object');
@@ -3688,7 +3695,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (g != null) return g;
     final vid = int.parse(id);
     if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
-    final b = await readJson(req);
+    final b = await readJson(req, tranByte: 24 << 20);
     final raw = b['json3'];
     final data = raw is Map<String, dynamic>
         ? raw

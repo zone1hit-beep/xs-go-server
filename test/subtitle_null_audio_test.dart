@@ -93,6 +93,7 @@ void main() {
   });
 
   _khongEpNull();
+  _tranKichThuoc();
 
   test('bấm lại nhiều lần KHÔNG đẻ câu trùng', () async {
     final v = db.createVideo(
@@ -151,5 +152,18 @@ void _khongEpNull() {
     expect(src.contains('furiganaStatus: duocGoiAi ?'), isTrue,
         reason: 'trạng thái phải theo việc THỰC SỰ gọi');
     expect(src.contains('furiganaStatus: aiFurigana ?'), isFalse);
+  });
+}
+
+/// Trần kích thước thân yêu cầu: mặc định chặt, cửa caption mới được nới.
+void _tranKichThuoc() {
+  test('trần mặc định vẫn 1 MB, chỉ cửa caption được nới', () {
+    final src = File('lib/api.dart').readAsStringSync();
+    expect(src.contains('int? tranByte'), isTrue);
+    expect(src.contains('tranByte ?? (1 << 20)'), isTrue,
+        reason: 'mặc định phải giữ chặt cho mọi cửa công khai');
+    final khoi = src.split("captions-json3")[1].split('});')[0];
+    expect(khoi.contains('tranByte:'), isTrue,
+        reason: 'caption json3 của video dài vượt 1 MB — đo được ở video 328');
   });
 }
