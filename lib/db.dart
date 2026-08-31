@@ -1952,6 +1952,27 @@ class Db {
   ///
   /// Loại sẵn video ĐÃ có phụ đề thật: trạng thái có thể bị đặt nhầm, nhưng dữ
   /// liệu mới là thứ quyết định.
+  /// Video kẹt ở `waiting_local_source` NHƯNG đã có câu thật trong DB.
+  ///
+  /// Nhãn nói "đang chờ nguồn", dữ liệu nói "đã có nguồn". Dữ liệu thắng — y
+  /// như lượt sửa nhãn furigana. Gặp thật ở video 332: máy nhà đẩy 305 câu lên
+  /// thành công nhưng đường máy nhà quên chốt `status`, nên cổng xuất bản chặn
+  /// mãi ở TRANG_THAI_VIDEO. Vá đường ghi rồi thì vẫn còn những video đã kẹt
+  /// sẵn; hàm này gỡ chúng ra mà không cần ai sửa tay từng cái.
+  int suaTrangThaiNguonSai({int gioiHan = 200}) {
+    final rows = _db.select(
+        "SELECT id FROM videos WHERE status = 'waiting_local_source' "
+        '  AND EXISTS (SELECT 1 FROM sentences s '
+        '              WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
+        'LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
+    for (final v in rows) {
+      updateVideoStatus(v['id'] as int,
+          status: 'completed', errorReason: '', subsSource: 'caption-push');
+    }
+    return rows.length;
+  }
+
   List<Map<String, dynamic>> videoCanLayNguonLocal({int gioiHan = 5}) {
     final r = _db.select(
         'SELECT id, title, youtube_id, error_reason FROM videos '

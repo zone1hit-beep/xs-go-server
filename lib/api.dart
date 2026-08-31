@@ -3307,6 +3307,30 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   /// Chặng 3 của pipeline phụ đề, tách riêng để dùng lại: câu + mốc thời gian
   /// (từ caption YouTube, Whisper, HOẶC caption json3 do máy khác đẩy lên) →
   /// furigana + dịch lô đầu → lưu → dịch trọn video ở nền.
+  /// Chốt `status` sau khi ĐÃ lưu phụ đề xong, dùng chung cho MỌI đường lấy
+  /// nguồn (Fly tự tải, và máy nhà đẩy lên khi YouTube chặn IP Fly).
+  ///
+  /// CHỈ 'completed' khi trong DB thật sự có câu KHÁC câu giữ chỗ: bản đầu ghi
+  /// 'completed' vô điều kiện nên 4 video chỉ có "字幕はまだありません" vẫn báo
+  /// xong — admin tưởng đã có phụ đề.
+  ///
+  /// Trước 31/8 khối này chỉ nằm ở đường Fly, nên video đi đường máy nhà nằm
+  /// mãi ở `waiting_local_source` dù đã đủ câu: cổng xuất bản chặn ở
+  /// TRANG_THAI_VIDEO và `error_reason` vẫn giữ câu SOURCE_UNAVAILABLE cũ. Đo
+  /// được trên video 332.
+  void chotTrangThaiNguon(int vid, String source) {
+    final coCauThat = db.sentences(vid).any(
+        (r) => !((r['text_jp'] as String?) ?? '').contains('字幕はまだありません'));
+    if (coCauThat) {
+      db.updateVideoStatus(vid,
+          status: 'completed', errorReason: '', subsSource: source);
+    } else {
+      db.updateVideoStatus(vid,
+          status: 'failed',
+          errorReason: 'Lưu xong nhưng không có câu phụ đề thật nào.');
+    }
+  }
+
   Future<Response> saveSubsFromSegs(
       int vid, List<Map<String, dynamic>> segs, String source,
       {bool aiFurigana = true, bool serverTranslate = true}) async {
@@ -3553,19 +3577,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     final resp = await saveSubsFromSegs(vid, segs, source);
     if (resp.statusCode == 200) {
-      // CHỈ 'completed' khi trong DB thật sự có câu KHÁC câu giữ chỗ. Trước đây
-      // ghi 'completed' vô điều kiện nên 4 video chỉ có "字幕はまだありません"
-      // vẫn báo xong — admin tưởng đã có phụ đề.
-      final saved = db.sentences(vid).where(
-          (r) => !((r['text_jp'] as String?) ?? '').contains('字幕はまだありません'));
-      if (saved.isEmpty) {
-        db.updateVideoStatus(vid,
-            status: 'failed',
-            errorReason: 'Lưu xong nhưng không có câu phụ đề thật nào.');
-      } else {
-        db.updateVideoStatus(vid,
-            status: 'completed', errorReason: '', subsSource: source);
-      }
+      chotTrangThaiNguon(vid, source);
     } else {
       db.updateVideoStatus(vid,
           status: 'failed',
@@ -3719,6 +3731,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         ((b['translate'] as String?) ?? 'server') != 'none';
     final res = await saveSubsFromSegs(vid, segs, 'caption-push',
         aiFurigana: wantAi, serverTranslate: wantServerTranslate);
+    if (res.statusCode == 200) chotTrangThaiNguon(vid, 'caption-push');
     if (wantAi || res.statusCode != 200) return res;
     // Trả lại câu ĐÃ NGẮT (server ngắt theo nhịp đọc) để máy local gắn ruby vào
     // đúng những câu này — không tự ngắt lại ở phía client.
@@ -3782,6 +3795,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.get('/worker/source/pending', (Request req) {
     final g = adminOrWorker(req);
     if (g != null) return g;
+    // Kiểm nhãn bằng DỮ LIỆU trước khi trả hàng chờ, giống cửa furigana: video
+    // đã có câu thật thì không còn "đang chờ nguồn", dù nhãn còn nói thế.
+    final sua = db.suaTrangThaiNguonSai();
+    if (sua > 0) {
+      stdout.writeln('SOURCE_REPAIR {"chotLai":$sua,'
+          '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+    }
     final gioiHan =
         int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 20) ?? 5;
     return ok({

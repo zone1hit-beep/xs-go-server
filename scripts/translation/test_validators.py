@@ -112,6 +112,26 @@ kt('nguồn ASR lặp tiếng đệm → dịch lặp là ĐÚNG',
 kt('sót chữ Nhật', 'こんにちは。', 'Xin chào 日本', 'vi', TRUOT)
 
 print()
+# --- 31/8: số gắn đơn vị đếm, nở ra thì KHÔNG được đòi lại chữ số gốc --------
+# Worker dịch kẹt cứng 40 vòng ở đúng một ô (v299-s929/id, /my): câu
+# 「20万円もらって今月私は30万円使いました。」 dịch thành 200000/300000 là ĐÚNG,
+# nhưng bộ kiểm vẫn đòi thấy "20" và "30" nên không ô nào đạt, không ghi được
+# ô nào, và video mới không bao giờ tới lượt. Lỗi thứ năm cùng kiểu.
+kt('nở đơn vị rồi thì khỏi đòi chữ số gốc',
+   '20万円もらって今月私は30万円使いました。',
+   'Saya menerima 200000 yen dan bulan ini saya menghabiskan 300000 yen.',
+   'id', DAT)
+kt('dịch sai số tiền vẫn phải TRƯỢT',
+   '20万円もらって今月私は30万円使いました。',
+   'Saya menerima 20000 yen dan bulan ini saya menghabiskan 300000 yen.',
+   'id', TRUOT)
+kt('số KHÔNG gắn đơn vị đếm vẫn phải còn nguyên',
+   '20人が30万円払いました。',
+   'Mereka membayar 300000 yen.', 'id', TRUOT)
+kt('cùng con số vừa gắn đơn vị vừa đứng riêng thì vẫn đòi',
+   '20人が20万円払いました。',
+   'Mereka membayar 200000 yen.', 'id', TRUOT)
+
 if so_loi:
     print(f'  {so_loi} TEST TRƯỢT')
     sys.exit(1)

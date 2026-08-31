@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 
 def _ve_ascii(s: str) -> str:
     """Đưa MỌI hệ chữ số Unicode về ASCII trước khi so.
@@ -127,6 +128,18 @@ def _chuan_so(s: str) -> list[str]:
     # tức là phạt model vì viết giờ đúng quy ước của tiếng đích.
     s = re.sub(r'\b(\d{1,2}):00\b', r'\1', s)
     s = re.sub(r'\b(\d{1,2}):(\d{2})\b', r'\1 \2', s)
+    ra = _so_tho(s)
+    # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`,
+    # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
+    ra.extend(_no_don_vi(s))
+    ra.extend(_ghep_don_vi(s))
+    return ra
+
+
+def _so_tho(s: str) -> list[str]:
+    """Các cụm chữ số VIẾT THẲNG trong câu, chưa nở đơn vị. Giữ cả trùng lặp:
+    `20人が20万円` có HAI lần "20", và đếm được mới phân biệt được lần nào bị
+    đơn vị nuốt."""
     ra = []
     for m in CUM_SO.findall(s):
         t = unicodedata.normalize('NFKC', m)
@@ -134,11 +147,14 @@ def _chuan_so(s: str) -> list[str]:
         t = t.rstrip('.,，．')
         if t:
             ra.append(t)
-    # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`,
-    # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
-    ra.extend(_no_don_vi(s))
-    ra.extend(_ghep_don_vi(s))
     return ra
+
+
+def _so_gan_don_vi(s: str) -> list[str]:
+    """Chữ số ĐỨNG NGAY TRƯỚC một đơn vị đếm Nhật: `20万` → `20`."""
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    return [unicodedata.normalize('NFKC', m.group(1)).replace('．', '.')
+            for m in _CUM_DON_VI.finditer(s)]
 
 
 # --- từng cổng ---------------------------------------------------------------
@@ -194,6 +210,20 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     if not goc:
         return True, ''
     dich = set(_chuan_so(vi))
+    # `20万円` dịch thành `200000` là ĐÚNG — và là cách viết tự nhiên nhất ở mọi
+    # tiếng đích: chữ số gốc "20" biến mất theo đúng phép nở đơn vị. Đòi lại
+    # "20" là phạt model vì nó dịch đúng; worker từng kẹt 40 vòng ở đúng một ô
+    # vì lỗi này, nên video mới không bao giờ tới lượt.
+    #
+    # Chỉ bỏ khi MỌI lần xuất hiện của con số đó đều gắn đơn vị: ở `20人が20万円`
+    # thì "20" của "20人" vẫn phải còn trong bản dịch. Giá trị đã nở
+    # (`200000`) vẫn nằm trong `goc`, nên cổng không hề lỏng đi.
+    tho = Counter(_so_tho(_ve_ascii(unicodedata.normalize('NFKC', jp))))
+    gan = Counter(_so_gan_don_vi(jp))
+    nuot = {t for t, n in tho.items() if gan.get(t, 0) >= n}
+    goc = [s for s in goc if s not in nuot]
+    if not goc:
+        return True, ''
     # `1万2千` viết được thành `12000`, hoặc thành `10000` + `2000`. Cả hai cách
     # đều đúng, nên hai bên TƯƠNG ĐƯƠNG: có bên nào cũng coi như đủ.
     ghep = set(_ghep_don_vi(jp))
