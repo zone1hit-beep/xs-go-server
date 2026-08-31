@@ -3731,7 +3731,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         ((b['translate'] as String?) ?? 'server') != 'none';
     final res = await saveSubsFromSegs(vid, segs, 'caption-push',
         aiFurigana: wantAi, serverTranslate: wantServerTranslate);
-    if (res.statusCode == 200) chotTrangThaiNguon(vid, 'caption-push');
+    if (res.statusCode == 200) {
+      chotTrangThaiNguon(vid, 'caption-push');
+      db.xongViecNguon(vid);       // SOURCE ONCE: xong rồi thì rời mọi hàng chờ
+    }
     if (wantAi || res.statusCode != 200) return res;
     // Trả lại câu ĐÃ NGẮT (server ngắt theo nhịp đọc) để máy local gắn ruby vào
     // đúng những câu này — không tự ngắt lại ở phía client.
@@ -3815,6 +3818,75 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           }
       ]
     });
+  });
+
+  /// Worker máy nhà NHẬN một việc chặng nguồn (CAPTION nhanh / ASR chậm).
+  ///
+  /// 204 = hàng chờ rỗng ⇒ worker ngủ một nhịp rồi hỏi lại. Không phải lỗi.
+  r.post('/worker/source/claim', (Request req) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final w = ((b['workerId'] as String?) ?? '').trim();
+    if (w.isEmpty) return bad('Thiếu workerId');
+    final loai = ((b['loai'] as String?) ?? 'CAPTION').trim().toUpperCase();
+    if (loai != 'CAPTION' && loai != 'ASR') {
+      return bad('loai phải là CAPTION hoặc ASR');
+    }
+    final giay =
+        ((b['leaseSeconds'] as num?)?.toInt() ?? 900).clamp(30, 7200);
+    final v = db.nhanViecNguon(worker: w, loai: loai, giay: giay);
+    if (v == null) return Response(204);
+    return ok({
+      'videoId': v['id'],
+      'title': v['title'],
+      'youtubeId': v['youtube_id'],
+      'loai': loai,
+      'lyDo': v['error_reason'],
+      'leaseSeconds': giay,
+    });
+  });
+
+  /// Gia hạn thuê — việc dài (bóc tiếng) không bị máy khác cướp giữa chừng.
+  r.post('/worker/source/<id|[0-9]+>/heartbeat', (Request req, String id) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final w = ((b['workerId'] as String?) ?? '').trim();
+    if (w.isEmpty) return bad('Thiếu workerId');
+    final giay = ((b['leaseSeconds'] as num?)?.toInt() ?? 900).clamp(30, 7200);
+    final oke = db.nhipTimNguon(int.parse(id), worker: w, giay: giay);
+    return oke ? ok({'ok': true}) : bad('Không phải chủ thuê', code: 409);
+  });
+
+  /// Trả việc sớm (worker dừng có trật tự, ví dụ sếp tắt máy).
+  r.post('/worker/source/<id|[0-9]+>/release', (Request req, String id) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final w = ((b['workerId'] as String?) ?? '').trim();
+    if (w.isEmpty) return bad('Thiếu workerId');
+    db.traViecNguon(int.parse(id), worker: w);
+    return ok({'ok': true});
+  });
+
+  /// Nhịp tim của CẢ MÁY (không gắn với một việc nào).
+  r.post('/worker/home/heartbeat', (Request req) async {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final w = ((b['workerId'] as String?) ?? '').trim();
+    if (w.isEmpty) return bad('Thiếu workerId');
+    db.ghiNhipMayNha(w, ((b['trangThai'] as String?) ?? 'IDLE').trim(),
+        ghiChu: (b['ghiChu'] as String?)?.trim());
+    return ok({'ok': true});
+  });
+
+  /// Sếp nhìn một chỗ là biết máy nhà có đang chạy không và còn bao nhiêu việc.
+  r.get('/admin/home-worker', (Request req) {
+    final g = adminOrWorker(req);
+    if (g != null) return g;
+    return ok(db.trangThaiMayNha());
   });
 
   /// Máy nhà chốt PHÂN LOẠI KẾT THÚC cho chặng lấy nguồn.

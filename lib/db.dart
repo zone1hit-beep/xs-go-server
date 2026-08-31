@@ -221,6 +221,25 @@ class Db {
         completed_at INTEGER
       );
     ''');
+    // Trạng thái worker MÁY NHÀ, để sếp nhìn màn hình biết máy có đang chạy
+    // không mà khỏi mở Terminal.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS home_worker (
+        worker_id   TEXT PRIMARY KEY,
+        trang_thai  TEXT NOT NULL DEFAULT 'IDLE',
+        ghi_chu     TEXT,
+        nhip_cuoi   INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    // Thuê việc chặng NGUỒN/ASR cho worker máy nhà.
+    //
+    // Vì sao THUÊ CÓ HẠN chứ không phải cờ "đang xử lý": Mac tắt giữa chừng
+    // không để lại vết nào tự gỡ được, còn hạn thuê thì tự hết. Sếp đặt yêu
+    // cầu 31/8: Mac tắt thì job GIỮ NGUYÊN, Mac bật lại thì tự tiếp tục —
+    // không `failed`, không mất job, không bắt sếp bấm retry.
+    _safeAddColumn('videos', 'nguon_lease_owner', 'TEXT');
+    _safeAddColumn('videos', 'nguon_lease_den', 'INTEGER NOT NULL DEFAULT 0');
+    _safeAddColumn('videos', 'nguon_lan_thu', 'INTEGER NOT NULL DEFAULT 0');
     // Đếm số VÒNG mà một việc dịch chạy xong nhưng KHÔNG thêm được ô nào.
     // Dùng để xếp hàng công bằng: việc thử mãi không xong phải nhường lượt.
     // KHÔNG dùng `attempt` được — đường hoãn vì hết hạn mức cố ý TRỪ lượt thử
@@ -1950,6 +1969,132 @@ class Db {
       errorReason: 'SOURCE_UNAVAILABLE (chờ máy nhà): $lyDo');
 
   /// Máy nhà cũng chịu, và chịu VĨNH VIỄN (video bị xoá, riêng tư...).
+  /// Worker máy nhà báo còn sống + đang làm gì.
+  void ghiNhipMayNha(String workerId, String trangThai, {String? ghiChu}) =>
+      _db.execute(
+          'INSERT INTO home_worker (worker_id, trang_thai, ghi_chu, nhip_cuoi) '
+          'VALUES (?,?,?,?) ON CONFLICT(worker_id) DO UPDATE SET '
+          'trang_thai = excluded.trang_thai, ghi_chu = excluded.ghi_chu, '
+          'nhip_cuoi = excluded.nhip_cuoi',
+          [workerId, trangThai, ghiChu, _now()]);
+
+  /// Đẩy lùi nhịp cuối — mô phỏng "worker chết đột ngột" trong test.
+  void epNhipMayNhaCu(String workerId, int giayTruoc) => _db.execute(
+      'UPDATE home_worker SET nhip_cuoi = ? WHERE worker_id = ?',
+      [_now() - giayTruoc * 1000, workerId]);
+
+  /// Trạng thái máy nhà + số việc còn trong từng hàng chờ.
+  ///
+  /// ONLINE/OFFLINE suy ra từ ĐỒNG HỒ, không tin vào chữ đã ghi: worker chết
+  /// đột ngột không kịp ghi OFFLINE, và một chữ "ONLINE" cũ là thông tin sai
+  /// nguy hiểm hơn không có thông tin.
+  Map<String, dynamic> trangThaiMayNha({int hetHanGiay = 120}) {
+    final now = _now();
+    final may = [
+      for (final r in _db.select(
+          'SELECT * FROM home_worker ORDER BY nhip_cuoi DESC LIMIT 10'))
+        {
+          'workerId': r['worker_id'],
+          'trangThai': (now - (r['nhip_cuoi'] as int)) > hetHanGiay * 1000
+              ? 'OFFLINE'
+              : r['trang_thai'],
+          'ghiChu': r['ghi_chu'],
+          'nhipCuoi': r['nhip_cuoi'],
+          'giayTruoc': ((now - (r['nhip_cuoi'] as int)) / 1000).round(),
+        }
+    ];
+    return {
+      'may': may,
+      'hangCho': {
+        'caption': videoCanLayNguonLocal(gioiHan: 1000).length,
+        'asr': videoCanAsr(gioiHan: 1000).length,
+        'dangThue': _db.select(
+            'SELECT COUNT(*) n FROM videos WHERE nguon_lease_den > ?',
+            [now]).first['n'],
+      },
+    };
+  }
+
+  /// Thử tối đa bấy nhiêu lượt cho một video ở chặng nguồn/ASR.
+  ///
+  /// Không phải để "bỏ cuộc sớm" mà để một video hỏng theo kiểu ta chưa lường
+  /// trước không quay vòng vô hạn, chiếm lượt của video lành.
+  static const kNguonThuToiDa = 5;
+
+  /// Worker máy nhà NHẬN một việc chặng nguồn. `loai`: CAPTION hoặc ASR.
+  ///
+  /// Hai hàng tách nhau vì tốc độ khác nhau một trời một vực: lấy caption vài
+  /// giây, bóc tiếng vài phút. Trộn chung thì một video dài chặn cả loạt video
+  /// lấy caption nhanh — sếp cấm đúng điều đó.
+  Map<String, dynamic>? nhanViecNguon(
+      {required String worker, required String loai, int giay = 900}) {
+    Map<String, dynamic>? ra;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final ds = loai == 'ASR'
+          ? videoCanAsr(gioiHan: 30)
+          : videoCanLayNguonLocal(gioiHan: 30);
+      final now = _now();
+      for (final v in ds) {
+        final id = v['id'] as int;
+        final r = _db.select(
+            'SELECT nguon_lease_den, nguon_lan_thu FROM videos WHERE id = ?',
+            [id]).first;
+        if ((r['nguon_lease_den'] as int) > now) continue;   // máy khác đang giữ
+        if ((r['nguon_lan_thu'] as int) >= kNguonThuToiDa) {
+          // Hết lượt: nói rõ lý do rồi thôi, đừng im lặng biến mất.
+          if (!(((v['error_reason'] as String?) ?? '')
+              .startsWith('SOURCE_QUA_NHIEU_LUOT'))) {
+            _db.execute(
+                'UPDATE videos SET error_reason = ? WHERE id = ?',
+                ['SOURCE_QUA_NHIEU_LUOT: đã thử $kNguonThuToiDa lượt ở chặng '
+                 '$loai mà không lấy được nguồn', id]);
+          }
+          continue;
+        }
+        _db.execute(
+            'UPDATE videos SET nguon_lease_owner = ?, nguon_lease_den = ?, '
+            'nguon_lan_thu = nguon_lan_thu + 1 WHERE id = ?',
+            [worker, now + giay * 1000, id]);
+        ra = {...v, 'loai': loai};
+        break;
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return ra;
+  }
+
+  /// Gia hạn thuê. CHỈ chủ thuê gia hạn được.
+  bool nhipTimNguon(int videoId, {required String worker, int giay = 900}) {
+    _db.execute(
+        'UPDATE videos SET nguon_lease_den = ? '
+        'WHERE id = ? AND nguon_lease_owner = ?',
+        [_now() + giay * 1000, videoId, worker]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Trả việc sớm (worker dừng có trật tự) — máy khác nhận được ngay.
+  bool traViecNguon(int videoId, {required String worker}) {
+    _db.execute(
+        'UPDATE videos SET nguon_lease_owner = NULL, nguon_lease_den = 0 '
+        'WHERE id = ? AND nguon_lease_owner = ?',
+        [videoId, worker]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Lấy nguồn XONG: xoá thuê và ĐẶT LẠI bộ đếm lượt thử.
+  void xongViecNguon(int videoId) => _db.execute(
+      'UPDATE videos SET nguon_lease_owner = NULL, nguon_lease_den = 0, '
+      'nguon_lan_thu = 0 WHERE id = ?', [videoId]);
+
+  /// Ép hết hạn thuê — mô phỏng "Mac tắt giữa chừng" trong test, và dùng được
+  /// cho lượt gỡ tay nếu một máy treo cứng.
+  void epHetHanThueNguon(int videoId) => _db.execute(
+      'UPDATE videos SET nguon_lease_den = 0 WHERE id = ?', [videoId]);
+
   /// Video CÓ tiếng Nhật nhưng YouTube KHÔNG có phụ đề `ja` thật.
   ///
   /// Khác `SOURCE_PERMANENT` ở chỗ nguyên liệu VẪN CÒN — chỉ là phải bóc từ âm
