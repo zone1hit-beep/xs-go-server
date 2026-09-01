@@ -445,6 +445,38 @@ void main() {
     expect((await js(r2))['furiganaStatus'], 'FURIGANA_READY');
   });
 
+  test('vá furigana KHÔNG ghi lại câu không liên quan', () async {
+    // Đường cũ XOÁ rồi CHÈN LẠI toàn bộ câu của video ở mỗi lượt vá — đúng chỗ
+    // đã làm mất dấu vết QA của video 301 (§91), và với video 329 (8.967 câu,
+    // thiếu 7.788) là ~278.000 lượt chèn cho một việc chỉ cần sửa 7.788.
+    final v = videoVoi([for (var i = 0; i < 5; i++) _cau(i, ruby: false)]);
+    final idTruoc = db.sentences(v).map((s) => s['id']).toList();
+    final tokTruoc = db.sentences(v).map((s) => s['tokens_json']).toList();
+
+    final r = await goi('POST', '/admin/videos/$v/furigana', {
+      'lines': [
+        {'ord': 2, 'jp': '[日本語|にほんご]2。'}
+      ]
+    });
+    expect(r.statusCode, 200);
+    expect((await js(r))['updated'], 1);
+
+    final sau = db.sentences(v);
+    // Không dòng nào bị xoá và chèn lại ⇒ id giữ nguyên. Đây là bằng chứng
+    // mạnh hơn "dữ liệu vẫn còn": nó chứng minh dòng KHÔNG bị đụng tới.
+    expect(sau.map((s) => s['id']).toList(), idTruoc,
+        reason: 'id đổi nghĩa là dòng đã bị xoá rồi chèn lại');
+    for (var i = 0; i < 5; i++) {
+      if (i == 2) {
+        expect(sau[i]['tokens_json'], isNot(tokTruoc[i]));
+      } else {
+        expect(sau[i]['tokens_json'], tokTruoc[i],
+            reason: 'câu $i không gửi lên thì không được đụng tới');
+      }
+    }
+    expect(db.doPhuFurigana(v).thieu, 4);
+  });
+
   // ------------------------------------------------------ CỔNG XUẤT BẢN ----
 
   test('cổng mặc định: chưa siết thì PARTIAL vẫn qua chốt furigana', () {

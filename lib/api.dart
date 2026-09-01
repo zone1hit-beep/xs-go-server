@@ -4275,7 +4275,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (rows.isEmpty)
       return bad('Video chưa có phụ đề để gắn furigana', code: 422);
     var changed = 0;
-    final sents = <Map<String, dynamic>>[];
+    final sua = <int, Map<String, dynamic>>{};
     for (final row in rows) {
       final ord = (row['ord'] as num).toInt();
       final oldTokens =
@@ -4310,31 +4310,22 @@ Router buildRouter(Db db, Ai ai, Asr asr,
                 return out;
               }();
           if (timed.isNotEmpty) alignTokenTimings(tokens, plain, timed);
+          // Chỉ ghi lại câu THẬT SỰ vừa đổi token. Xem `capNhatTokenCau`:
+          // không xoá dòng nào thì `translations_json` và `validated_json`
+          // không bị đụng tới theo CẤU TRÚC, chứ không nhờ nhớ chép lại — đúng
+          // chỗ đã làm mất dấu vết QA của video 301 (§91).
+          sua[ord] = {'tokens': tokens, 'words': words};
           changed++;
         }
       }
-      sents.add({
-        'startMs': (row['start_ms'] as num).toInt(),
-        'endMs': (row['end_ms'] as num).toInt(),
-        'textJp': plain,
-        'tokens': tokens,
-        'words': words,
-        // Gộp bản dịch: bản worker gửi lên ĐÈ LÊN bản cũ theo từng ngôn ngữ,
-        // ngôn ngữ nào không gửi thì giữ nguyên (không mất dữ liệu đã dịch).
-        'translations': () {
-          final cur = Map<String, dynamic>.from(
-              jsonDecode(row['translations_json'] as String? ?? '{}') as Map);
-          (trByOrd[ord] ?? const <String, String>{}).forEach((k, v) {
-            cur[k] = v;
-          });
-          return cur;
-        }(),
-      });
     }
     // Độ phủ TRƯỚC khi ghi: để trả lời được "lượt này có tiến thêm không".
     // HTTP 200 không phải bằng chứng — §84 và §88 đều bắt đầu từ chỗ tin mã.
     final truoc = db.doPhuFurigana(vid);
-    db.replaceVideoSentences(vid, sents);
+    db.capNhatTokenCau(vid, sua);
+    // Bản dịch worker gửi kèm: đè theo TỪNG ngôn ngữ, ngôn ngữ nào không gửi
+    // thì giữ nguyên.
+    db.gopBanDichTheoOrd(vid, trByOrd);
     final sau = db.doPhuFurigana(vid);
 
     // RC-3 (kiểm toán 1/9): bản cũ gán FURIGANA_READY ngay tại đây, TRƯỚC khi

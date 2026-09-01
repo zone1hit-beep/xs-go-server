@@ -1835,6 +1835,77 @@ class Db {
   }
 
 
+  /// Cập nhật token/mốc-từ của ĐÚNG những câu vừa được gắn ruby.
+  ///
+  /// Thay cho `replaceVideoSentences` ở đường furigana. Hai lý do, cả hai đều
+  /// quan trọng:
+  ///
+  ///  1. **An toàn.** `replaceVideoSentences` XOÁ rồi CHÈN LẠI toàn bộ câu của
+  ///     video, và phải tự tay chép `validated_json` sang bản mới. Đúng chỗ đó
+  ///     đã làm mất dấu vết QA của video 301 (§91). Ở đây không xoá dòng nào,
+  ///     nên `translations_json` và `validated_json` không cần được "giữ" —
+  ///     chúng không bị đụng tới, theo cấu trúc chứ không theo cẩn thận.
+  ///
+  ///  2. **Chi phí.** Video 329 có 8.967 câu và thiếu 7.788. Vá nó theo lối
+  ///     ghi-đè-cả-video là ~278.000 lượt chèn dòng cho một việc chỉ cần sửa
+  ///     7.788. Máy chủ có 512MB và một isolate — học viên đang xem bài phải
+  ///     chờ theo.
+  ///
+  /// Trả về số dòng THẬT SỰ được cập nhật.
+  int capNhatTokenCau(int videoId, Map<int, Map<String, dynamic>> theoOrd) {
+    if (theoOrd.isEmpty) return 0;
+    var n = 0;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      for (final e in theoOrd.entries) {
+        _db.execute(
+            'UPDATE sentences SET tokens_json = ?, words_json = ? '
+            'WHERE video_id = ? AND ord = ?',
+            [
+              jsonEncode(e.value['tokens'] ?? const []),
+              jsonEncode(e.value['words'] ?? const []),
+              videoId,
+              e.key
+            ]);
+        n += _db.updatedRows;
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    capNhatDoPhuFurigana(videoId);
+    return n;
+  }
+
+  /// Gộp bản dịch worker gửi kèm vào câu, KHÔNG đụng ngôn ngữ không gửi.
+  int gopBanDichTheoOrd(int videoId, Map<int, Map<String, String>> theoOrd) {
+    if (theoOrd.isEmpty) return 0;
+    var n = 0;
+    for (final e in theoOrd.entries) {
+      final r = _db.select(
+          'SELECT translations_json FROM sentences '
+          'WHERE video_id = ? AND ord = ?',
+          [videoId, e.key]);
+      if (r.isEmpty) continue;
+      final m = _map(r.first['translations_json'] as String?);
+      var doi = false;
+      e.value.forEach((k, v) {
+        if ((m[k] as String?) != v) {
+          m[k] = v;
+          doi = true;
+        }
+      });
+      if (!doi) continue;
+      _db.execute(
+          'UPDATE sentences SET translations_json = ? '
+          'WHERE video_id = ? AND ord = ?',
+          [jsonEncode(m), videoId, e.key]);
+      n++;
+    }
+    return n;
+  }
+
   /// Lưu bản dịch đã sinh cho một câu (cache theo ngôn ngữ).
   void cacheTranslation(int sentenceId, String lang, String text) {
     final r = _db.select(
