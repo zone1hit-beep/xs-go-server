@@ -4361,8 +4361,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
             'missingAfter': sau.thieu,
           });
     }
-    // Có ghi được thì lượt hỏng cũ không còn ý nghĩa — mở lại trần thử lại.
-    if (changed > 0) db.xoaLuotFuriganaHong(vid);
+    // Mở lại trần thử lại khi ĐỘ PHỦ THẬT SỰ TIẾN, không phải khi có dòng bị
+    // ghi đè.
+    //
+    // Bản trước dùng `changed > 0` và nó tạo ra một vòng lặp vô hạn có thật,
+    // đo được trên production: câu chứa chữ Hán SudachiPy không đọc nổi vẫn
+    // được GHI (một dòng đổi), nên bộ đếm về 0; worker báo hỏng, bộ đếm lên 1;
+    // vòng sau lặp lại. Trần 3 lượt không bao giờ chạm tới, và 5 video ngốn hết
+    // hàng chờ trong khi 78 video còn lại không ai đụng tới.
+    //
+    // "Có ghi" không phải là "có tiến". Đây là lần thứ tư cùng một loại lỗi
+    // trong dự án này — đếm nhầm thứ để gọi là thành công.
+    if (sau.thieu < truoc.thieu) db.xoaLuotFuriganaHong(vid);
     return ok({
       'updated': changed,
       'total': rows.length,

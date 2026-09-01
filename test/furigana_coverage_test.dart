@@ -256,6 +256,41 @@ void main() {
     expect((ta['coverage'] as Map)['thieu'], 2);
   });
 
+  test('trần lượt thử KHÔNG được mở lại chỉ vì có dòng bị ghi đè', () async {
+    // Vòng lặp vô hạn có thật trên production 1/9: câu chứa chữ Hán SudachiPy
+    // không đọc nổi vẫn được GHI (một dòng đổi) nhưng độ phủ không nhúc nhích.
+    // Nếu "có ghi" mở lại trần thì bộ đếm không bao giờ chạm 3, và 5 video ngốn
+    // hết hàng chờ trong khi 78 video còn lại không ai đụng tới.
+    final v = videoVoi([
+      _cau(0, ruby: true),
+      {
+        'ord': 1, 'startMs': 1000, 'endMs': 1900, 'textJp': '味噌汁です。',
+        'tokens': [
+          {'surface': '味', 'reading': 'あじ'},
+          {'surface': '噌汁です。'},
+        ],
+        'words': const <Map<String, dynamic>>[],
+        'translations': const <String, String>{},
+      }
+    ]);
+    expect(db.doPhuFurigana(v).thieu, 1);
+    for (var i = 0; i < 3; i++) {
+      // Ghi lại ĐÚNG thứ đang có: một dòng bị ghi đè, độ phủ y nguyên.
+      final r = await goi('POST', '/admin/videos/$v/furigana', {
+        'lines': [
+          {'ord': 1, 'jp': '[味|あじ]噌汁です。'}
+        ]
+      });
+      expect(r.statusCode, 200);
+      expect((await js(r))['updated'], 1, reason: 'có dòng bị ghi đè');
+      expect(db.doPhuFurigana(v).thieu, 1, reason: 'nhưng độ phủ KHÔNG tiến');
+      db.demLuotFuriganaHong(v); // worker báo hỏng sau mỗi lượt
+    }
+    expect(db.videoCanGanFurigana(gioiHan: 100).map((r) => r['id']),
+        isNot(contains(v)),
+        reason: 'ba lượt không tiến ⇒ nhường chỗ cho video khác');
+  });
+
   // ------------------------------------------------- RC-2: KHÔNG DÙNG any --
 
   test('RC-2 · một câu có ruby KHÔNG biến cả video thành READY', () {
