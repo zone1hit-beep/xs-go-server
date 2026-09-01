@@ -29,22 +29,27 @@ void main() {
     return v;
   }
 
+  // Khẳng định theo TỪNG VIDEO, không theo bộ đếm toàn kho: `Db.open` có seed
+  // sẵn video mẫu, nên một con số tổng vừa dễ vỡ vừa không nói lên điều gì về
+  // video đang xét.
   test('READY mà KHÔNG có ruby thật → trả về hàng chờ', () {
     final v = video('yt1', coRuby: false);
-    expect(db.suaTrangThaiFuriganaSai(), 1);
+    db.suaTrangThaiFuriganaSai();
     expect(db.video(v)!['furigana_status'], 'FURIGANA_PENDING');
   });
 
-  test('READY và CÓ ruby thật → giữ nguyên', () {
+  test('READY và CÓ ĐỦ ruby thật → giữ nguyên', () {
     final v = video('yt2', coRuby: true);
-    expect(db.suaTrangThaiFuriganaSai(), 0);
+    db.suaTrangThaiFuriganaSai();
     expect(db.video(v)!['furigana_status'], 'FURIGANA_READY');
   });
 
-  test('chạy hai lần không đếm trùng', () {
-    video('yt3', coRuby: false);
-    expect(db.suaTrangThaiFuriganaSai(), 1);
-    expect(db.suaTrangThaiFuriganaSai(), 0);
+  test('chạy hai lần không đổi thêm gì nữa', () {
+    final v = video('yt3', coRuby: false);
+    db.suaTrangThaiFuriganaSai();
+    final sau1 = db.video(v)!['furigana_status'];
+    db.suaTrangThaiFuriganaSai();
+    expect(db.video(v)!['furigana_status'], sau1);
   });
 
   test('video chưa có phụ đề thật thì không đụng tới', () {
@@ -52,12 +57,14 @@ void main() {
         title: 'trống', channel: 'c', level: 'N5', youtubeId: 'yt4',
         official: true);
     db.updateVideoStatus(v, furiganaStatus: 'FURIGANA_READY');
-    expect(db.suaTrangThaiFuriganaSai(), 0);
+    db.suaTrangThaiFuriganaSai();
+    expect(db.video(v)!['furigana_status'], 'FURIGANA_READY',
+        reason: 'không có câu nào ⇒ không có gì để đo, đừng đổi nhãn bừa');
   });
 
   test('sau khi sửa thì video quay lại danh sách chờ', () {
     final v = video('yt5', coRuby: false);
     db.suaTrangThaiFuriganaSai();
-    expect(db.videoCanGanFurigana(gioiHan: 10).map((r) => r['id']), contains(v));
+    expect(db.videoCanGanFurigana(gioiHan: 100).map((r) => r['id']), contains(v));
   });
 }

@@ -134,24 +134,34 @@ void _khongEpNull() {
         reason: 'null phải được xử lý tường minh, không rơi xuống dùng tiếp');
   });
 
-  test('furigana trả tiền bị chặn khi FREE_FIRST bật', () {
-    final src = File('lib/api.dart').readAsStringSync();
-    expect(src.contains('aiFurigana && !_dichMienPhiTruoc()'), isTrue,
-        reason: 'PAID_ALLOWED=false phải áp cho CẢ furigana, không riêng dịch');
+  test('KHÔNG còn đường furigana trả tiền nào trong mã', () {
+    // Trước 1/9 test này canh một CÁI CỜ chặn đường trả tiền. Cờ là thứ có thể
+    // gạt nhầm; kiểm toán 1/9 (RC-1) cho thấy đường đó vẫn đẻ ra 72 video
+    // FURIGANA_READY giả vì lượt gọi bị cắt cụt ở 2.048 token mà không ai đếm.
+    // Nay đường đó bị GỠ HẲN, nên test canh sự VẮNG MẶT — mạnh hơn canh cờ.
+    expect(File('lib/ai.dart').readAsStringSync().contains('Future<List<String>> furigana('),
+        isFalse,
+        reason: 'Ai.furigana phải bị gỡ hẳn, không phải chặn bằng cờ');
+    final api = File('lib/api.dart').readAsStringSync();
+    expect(api.contains('ai.furigana('), isFalse,
+        reason: 'không còn chỗ nào gọi furigana bằng model trả tiền');
   });
 
-  test('trạng thái furigana ghi theo việc ĐÃ LÀM, không theo yêu cầu', () {
+  test('trạng thái furigana do MÁY CHỦ tính từ dữ liệu, không ai gán', () {
     // Đo được trên Simulator 30/8: chip Furigana xanh trong khi không câu nào
-    // có ruby — vì trạng thái ghi theo  (được yêu cầu) chứ không
-    // theo  (thực sự gọi). Trạng thái nói dối tệ hơn trạng thái xấu.
-    // So theo Ý, không theo cách xuống dòng: bản trước khớp đúng một chuỗi
-    // một dòng, nên chỉ cần format lại code là test đỏ oan.
+    // có ruby. Kiểm toán 1/9 tìm ra chỗ sâu hơn: route nhận furigana gán
+    // FURIGANA_READY TRƯỚC khi nhìn dữ liệu, nên `updated: 0` vẫn ra nhãn xanh.
     final src = File('lib/api.dart')
         .readAsStringSync()
         .replaceAll(RegExp(r'\s+'), ' ');
-    expect(src.contains('furiganaStatus: duocGoiAi ?'), isTrue,
-        reason: 'trạng thái phải theo việc THỰC SỰ gọi');
-    expect(src.contains('furiganaStatus: aiFurigana ?'), isFalse);
+    expect(src.contains("furiganaStatus: 'FURIGANA_READY'"), isFalse,
+        reason: 'không route nào được GÁN READY — phải TÍNH bằng '
+            'dongBoNhanFurigana()');
+    expect(src.contains('db.dongBoNhanFurigana(vid)'), isTrue,
+        reason: 'route nhận furigana phải tính lại nhãn sau khi ghi');
+    final db_ = File('lib/db.dart').readAsStringSync();
+    expect(db_.contains('String nhanFuriganaTheoDuLieu(int videoId)'), isTrue,
+        reason: 'phải có MỘT nguồn sự thật cho nhãn furigana');
   });
 }
 

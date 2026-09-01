@@ -124,35 +124,17 @@ class Ai {
     return out;
   }
 
-  /// Thêm furigana cho câu tiếng Nhật: chỉ gắn cách đọc cho phần Hán tự theo
-  /// ký hiệu `[漢字|かな]` để app tách token bấm-tra-được. Trả về cùng độ dài;
-  /// fallback (chưa có key) → giữ nguyên câu (không có furigana).
-  Future<List<String>> furigana(List<String> jp) async {
-    if (jp.isEmpty) return [];
-    if (!enabled) return List<String>.from(jp);
-    final numbered = [
-      for (var i = 0; i < jp.length; i++) '${i + 1}. ${jp[i]}'
-    ].join('\n');
-    final prompt =
-        'For each numbered Japanese sentence, add furigana ONLY to kanji words '
-        'using the notation [KANJI|kana] — the kanji inside brackets, its hiragana '
-        'reading after the vertical bar. Do NOT annotate kana-only words or '
-        'punctuation. Keep the exact wording and order. Return the same numbering, '
-        'one sentence per line, no romaji, no commentary.\n\n'
-        'Example input:  1. 日本語を勉強します。\n'
-        'Example output: 1. [日本語|にほんご]を[勉強|べんきょう]します。\n\n$numbered';
-    final text = await _message(prompt, maxTokens: 2048);
-    if (text == null) return List<String>.from(jp);
-    final out = List<String>.from(jp);
-    for (final line in const LineSplitter().convert(text)) {
-      final m = RegExp(r'^\s*(\d+)\.\s*(.+)$').firstMatch(line);
-      if (m != null) {
-        final idx = int.parse(m.group(1)!) - 1;
-        if (idx >= 0 && idx < out.length) out[idx] = m.group(2)!.trim();
-      }
-    }
-    return out;
-  }
+  // GỠ BỎ: `furigana()` — đường furigana bằng model TRẢ TIỀN.
+  //
+  // Kiểm toán 1/9/2026 (RC-1): hàm này nhét toàn bộ câu của một video vào MỘT
+  // prompt rồi giới hạn đầu ra ở 2.048 token. Model đánh số được ~30 câu thì
+  // hết chỗ, phần còn lại im lặng giữ nguyên câu trơn, và không có phép đếm
+  // nào so đầu vào với đầu ra. 72 video mang nhãn FURIGANA_READY trong khi
+  // thiếu 23.197 câu đều ra từ đây.
+  //
+  // Không khôi phục. Furigana là việc của SudachiPy offline: tất định, chạy
+  // lại cho cùng kết quả, ¥0, và có kiểm độ phủ sau khi ghi.
+  // Xem `scripts/furigana_offline.py` + `scripts/furigana_worker.py`.
 
   /// Gọi Anthropic Messages API. Trả về text hoặc null nếu lỗi.
   Future<String?> _message(String prompt,

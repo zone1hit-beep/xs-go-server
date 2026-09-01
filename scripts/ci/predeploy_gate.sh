@@ -100,6 +100,15 @@ for t in test_validators.py test_worker.py test_router.py \
   fi
 done
 
+MUC "7b. Công cụ kiểm toán furigana"
+# Định nghĩa "thiếu furigana" phải khớp từng chữ giữa Python và Dart. Lệch một
+# chỗ là công cụ đo và máy chủ báo hai con số, và không ai biết bên nào đúng.
+if python3 scripts/test_furigana_audit.py >/dev/null 2>&1; then
+  DAT "test_furigana_audit.py"
+else
+  TRUOT "test_furigana_audit.py"
+fi
+
 MUC "8. Cờ tính năng mặc định TẮT"
 # Deploy mà cửa mở sẵn thì không còn là deploy có kiểm soát. Cửa phải đóng cho
 # tới khi sếp bật bằng tay.
@@ -107,6 +116,11 @@ if [ "${TRANSLATION_FREE_WORKER_ENABLED:-}" = "1" ]; then
   TRUOT "biến môi trường đang bật ở shell này — đừng deploy kèm cờ bật"
 else
   DAT "TRANSLATION_FREE_WORKER_ENABLED chưa bật"
+fi
+if [ "${FURIGANA_STRICT_GATE:-}" = "1" ]; then
+  TRUOT "FURIGANA_STRICT_GATE đang bật ở shell này — siết cổng phải là một cú gạt riêng, SAU khi drain xong"
+else
+  DAT "FURIGANA_STRICT_GATE chưa bật (siết cổng sau khi drain)"
 fi
 if grep -q "translationIntakeEnabled?.call() ?? false" lib/job_queue.dart; then
   DAT "mặc định trong code là ĐÓNG (fail-closed)"

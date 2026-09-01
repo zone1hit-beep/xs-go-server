@@ -84,9 +84,15 @@ void main() {
     expect(r.thieu.join(), contains('QA'));
   });
 
-  test('furigana chưa READY → TRƯỢT', () {
+  test('cổng KHÔNG đọc nhãn furigana — chỉ đọc dữ liệu', () {
+    // Từ 1/9 cổng bỏ hẳn lý do 'FURIGANA' (suy từ nhãn). Nhãn là bản sao, và
+    // bản sao thì có lúc cũ; 197 video từng mang nhãn READY trong khi 72 trong
+    // số đó còn thiếu. Video này CÓ ruby thật, nên dù nhãn nói PENDING nó vẫn
+    // qua chốt furigana — đúng ý: cổng đo dữ liệu, không đo lời khai.
     db.updateVideoStatus(vid, furiganaStatus: 'FURIGANA_PENDING');
-    expect(db.congXuatBan(vid).thieu, contains('FURIGANA'));
+    final t = db.congXuatBan(vid).thieu;
+    expect(t, isNot(contains('FURIGANA')));
+    expect(t, isNot(contains('FURIGANA_RONG')));
   });
 
   test('furigana báo READY nhưng KHÔNG có ruby thật → TRƯỢT', () {

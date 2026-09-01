@@ -169,6 +169,19 @@ class Db {
     _safeAddColumn('videos', 'subs_source', 'TEXT');
     _safeAddColumn('videos', 'word_timing_status', 'TEXT');
     _safeAddColumn('videos', 'furigana_status', 'TEXT');
+    // Đếm lượt gắn furigana HỎNG. Thay cho việc dùng nhãn FAILED làm khoá:
+    // nhãn khoá video vĩnh viễn (RC-4), còn số lượt thì có trần VÀ về 0
+    // ngay khi có một lượt ghi thành công.
+    _safeAddColumn('videos', 'furigana_attempts', 'INTEGER NOT NULL DEFAULT 0');
+    // BẢN SAO ĐỘ PHỦ, do `capNhatDoPhuFurigana` ghi và CHỈ nó ghi.
+    //
+    // Vì sao cần: trang admin đọc cả thư viện trong một truy vấn, mà đếm token
+    // của 88.000 câu ở mỗi lượt tải trang thì không dùng được. Nhưng cũng không
+    // được để trang admin tự đếm bằng SQL riêng — đó đúng là cách sinh ra chỗ
+    // tính thứ sáu. Nên: MỘT hàm tính, mọi nơi khác đọc lại kết quả của nó.
+    _safeAddColumn('videos', 'furigana_can', 'INTEGER');
+    _safeAddColumn('videos', 'furigana_thieu', 'INTEGER');
+    _safeAddColumn('videos', 'furigana_loai', 'TEXT');
     _safeAddColumn('videos', 'trans_vi_status', 'TEXT');
     _safeAddColumn('videos', 'trans_id_status', 'TEXT');
     _safeAddColumn('videos', 'trans_my_status', 'TEXT');
@@ -1684,7 +1697,8 @@ class Db {
       SELECT v.id, v.title, v.channel, v.level, v.youtube_id, v.duration_ms,
              v.owner_user_id, v.is_official, v.hidden, v.status,
              v.error_reason, v.subs_source, v.word_timing_status,
-             v.furigana_status, v.trans_vi_status, v.trans_id_status,
+             v.furigana_status, v.furigana_can, v.furigana_thieu,
+             v.furigana_loai, v.trans_vi_status, v.trans_id_status,
              v.trans_my_status, v.trans_ne_status,
              (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc
       FROM videos v
@@ -1807,6 +1821,10 @@ class Db {
           'UPDATE sentences SET validated_json = ? WHERE video_id = ? AND ord = ?',
           [e.value, videoId, e.key]);
     }
+    // Token vừa đổi ⇒ độ phủ furigana vừa đổi. Tính lại NGAY, tại đúng chỗ
+    // dữ liệu thay đổi: bản sao độ phủ mà cũ đi thì nó lại thành một cái nhãn
+    // nói dối nữa, đúng thứ vừa phải đi vá.
+    capNhatDoPhuFurigana(videoId);
   }
 
 
@@ -1916,21 +1934,206 @@ class Db {
     return n;
   }
 
-  /// Video CÓ phụ đề thật nhưng furigana chưa sẵn sàng.
+
+  // ---------------- ĐỘ PHỦ FURIGANA — NGUỒN SỰ THẬT DUY NHẤT ----------------
+  //
+  // Trước bản này có NĂM chỗ tự trả lời câu hỏi "video đã có furigana chưa",
+  // và cả năm đều hỏi sai câu: chúng hỏi *có ruby nào không* thay vì *có đủ
+  // ruby không*. Hậu quả đo được ngày 1/9: 72 video mang nhãn FURIGANA_READY
+  // trong khi thiếu 23.197 câu — một câu có ruby là đủ để cả video được coi là
+  // xong.
+  //
+  // Nay chỉ còn MỘT hàm. Cửa `pending`, route ghi, trạng thái video, cổng xuất
+  // bản và giao diện admin đều gọi nó. Không có chỗ nào tự tính lại.
+
+  /// Cổng xuất bản có đòi ĐỦ furigana chưa, hay chỉ đòi "có ruby nào đó".
   ///
-  /// "Chưa sẵn sàng" gồm cả trạng thái cũ (`pending-local`, rỗng) lẫn trạng
-  /// thái mới — để những video làm từ trước cũng được worker nhặt lên, không
-  /// phải sửa tay từng cái.
-  List<Map<String, dynamic>> videoCanGanFurigana({int gioiHan = 10}) {
-    final r = _db.select(
-        'SELECT v.id, v.title FROM videos v '
+  /// Mặc định TẮT. Bật lên là siết cổng, và siết trước khi backlog tự vá xong
+  /// thì hàng loạt video rơi sang `needs_attention` — nên nó phải là một cú
+  /// gạt công tắc có người chịu trách nhiệm, không đi kèm bản deploy nào.
+  static bool _congFuriganaChat() =>
+      (Platform.environment['FURIGANA_STRICT_GATE'] ?? '').trim() == '1';
+
+  /// Câu này có chữ Hán không — tức có CẦN ruby không.
+  ///
+  /// Câu thuần kana KHÔNG bao giờ tính là thiếu furigana: không có gì để chú.
+  static bool canRuby(String s) => RegExp(r'[一-鿿㐀-䶿]').hasMatch(s);
+
+  /// Token này đòi reading mà đang bỏ trống?
+  static bool _tokenThieuReading(Map t) =>
+      canRuby((t['surface'] as String?) ?? '') &&
+      ((t['reading'] as String?) ?? '').trim().isEmpty;
+
+  /// Token của một câu. Câu chưa từng được tách ⇒ coi cả câu là MỘT token.
+  ///
+  /// Bỏ qua chỗ này thì câu chưa xử lý bao giờ lại đếm thành "không thiếu" —
+  /// `[].any(...)` là false, nên câu trắng trơn trông y hệt câu hoàn hảo.
+  static List<Map<String, dynamic>> _tokenCua(Map<String, dynamic> s) {
+    final raw = jsonDecode((s['tokens_json'] as String?) ?? '[]');
+    final ts = raw is List
+        ? [
+            for (final x in raw)
+              if (x is Map) Map<String, dynamic>.from(x)
+          ]
+        : <Map<String, dynamic>>[];
+    if (ts.isNotEmpty) return ts;
+    return [
+      {'surface': (s['text_jp'] as String?) ?? ''}
+    ];
+  }
+
+  /// ĐỘ PHỦ FURIGANA THẬT của một video, đọc từ `tokens_json`.
+  ///
+  /// `loai` là một trong FURIGANA_COMPLETE / _PARTIAL / _MISSING /
+  /// _NOT_APPLICABLE. Nó được TÍNH, không bao giờ được đọc từ cột
+  /// `furigana_status` — cột đó là nhãn, và nhãn đã nói dối ba lần.
+  ({
+    String loai,
+    int cauNguon,
+    int can,
+    int duPhu,
+    int thieu,
+    int coBatKy,
+    int tokenCan,
+    int tokenThieu,
+    double tyLe,
+  }) doPhuFurigana(int videoId) {
+    var cauNguon = 0, can = 0, duPhu = 0, thieu = 0, coBatKy = 0;
+    var tokenCan = 0, tokenThieu = 0;
+    for (final s in sentences(videoId)) {
+      final jp = (s['text_jp'] as String?) ?? '';
+      if (jp == kSubPlaceholder) continue;
+      cauNguon++;
+      final ts = _tokenCua(s);
+      if (ts.any((t) => ((t['reading'] as String?) ?? '').trim().isNotEmpty)) {
+        coBatKy++;
+      }
+      if (!canRuby(jp)) continue; // thuần kana ⇒ không đòi gì
+      can++;
+      var thieuTok = 0;
+      for (final t in ts) {
+        if (!canRuby((t['surface'] as String?) ?? '')) continue;
+        tokenCan++;
+        if (_tokenThieuReading(t)) {
+          tokenThieu++;
+          thieuTok++;
+        }
+      }
+      if (thieuTok > 0) {
+        thieu++;
+      } else {
+        duPhu++;
+      }
+    }
+    final loai = can == 0
+        ? 'FURIGANA_NOT_APPLICABLE'
+        : thieu == 0
+            ? 'FURIGANA_COMPLETE'
+            : coBatKy == 0
+                ? 'FURIGANA_MISSING'
+                : 'FURIGANA_PARTIAL';
+    return (
+      loai: loai,
+      cauNguon: cauNguon,
+      can: can,
+      duPhu: duPhu,
+      thieu: thieu,
+      coBatKy: coBatKy,
+      tokenCan: tokenCan,
+      tokenThieu: tokenThieu,
+      tyLe: can == 0 ? 1.0 : duPhu / can,
+    );
+  }
+
+  /// Độ phủ ĐẠT = được phép mang nhãn READY, và được qua cổng xuất bản.
+  static bool phuDat(String loai) =>
+      loai == 'FURIGANA_COMPLETE' || loai == 'FURIGANA_NOT_APPLICABLE';
+
+  /// Đúng những câu CÒN THIẾU reading, để worker chỉ làm lại phần thiếu.
+  ///
+  /// Video 247 thiếu 1.439/1.916 câu: gửi lại cả video là làm lại 477 câu đã
+  /// đúng, và mở thêm một cửa cho lỗi ghi đè mà không đổi lấy điều gì.
+  List<Map<String, dynamic>> cauCanFurigana(int videoId, {int gioiHan = 5000}) {
+    final ra = <Map<String, dynamic>>[];
+    for (final s in sentences(videoId)) {
+      final jp = (s['text_jp'] as String?) ?? '';
+      if (jp == kSubPlaceholder || !canRuby(jp)) continue;
+      if (!_tokenCua(s).any(_tokenThieuReading)) continue;
+      ra.add({'ord': s['ord'], 'jp': jp});
+      if (ra.length >= gioiHan) break;
+    }
+    return ra;
+  }
+
+  /// Nhãn `furigana_status` ĐÚNG theo dữ liệu hiện tại.
+  ///
+  /// Máy chủ TÍNH nhãn này; không client hay worker nào được gán nó. Đó là bản
+  /// vá then chốt: sau nó, một nhãn xanh giả không dựng được từ bất kỳ đường
+  /// nào — kể cả đường mà lượt ghi trả về `updated: 0`.
+  String nhanFuriganaTheoDuLieu(int videoId) =>
+      phuDat(doPhuFurigana(videoId).loai)
+          ? 'FURIGANA_READY'
+          : 'FURIGANA_PENDING';
+
+  /// Tính lại độ phủ, ghi nhãn VÀ bản sao độ phủ. Trả về kết quả vừa tính.
+  ///
+  /// Đây là chỗ DUY NHẤT ghi `furigana_status` / `furigana_can` /
+  /// `furigana_thieu` / `furigana_loai`. Mọi nơi khác — trang admin, cổng xuất
+  /// bản, cửa `pending` — đọc lại kết quả của nó chứ không tự đếm.
+  ({String loai, int can, int thieu, String nhan}) capNhatDoPhuFurigana(
+      int videoId) {
+    final p = doPhuFurigana(videoId);
+    final nhan = phuDat(p.loai) ? 'FURIGANA_READY' : 'FURIGANA_PENDING';
+    _db.execute(
+        'UPDATE videos SET furigana_status = ?, furigana_can = ?, '
+        '       furigana_thieu = ?, furigana_loai = ? WHERE id = ?',
+        [nhan, p.can, p.thieu, p.loai, videoId]);
+    return (loai: p.loai, can: p.can, thieu: p.thieu, nhan: nhan);
+  }
+
+  /// Ghi lại nhãn cho ĐÚNG dữ liệu. Trả về nhãn vừa đặt.
+  String dongBoNhanFurigana(int videoId) => capNhatDoPhuFurigana(videoId).nhan;
+
+  /// Video còn THIẾU furigana theo DỮ LIỆU — không theo nhãn.
+  ///
+  /// RC-4 (kiểm toán 1/9): bản cũ lọc `furigana_status NOT IN (READY,
+  /// PROCESSING, FAILED)`, nên cửa này trả về 29 video trong khi dữ liệu nói
+  /// 103 — bỏ sót 74. Hai video FAILED (14.788 câu, 32% backlog) bị khoá vĩnh
+  /// viễn vì hỏng đúng một lần.
+  ///
+  /// Nay chỉ hỏi một câu: **còn câu nào thiếu reading không**. Nhãn không
+  /// tham gia quyết định, chỉ [tranLuot] chặn vòng lặp vô hạn khi một video
+  /// hỏng thật.
+  ///
+  /// Sắp GẦN-XONG-TRƯỚC: mỗi lượt worker chạy dứt điểm được nhiều video hoàn
+  /// chỉnh nhất, thay vì rải mỏng trên nhiều video dở dang.
+  List<Map<String, dynamic>> videoCanGanFurigana(
+      {int gioiHan = 10, int tranLuot = 3}) {
+    final rows = _db.select(
+        'SELECT v.id, v.title, v.furigana_status, '
+        '       COALESCE(v.furigana_attempts, 0) AS luot '
+        'FROM videos v '
         'WHERE EXISTS (SELECT 1 FROM sentences s '
         '              WHERE s.video_id = v.id AND s.text_jp <> ?1) '
-        "  AND COALESCE(v.furigana_status, '') NOT IN "
-        "      ('FURIGANA_READY', 'FURIGANA_PROCESSING', 'FURIGANA_FAILED') "
-        'ORDER BY v.id DESC LIMIT ?2',
-        [kSubPlaceholder, gioiHan]);
-    return r.map((row) => Map<String, dynamic>.from(row)).toList();
+        "  AND COALESCE(v.furigana_status, '') <> 'FURIGANA_PROCESSING' "
+        '  AND COALESCE(v.furigana_attempts, 0) < ?2 '
+        'ORDER BY v.id DESC',
+        [kSubPlaceholder, tranLuot]);
+    final ra = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final vid = row['id'] as int;
+      final p = doPhuFurigana(vid);
+      if (phuDat(p.loai)) continue; // đã đủ ⇒ không phải việc
+      ra.add({
+        ...Map<String, dynamic>.from(row),
+        'can': p.can,
+        'thieu': p.thieu,
+        'loai': p.loai,
+      });
+    }
+    // Gần-xong-trước: ít câu thiếu nhất lên đầu.
+    ra.sort((a, b) => (a['thieu'] as int).compareTo(b['thieu'] as int));
+    return ra.take(gioiHan).toList();
   }
 
   /// TỰ XUẤT BẢN những video đã CHỜ DUYỆT và qua cổng cứng. Trả số vừa publish.
@@ -2098,6 +2301,7 @@ class Db {
         '       v.error_reason, v.published_at, v.hidden, '
         '       v.admin_pinned, v.admin_pin_order, '
         '       v.furigana_status, v.word_timing_status, v.subs_source, '
+        '       v.furigana_can, v.furigana_thieu, v.furigana_loai, '
         '       v.nguon_lease_den, v.nguon_lease_owner, '
         '       COUNT(s.id) tongCau, '
         '       SUM(CASE WHEN s.text_jp <> ?1 THEN 1 ELSE 0 END) cauThat, '
@@ -2155,6 +2359,12 @@ class Db {
     final cauThat = (r['cauThat'] as int?) ?? 0;
     final canDich = (r['cauCanDich'] as int?) ?? 0;
     final coRuby = (r['coRuby'] as int?) ?? 0;
+    // Độ phủ furigana lấy từ BẢN SAO do `capNhatDoPhuFurigana` ghi — cùng con
+    // số mà cổng xuất bản và cửa `pending` dùng. Chưa đo lần nào ⇒ null ⇒ giao
+    // diện phải nói "chưa đo", không được đoán là xong.
+    final fCan = r['furigana_can'] as int?;
+    final fThieu = r['furigana_thieu'] as int?;
+    final fLoai = r['furigana_loai'] as String?;
     final ly = ((r['error_reason'] as String?) ?? '').trim();
     final st = (r['status'] as String?) ?? '';
     final j = viec[id];
@@ -2203,10 +2413,16 @@ class Db {
       if ((r['ordKhac'] as int?) != (r['tongCau'] as int?)) {
         chan.add('ORD_TRUNG');
       }
-      if ((r['furigana_status'] as String?) != 'FURIGANA_READY') {
-        chan.add('FURIGANA');
+      // Cùng luật với `congXuatBan`: mặc định chỉ chặn khi ruby rỗng hoàn
+      // toàn; bật `FURIGANA_STRICT_GATE` thì đòi ĐỦ. Hai chỗ phải nói y hệt
+      // nhau, nếu không màn hình sếp nhìn sẽ khác quyết định thật.
+      if (_congFuriganaChat()) {
+        if (fLoai == null || !phuDat(fLoai)) {
+          chan.add('FURIGANA_THIEU:${fThieu ?? '?'}');
+        }
+      } else if (coRuby == 0) {
+        chan.add('FURIGANA_RONG');
       }
-      if (coRuby == 0) chan.add('FURIGANA_RONG');
       if (((r['mocSai'] as int?) ?? 0) > 0) chan.add('MOC_THOI_GIAN');
       if (chep > 0) chan.add('CHEP_NGUYEN');
       for (final l in kTiengDangBat) {
@@ -2274,8 +2490,15 @@ class Db {
       'oThieu': oThieu,
       'qaDat': oQa.values.fold<int>(0, (a, b) => a + b),
       'qaCan': canDich * kTiengDangBat.length,
+      // Con số THẬT cho giao diện: "294/428 · còn 134", không phải một chip
+      // xanh/cam. `furiganaCan == null` nghĩa là CHƯA ĐO, và giao diện phải
+      // nói đúng thế thay vì đoán.
       'furiganaCo': coRuby,
-      'furiganaXong': canDich > 0 && coRuby > 0,
+      'furiganaCan': fCan,
+      'furiganaDuPhu': fCan == null || fThieu == null ? null : fCan - fThieu,
+      'furiganaThieu': fThieu,
+      'furiganaLoai': fLoai,
+      'furiganaXong': fLoai != null && phuDat(fLoai),
       'congXuatBan': chan,
       'viec': j == null
           ? null
@@ -2642,36 +2865,51 @@ class Db {
   static bool coChuDeDich(String jp) =>
       RegExp(r'[぀-ゟ゠-ヿ一-鿿]').hasMatch(jp);
 
-  /// Sửa những video mang nhãn FURIGANA_READY mà KHÔNG có ruby thật.
+  /// Đồng bộ nhãn `furigana_status` với ĐỘ PHỦ THẬT của từng video.
   ///
-  /// Lượt backlog 30/8 đánh READY cho 87 video trong khi 0 dòng được ghi —
-  /// worker gửi sai tên trường, route trả 200 kèm `updated: 0`, worker chỉ nhìn
-  /// mã HTTP. Nhãn nói xong, dữ liệu nói chưa. **Dữ liệu thắng.**
+  /// RC-2 (kiểm toán 1/9): bản cũ dùng `cau.any(có ruby)` — một câu có ruby là
+  /// cả video giữ nhãn READY. Video 265 có 29/498 câu vẫn xanh. Bản vá 30/8 chỉ
+  /// chữa đúng triệu chứng của §88 (0 dòng ghi), không chữa loại lỗi.
   ///
-  /// Trả số video vừa trả về hàng chờ.
-  int suaTrangThaiFuriganaSai({int gioiHan = 500}) {
+  /// Nay so nhãn với `doPhuFurigana`: PARTIAL và MISSING đều bị trả về hàng
+  /// chờ. Trả về số video vừa đổi nhãn.
+  int suaTrangThaiFuriganaSai({int gioiHan = 1000}) {
     final rows = _db.select(
-        "SELECT id FROM videos WHERE COALESCE(furigana_status,'') = "
-        "'FURIGANA_READY' LIMIT ?",
-        [gioiHan]);
+        'SELECT id, furigana_status FROM videos '
+        'WHERE EXISTS (SELECT 1 FROM sentences s '
+        '              WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
+        'LIMIT ?2',
+        [kSubPlaceholder, gioiHan]);
     var n = 0;
     for (final v in rows) {
       final vid = v['id'] as int;
-      final cau = sentences(vid)
-          .where((s) => (s['text_jp'] as String) != kSubPlaceholder)
-          .toList();
-      if (cau.isEmpty) continue;
-      final coRuby = cau.any((s) {
-        final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
-        return t.any((x) =>
-            x is Map && ((x['reading'] as String?) ?? '').trim().isNotEmpty);
-      });
-      if (coRuby) continue;
-      updateVideoStatus(vid, furiganaStatus: 'FURIGANA_PENDING');
+      final cu = (v['furigana_status'] as String?) ?? '';
+      // FURIGANA_PROCESSING là việc đang chạy dở — đừng giật nhãn giữa chừng.
+      if (cu == 'FURIGANA_PROCESSING') continue;
+      final dung = capNhatDoPhuFurigana(vid).nhan;
+      if (cu == dung) continue;
       n++;
     }
     return n;
   }
+
+  /// Đếm một lượt thử gắn furigana HỎNG cho video này.
+  ///
+  /// Có trần để một video hỏng thật không quay vòng vô hạn; nhưng khác bản cũ,
+  /// nhãn FAILED **không** còn khoá video ra khỏi hàng chờ — chỉ số lượt mới
+  /// làm được điều đó, và số lượt về 0 ngay khi có lượt ghi thành công.
+  int demLuotFuriganaHong(int videoId) {
+    _db.execute(
+        'UPDATE videos SET furigana_attempts = COALESCE(furigana_attempts,0) + 1 '
+        'WHERE id = ?',
+        [videoId]);
+    final r =
+        _db.select('SELECT furigana_attempts FROM videos WHERE id = ?', [videoId]);
+    return r.isEmpty ? 0 : (r.first['furigana_attempts'] as int? ?? 0);
+  }
+
+  void xoaLuotFuriganaHong(int videoId) => _db.execute(
+      'UPDATE videos SET furigana_attempts = 0 WHERE id = ?', [videoId]);
 
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///
@@ -3021,22 +3259,33 @@ class Db {
     final ords = cau.map((s) => s['ord'] as int).toList();
     if (ords.toSet().length != ords.length) thieu.add('ORD_TRUNG');
 
-    if ((v['furigana_status'] as String?) != 'FURIGANA_READY') {
-      thieu.add('FURIGANA');
+    // Cổng KHÔNG đọc `furigana_status` nữa, kể cả khi nhãn đó nay do máy chủ
+    // tính: nhãn là bản sao, và bản sao thì có lúc cũ. Cổng đọc thẳng dữ liệu.
+    //
+    // Bỏ luôn lý do `FURIGANA` (suy từ nhãn) — video chưa từng được gắn ruby
+    // rơi vào `FURIGANA_RONG`, còn video gắn dở rơi vào `FURIGANA_THIEU:<n>`
+    // khi cờ chặt bật. Hai lý do đó nói được nhiều hơn hẳn.
+    //
+    // KHÔNG tin trạng thái: đo ĐỘ PHỦ THẬT trong dữ liệu.
+    //
+    // Hai mức, và mức chặt nằm sau công tắc CÓ CHỦ Ý:
+    //
+    //  • mặc định (`FURIGANA_STRICT_GATE` chưa bật): giữ nếp cũ — chỉ chặn khi
+    //    KHÔNG có ruby nào. Yếu, và biết là yếu: một câu có ruby trên 498 câu
+    //    vẫn qua. Nhưng siết cổng TRƯỚC khi backlog được vá xong sẽ đẩy hàng
+    //    loạt video sang `needs_attention` và làm đường ống zero-touch đứng im.
+    //
+    //  • bật cờ: chỉ COMPLETE hoặc NOT_APPLICABLE mới qua. PARTIAL và MISSING
+    //    đều fail-closed, kèm ĐÚNG số câu còn thiếu để sếp biết còn bao xa.
+    //
+    // Cùng một `doPhuFurigana` với cửa `pending`, route ghi, nhãn video và
+    // giao diện admin — không có chỗ nào tự tính lại.
+    final phu = doPhuFurigana(videoId);
+    if (_congFuriganaChat()) {
+      if (!phuDat(phu.loai)) thieu.add('FURIGANA_THIEU:${phu.thieu}');
+    } else if (phu.coBatKy == 0 && phu.can > 0) {
+      thieu.add('FURIGANA_RONG');
     }
-    // KHÔNG tin trạng thái: đếm ruby thật trong dữ liệu.
-    var coRuby = 0;
-    for (final s in cau) {
-      final t = jsonDecode((s['tokens_json'] as String?) ?? '[]') as List;
-      // Khoá THẬT của token là `reading` (xem `_parseJp`/`parseJpUnits`), không
-      // phải `r`. Kiểm sai khoá làm cổng báo FURIGANA_RONG cho cả video đã có
-      // đầy đủ ruby — gặp thật ở video 300/301/302.
-      if (t.any((x) =>
-          x is Map && ((x['reading'] as String?) ?? '').trim().isNotEmpty)) {
-        coRuby++;
-      }
-    }
-    if (coRuby == 0) thieu.add('FURIGANA_RONG');
 
     var mocSai = 0, chepNguyen = 0;
     for (final s in cau) {

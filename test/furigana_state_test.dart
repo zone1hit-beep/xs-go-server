@@ -68,9 +68,15 @@ void main() {
     expect(r.statusCode, 200);
     final ds = ((await json_(r))['videos'] as List).cast<Map<String, dynamic>>();
     final ta = ds.firstWhere((v) => v['videoId'] == vid);
-    expect((ta['sentences'] as List), hasLength(2));
+    // Cửa trả về ĐÚNG câu còn thiếu reading, không trả cả video.
+    // `こんにちは。` thuần kana ⇒ không có gì để chú ⇒ KHÔNG phải việc.
+    expect((ta['sentences'] as List), hasLength(1));
     expect((ta['sentences'] as List).first['jp'], '日本語を勉強します。');
     expect(ta['sourceRevision'], db.sourceRevision(vid));
+    // Độ phủ đi kèm để worker tự kiểm sau khi ghi, thay vì tin mã HTTP.
+    expect((ta['coverage'] as Map)['loai'], 'FURIGANA_MISSING');
+    expect((ta['coverage'] as Map)['can'], 1);
+    expect((ta['coverage'] as Map)['thieu'], 1);
   });
 
   test('video CHƯA có phụ đề thật thì không nằm trong danh sách', () async {

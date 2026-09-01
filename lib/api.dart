@@ -3412,7 +3412,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
   Future<Response> saveSubsFromSegs(
       int vid, List<Map<String, dynamic>> segs, String source,
-      {bool aiFurigana = true, bool serverTranslate = true}) async {
+      {@Deprecated('RC-1: đường furigana trả tiền đã gỡ; tham số này không còn '
+          'tác dụng, chỉ giữ để cửa caption-push không phải đổi hợp đồng')
+      bool aiFurigana = true,
+      bool serverTranslate = true}) async {
     // 3) Furigana + DỊCH tiếng Việt lô đầu (để mở xem ngay) + lưu.
     final jp = [for (final s in segs) s['text'] as String];
     // `aiFurigana: false` → bỏ hẳn lượt gọi model chính (Opus, đắt): máy ở nhà
@@ -3424,8 +3427,21 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     //
     // Tắt thì câu để trơn (không ruby); máy nhà gắn furigana offline bằng
     // SudachiPy rồi đẩy lên qua `/admin/videos/<id>/furigana`.
-    final duocGoiAi = aiFurigana && !_dichMienPhiTruoc();
-    final withFuri = duocGoiAi ? await ai.furigana(jp) : jp;
+    // RC-1 (kiểm toán 1/9): ĐƯỜNG NÀY ĐÃ BỊ GỠ.
+    //
+    // `Ai.furigana()` nhét TOÀN BỘ câu của video vào một prompt rồi giới hạn
+    // đầu ra ở 2.048 token. Model đánh số được ~30 câu thì hết chỗ; vòng gộp
+    // giữ nguyên câu trơn cho mọi dòng không trả về — không đếm, không báo
+    // lỗi — rồi video vẫn được đánh FURIGANA_READY. Đó là nguồn gốc của 72
+    // video PARTIAL và 23.197 câu thiếu.
+    //
+    // Nó cũng là lượt gọi TRẢ TIỀN, trái `PAID_ALLOWED=false`.
+    //
+    // Furigana nay CHỈ đến từ SudachiPy offline ở máy nhà, qua
+    // `POST /admin/videos/<id>/furigana` — tất định, ¥0, và có kiểm độ phủ.
+    // Cố ý không để lại công tắc bật lại: một cờ "chỉ dùng khi được phép" là
+    // cờ sớm muộn có người gạt nhầm.
+    final withFuri = jp;
     // Dịch NHANH phần ĐẦU (mở xem ngay); phần còn lại dịch TRỌN VIDEO ở nền
     // ngay trên máy chủ (không phụ thuộc app còn mở hay không).
     // `serverTranslate: false` → worker (máy nhà) đã dịch bằng Ollama và sẽ đẩy
@@ -3494,7 +3510,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         // Trạng thái nói dối còn tệ hơn trạng thái xấu: sếp nhìn màn hình để
         // quyết định.
         furiganaStatus:
-            duocGoiAi ? 'FURIGANA_READY' : 'FURIGANA_PENDING',
+            // Câu vừa lưu chưa có ruby nào ⇒ PENDING. Worker máy nhà nhặt
+            // lên ngay ở vòng sau; nhãn READY từ đây trở đi chỉ do máy chủ
+            // TÍNH sau khi ruby thật sự nằm trong DB.
+            'FURIGANA_PENDING',
         wordTimingStatus: alignedCount > 0
             ? 'verified'
             : (segs.isNotEmpty ? 'estimated' : 'missing'));
@@ -3803,6 +3822,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     // furigana: 'ai' (mặc định, gọi model chính) | 'local' (bỏ qua — máy gửi sẽ
     // gắn offline rồi POST /admin/videos/<id>/furigana).
+    // `furigana: 'ai'` (mặc định cũ) KHÔNG còn gọi model nào — đường trả tiền
+    // đã gỡ ở RC-1. Cờ này giờ chỉ quyết định HÌNH DẠNG phản hồi: máy nhà xin
+    // `local` để nhận lại danh sách câu đã ngắt rồi gắn ruby offline.
     final wantAi = ((b['furigana'] as String?) ?? 'ai') != 'local';
     // translate: 'server' (mặc định, giữ nếp cũ) | 'none' (worker đã dịch sẵn
     // bằng Ollama ở máy nhà → server đừng gọi cloud AI nữa, xem §33).
@@ -4124,20 +4146,36 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     final gioiHan =
         int.tryParse(req.url.queryParameters['limit'] ?? '')?.clamp(1, 50) ?? 10;
+    // Trần câu mỗi video mỗi lượt: video 329 có 7.788 câu thiếu, nhét cả vào
+    // một phản hồi là gói vài MB và một lượt ghi khổng lồ. Worker quay lại lấy
+    // tiếp — hàng chờ tự rỗng dần vì cửa này hỏi DỮ LIỆU, không hỏi nhãn.
+    final tranCau =
+        int.tryParse(req.url.queryParameters['maxSentences'] ?? '')
+                ?.clamp(1, 4000) ??
+            1500;
     final ra = <Map<String, dynamic>>[];
     for (final v in db.videoCanGanFurigana(gioiHan: gioiHan)) {
       final vid = v['id'] as int;
+      final p = db.doPhuFurigana(vid);
       ra.add({
         'videoId': vid,
         'title': v['title'],
         // Vân tay nguồn: phụ đề đổi giữa chừng thì furigana của bản cũ không
         // được dán vào bản mới — cùng nguyên tắc với đường dịch.
         'sourceRevision': db.sourceRevision(vid),
-        'sentences': [
-          for (final c in db.sentences(vid))
-            if ((c['text_jp'] as String) != Db.kSubPlaceholder)
-              {'ord': c['ord'], 'jp': c['text_jp']}
-        ],
+        // Độ phủ để worker tự kiểm sau khi ghi: nộp xong mà `thieu` không giảm
+        // là HỎNG, dù máy chủ có trả 200.
+        'coverage': {
+          'loai': p.loai,
+          'can': p.can,
+          'duPhu': p.duPhu,
+          'thieu': p.thieu,
+          'tokenThieu': p.tokenThieu,
+        },
+        // CHỈ những câu còn thiếu reading. Video 247 thiếu 1.439/1.916 câu —
+        // gửi lại cả video là làm lại 477 câu đã đúng, và mở thêm một cửa cho
+        // lỗi ghi đè mà không đổi lấy điều gì.
+        'sentences': db.cauCanFurigana(vid, gioiHan: tranCau),
       });
     }
     return ok({'videos': ra});
@@ -4159,7 +4197,20 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     db.updateVideoStatus(vid,
         furiganaStatus: tt,
         errorReason: ly.isEmpty ? 'Gắn furigana offline thất bại' : ly);
-    return ok({'videoId': vid, 'furiganaStatus': tt});
+    // RC-4: nhãn FAILED KHÔNG còn là khoá. Video vẫn nằm trong hàng chờ chừng
+    // nào dữ liệu còn sửa được; chỉ SỐ LƯỢT hỏng mới chặn, và nó có trần rõ
+    // ràng. Hai video 328/329 (14.788 câu, 32% backlog) từng bị nhãn này khoá
+    // vĩnh viễn sau đúng một lần hỏng.
+    final luot = db.demLuotFuriganaHong(vid);
+    return ok({
+      'videoId': vid,
+      'furiganaStatus': tt,
+      'attempts': luot,
+      'coverage': () {
+        final p = db.doPhuFurigana(vid);
+        return {'loai': p.loai, 'can': p.can, 'thieu': p.thieu};
+      }(),
+    });
   });
 
   r.post('/admin/videos/<id|[0-9]+>/furigana', (Request req, String id) async {
@@ -4170,6 +4221,15 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final b = await readJson(req);
     final lines = (b['lines'] as List?) ?? const [];
     if (lines.isEmpty) return bad('Thiếu danh sách câu (field "lines").');
+    // Vân tay nguồn (tuỳ chọn, nhưng worker LUÔN gửi): phụ đề có thể bị xử lý
+    // lại trong lúc máy nhà đang chạy SudachiPy. Không so thì ruby của văn bản
+    // CŨ lặng lẽ dán vào văn bản MỚI — cùng cái bẫy đường dịch đã phải giăng
+    // lưới. Bỏ trống thì bỏ qua, để cửa admin dán tay không phải đổi.
+    final revKhai = ((b['sourceRevision'] as String?) ?? '').trim();
+    if (revKhai.isNotEmpty && revKhai != db.sourceRevision(vid)) {
+      return bad('Bản nguồn đã đổi kể từ lúc worker nhận việc', code: 409,
+          extra: {'code': 'STALE_SOURCE', 'expected': db.sourceRevision(vid)});
+    }
     final byOrd = <int, String>{};
     // Ranh giới TỪ do worker (SudachiPy) cắt — dùng làm đơn vị HIỂN THỊ karaoke.
     // Không gửi thì rơi về cách cũ: đơn vị = cụm ruby (xem `parseJpUnits`).
@@ -4271,13 +4331,46 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         }(),
       });
     }
+    // Độ phủ TRƯỚC khi ghi: để trả lời được "lượt này có tiến thêm không".
+    // HTTP 200 không phải bằng chứng — §84 và §88 đều bắt đầu từ chỗ tin mã.
+    final truoc = db.doPhuFurigana(vid);
     db.replaceVideoSentences(vid, sents);
-    // Furigana đã thật sự nằm trong DB ⇒ mới được gọi là READY. Trước đây
-    // route này KHÔNG cập nhật trạng thái, nên video kẹt mãi ở
-    // 'pending-local' dù worker đã đẩy ruby lên — chip trên máy sếp nói
-    // sai về việc đã làm.
-    db.updateVideoStatus(vid, furiganaStatus: 'FURIGANA_READY');
-    return ok({'updated': changed, 'total': rows.length});
+    final sau = db.doPhuFurigana(vid);
+
+    // RC-3 (kiểm toán 1/9): bản cũ gán FURIGANA_READY ngay tại đây, TRƯỚC khi
+    // nhìn `changed` và không bao giờ nhìn dữ liệu. Worker gửi 30 câu cho video
+    // 500 câu ⇒ vẫn READY. Worker gửi sai tên trường ⇒ `updated: 0` ⇒ vẫn
+    // READY. Đó là cách 72 video có nhãn xanh giả.
+    //
+    // Nay nhãn được TÍNH từ dữ liệu vừa ghi. Không client nào gán được nó.
+    final nhan = db.dongBoNhanFurigana(vid);
+
+    // Ghi mà độ phủ KHÔNG nhúc nhích trong khi vẫn còn thiếu ⇒ HỎNG THẬT, và
+    // phải nói ra bằng mã lỗi. Trả 200 ở đây đúng bằng việc báo cáo sai.
+    if (changed == 0 && sau.thieu > 0) {
+      stderr.writeln('FURIGANA_NO_ROWS {"videoId":$vid,"nhan":${rows.length},'
+          '"thieu":${sau.thieu}}');
+      return bad(
+          'Không áp được dòng nào: ruby gửi lên không khớp câu gốc nào của '
+          'video. Còn thiếu ${sau.thieu} câu.',
+          code: 422,
+          extra: {
+            'code': 'NO_ROWS_MATCHED',
+            'updated': 0,
+            'missingBefore': truoc.thieu,
+            'missingAfter': sau.thieu,
+          });
+    }
+    // Có ghi được thì lượt hỏng cũ không còn ý nghĩa — mở lại trần thử lại.
+    if (changed > 0) db.xoaLuotFuriganaHong(vid);
+    return ok({
+      'updated': changed,
+      'total': rows.length,
+      // Bằng chứng để worker tự kiểm, thay vì tin mã HTTP.
+      'coverageBefore': {'can': truoc.can, 'thieu': truoc.thieu, 'loai': truoc.loai},
+      'coverageAfter': {'can': sau.can, 'thieu': sau.thieu, 'loai': sau.loai},
+      'furiganaStatus': nhan,
+    });
   });
 
   // Admin tạo phụ đề cho bất kỳ video nào.

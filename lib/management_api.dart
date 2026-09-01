@@ -175,7 +175,14 @@ Router buildManagementRouter(Db db, ManagementRuntime runtime,
       'qa': {
         'sentenceCount': row['sc'] ?? 0,
         'wordTiming': row['word_timing_status'] ?? 'UNKNOWN',
+        // Nhãn giữ lại cho tương thích, nhưng con số mới là thứ nói thật:
+        // 197 video từng mang nhãn READY trong khi 72 trong số đó còn thiếu.
         'furigana': row['furigana_status'] ?? 'UNKNOWN',
+        'furiganaCoverage': {
+          'can': row['furigana_can'],
+          'thieu': row['furigana_thieu'],
+          'loai': row['furigana_loai'] ?? 'UNKNOWN',
+        },
         'source': row['subs_source'] ?? 'UNKNOWN',
       },
       'requestId': requestId,
