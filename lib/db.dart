@@ -231,6 +231,11 @@ class Db {
         nhip_cuoi   INTEGER NOT NULL DEFAULT 0
       )
     ''');
+    // Ghim video trong Admin. METADATA QUẢN TRỊ RIÊNG — cố ý KHÔNG dùng lại
+    // `featured`, `published_at`, thứ tự học viên hay Yêu thích của học viên:
+    // trộn hai ý nghĩa vào một cột thì sau này đổi cái này vỡ cái kia.
+    _safeAddColumn('videos', 'admin_pinned', 'INTEGER NOT NULL DEFAULT 0');
+    _safeAddColumn('videos', 'admin_pin_order', 'INTEGER');
     // Thuê việc chặng NGUỒN/ASR cho worker máy nhà.
     //
     // Vì sao THUÊ CÓ HẠN chứ không phải cờ "đang xử lý": Mac tắt giữa chừng
@@ -1592,6 +1597,7 @@ class Db {
       SELECT v.id, v.title, v.channel, v.level, v.color, v.youtube_id,
              v.duration_ms, v.is_official, v.hidden,
              v.status, v.error_reason, v.subs_source,
+             v.admin_pinned, v.admin_pin_order, v.published_at,
              v.word_timing_status, v.furigana_status,
              v.trans_vi_status, v.trans_id_status, v.trans_my_status, v.trans_ne_status,
              (SELECT COUNT(*) FROM sentences s WHERE s.video_id = v.id) sc,
@@ -1603,7 +1609,9 @@ class Db {
                > 0 hasRealSubs
       FROM videos v
       WHERE v.is_official = 1 $where
-      ORDER BY v.id DESC
+      -- Ghim trước, trong nhóm ghim thì theo thứ tự sếp kéo; còn lại giữ
+      -- nguyên nếp cũ (mới nhất trước).
+      ORDER BY v.admin_pinned DESC, v.admin_pin_order ASC, v.id DESC
     ''', args);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
@@ -2013,6 +2021,377 @@ class Db {
             [now]).first['n'],
       },
     };
+  }
+
+  /// Gắn token cho một câu — dùng trong test và công cụ.
+  void setSentenceTokens(int sentenceId, List<Map<String, dynamic>> tokens) =>
+      _db.execute('UPDATE sentences SET tokens_json = ? WHERE id = ?',
+          [jsonEncode(tokens), sentenceId]);
+
+  /// Đặt mốc xuất bản — dùng trong test và công cụ.
+  void danhDauDaXuatBan(int videoId) => _db.execute(
+      'UPDATE videos SET published_at = COALESCE(published_at, ?) WHERE id = ?',
+      [_now(), videoId]);
+
+  /// Chữ Nhật trong SQL — PHẢI khớp `coChuDeDich`. Đo được: GLOB của SQLite
+  /// hiểu dải ký tự Unicode, nên hai bên cho cùng kết quả và ta gộp được phép
+  /// đếm vào MỘT câu truy vấn thay vì lặp trong Dart cho từng video.
+  static const _globNhat = '*[぀-ゟ゠-ヿ一-鿿]*';
+
+  /// TOÀN CẢNH điều hành cho Admin > Video — mỗi video một dòng, mọi con số
+  /// SUY RA TỪ DỮ LIỆU SỐNG.
+  ///
+  /// Vì sao không đọc nhãn: đã quá nhiều lần nhãn nói dối — FURIGANA_READY mà
+  /// 0 dòng ruby, waiting_local_source dù nguồn đã có, completed mà chỉ có câu
+  /// giữ chỗ, QA xanh mà validated_json trống. Nhãn chỉ được tin ở chỗ nó LÀ
+  /// sự thật, ví dụ `published_at`.
+  ///
+  /// MỘT truy vấn gộp cho mọi video, không lặp từng cái: 500 video mà mỗi
+  /// video một truy vấn thì Admin mở trên iPhone sẽ đứng.
+  List<Map<String, dynamic>> opsVideos({String? q, int? gioiHan, int? boQua}) {
+    final dk = <String>['v.is_official = 1'];
+    final args = <Object?>[kSubPlaceholder];
+    if (q != null && q.trim().isNotEmpty) {
+      final t = q.trim();
+      dk.add('(v.title LIKE ?2 OR v.youtube_id LIKE ?2 '
+          'OR CAST(v.id AS TEXT) = ?3)');
+      args..add('%$t%')..add(t);
+    }
+    String demDich(String l) =>
+        'SUM(CASE WHEN s.text_jp <> ?1 AND s.text_jp GLOB \'$_globNhat\' '
+        'AND COALESCE(json_extract(s.translations_json, \'\$."$l"\'), \'\') <> \'\' '
+        'THEN 1 ELSE 0 END)';
+    String demQa(String l) =>
+        'SUM(CASE WHEN s.text_jp <> ?1 AND s.text_jp GLOB \'$_globNhat\' '
+        'AND COALESCE(json_extract(s.validated_json, \'\$."$l"\'), \'\') <> \'\' '
+        'THEN 1 ELSE 0 END)';
+    String demChep(String l) =>
+        'SUM(CASE WHEN s.text_jp <> ?1 '
+        'AND json_extract(s.translations_json, \'\$."$l"\') = s.text_jp '
+        'THEN 1 ELSE 0 END)';
+
+    final rows = _db.select(
+        'SELECT v.id, v.title, v.channel, v.level, v.youtube_id, v.status, '
+        '       v.error_reason, v.published_at, v.hidden, '
+        '       v.admin_pinned, v.admin_pin_order, '
+        '       v.furigana_status, v.word_timing_status, v.subs_source, '
+        '       v.nguon_lease_den, v.nguon_lease_owner, '
+        '       COUNT(s.id) tongCau, '
+        '       SUM(CASE WHEN s.text_jp <> ?1 THEN 1 ELSE 0 END) cauThat, '
+        '       COUNT(DISTINCT s.ord) ordKhac, '
+        '       SUM(CASE WHEN s.text_jp <> ?1 '
+        '           AND s.text_jp GLOB \'$_globNhat\' THEN 1 ELSE 0 END) cauCanDich, '
+        '       SUM(CASE WHEN s.text_jp <> ?1 AND s.text_jp GLOB \'$_globNhat\' '
+        '           AND s.tokens_json LIKE \'%"reading":"_%\' '
+        '           THEN 1 ELSE 0 END) coRuby, '
+        '       SUM(CASE WHEN s.text_jp <> ?1 '
+        '           AND COALESCE(s.end_ms,0) <= COALESCE(s.start_ms,0) '
+        '           THEN 1 ELSE 0 END) mocSai, '
+        '       ${demDich('vi')} dvi, ${demDich('my')} dmy, '
+        '       ${demDich('ne')} dne, ${demDich('id')} did, '
+        '       ${demQa('vi')} qvi, ${demQa('my')} qmy, '
+        '       ${demQa('ne')} qne, ${demQa('id')} qid, '
+        '       ${demChep('vi')} cvi, ${demChep('my')} cmy, '
+        '       ${demChep('ne')} cne, ${demChep('id')} cid '
+        'FROM videos v LEFT JOIN sentences s ON s.video_id = v.id '
+        'WHERE ${dk.join(' AND ')} '
+        'GROUP BY v.id '
+        'ORDER BY v.admin_pinned DESC, v.admin_pin_order ASC, v.id DESC '
+        '${gioiHan != null ? 'LIMIT $gioiHan OFFSET ${boQua ?? 0}' : ''}',
+        args);
+
+    // Việc dịch còn sống + lượt ghi gần nhất (nhà nào đã dịch) — hai truy vấn
+    // NHỎ cho cả danh sách, không phải một truy vấn cho mỗi video.
+    final viec = <int, Map<String, dynamic>>{};
+    for (final j in _db.select(
+        'SELECT video_id, id, status, stage, attempt, error_code, last_error, '
+        'updated_at FROM video_jobs '
+        "WHERE status IN ('PENDING','PROCESSING','QA','READY_FOR_REVIEW','FAILED')")) {
+      viec[j['video_id'] as int] = Map<String, dynamic>.from(j);
+    }
+    final nha = <int, Map<String, dynamic>>{};
+    for (final r in _db.select(
+        'SELECT video_id, provider, model, MAX(created_at) t '
+        'FROM translation_submissions GROUP BY video_id')) {
+      nha[r['video_id'] as int] = Map<String, dynamic>.from(r);
+    }
+
+    final now = _now();
+    return [
+      for (final r in rows)
+        _motDongOps(Map<String, dynamic>.from(r), viec, nha, now)
+    ];
+  }
+
+  Map<String, dynamic> _motDongOps(
+      Map<String, dynamic> r,
+      Map<int, Map<String, dynamic>> viec,
+      Map<int, Map<String, dynamic>> nha,
+      int now) {
+    final id = r['id'] as int;
+    final cauThat = (r['cauThat'] as int?) ?? 0;
+    final canDich = (r['cauCanDich'] as int?) ?? 0;
+    final coRuby = (r['coRuby'] as int?) ?? 0;
+    final ly = ((r['error_reason'] as String?) ?? '').trim();
+    final st = (r['status'] as String?) ?? '';
+    final j = viec[id];
+
+    final oDaDich = {
+      'vi': (r['dvi'] as int?) ?? 0,
+      'my': (r['dmy'] as int?) ?? 0,
+      'ne': (r['dne'] as int?) ?? 0,
+      'id': (r['did'] as int?) ?? 0,
+    };
+    final oQa = {
+      'vi': (r['qvi'] as int?) ?? 0,
+      'my': (r['qmy'] as int?) ?? 0,
+      'ne': (r['qne'] as int?) ?? 0,
+      'id': (r['qid'] as int?) ?? 0,
+    };
+    final chep = ((r['cvi'] as int?) ?? 0) +
+        ((r['cmy'] as int?) ?? 0) +
+        ((r['cne'] as int?) ?? 0) +
+        ((r['cid'] as int?) ?? 0);
+
+    // --- nguồn: DỮ LIỆU trước, nhãn chỉ dùng để phân biệt KIỂU chờ ---
+    final String nguon;
+    if (cauThat > 0) {
+      nguon = 'CAPTION_READY';
+    } else if (ly.startsWith('SOURCE_PERMANENT')) {
+      nguon = 'SOURCE_PERMANENT';
+    } else if (ly.startsWith('NEEDS_ASR')) {
+      nguon = ((r['nguon_lease_den'] as int?) ?? 0) > now
+          ? 'ASR_PROCESSING'
+          : 'NEEDS_ASR';
+    } else {
+      nguon = 'WAITING_LOCAL_WORKER';
+    }
+
+    // --- cổng xuất bản, dựng lại từ chính các con số trên ---
+    final chan = <String>[];
+    if ((st != 'completed' && st != 'needs_attention') ||
+        ((r['hidden'] as int?) ?? 0) == 1) {
+      chan.add('TRANG_THAI_VIDEO');
+    }
+    if (r['published_at'] != null) chan.add('DA_PUBLISH');
+    if (cauThat == 0) {
+      chan.add('PHU_DE');
+    } else {
+      if ((r['ordKhac'] as int?) != (r['tongCau'] as int?)) {
+        chan.add('ORD_TRUNG');
+      }
+      if ((r['furigana_status'] as String?) != 'FURIGANA_READY') {
+        chan.add('FURIGANA');
+      }
+      if (coRuby == 0) chan.add('FURIGANA_RONG');
+      if (((r['mocSai'] as int?) ?? 0) > 0) chan.add('MOC_THOI_GIAN');
+      if (chep > 0) chan.add('CHEP_NGUYEN');
+      for (final l in kTiengDangBat) {
+        // Hai phép kiểm ĐỘC LẬP, không phải if/else: cổng thật báo cả hai khi
+        // thiếu bản dịch (thiếu dịch thì đương nhiên cũng thiếu dấu QA). Dùng
+        // `else if` ở đây làm danh sách chặn của Admin ngắn hơn danh sách
+        // chặn THẬT — tức con số sếp nhìn khác con số quyết định xuất bản.
+        if (oDaDich[l]! < canDich) chan.add('DICH_THIEU:$l');
+        if (oQa[l]! < canDich) chan.add('QA_THIEU:$l');
+      }
+    }
+    if (j != null && j['status'] == 'FAILED') chan.add('VIEC_HONG');
+
+    // --- nhóm lớn. Thứ tự xét = thứ tự sếp cần nhìn thấy ---
+    final String nhom;
+    if (r['published_at'] != null) {
+      nhom = 'DA_PUBLISH';
+    } else if (chan.isEmpty) {
+      nhom = 'HOAN_THIEN';
+    } else if (nguon == 'SOURCE_PERMANENT') {
+      nhom = 'CAN_XU_LY';
+    } else if (nguon == 'NEEDS_ASR' || nguon == 'ASR_PROCESSING') {
+      nhom = 'CHO_ASR';
+    } else if (cauThat == 0) {
+      nhom = 'CHO_NGUON';
+    } else if (j != null && j['status'] == 'PROCESSING') {
+      nhom = 'DANG_DICH';
+    } else if (j != null && j['error_code'] == 'WAIT_FOR_FREE_QUOTA') {
+      nhom = 'CHO_QUOTA';
+    } else if ((j != null && j['status'] == 'FAILED') ||
+        st == 'failed' ||
+        chan.every((c) => c.startsWith('QA_THIEU'))) {
+      nhom = 'CAN_XU_LY';
+    } else {
+      nhom = 'DANG_XU_LY';
+    }
+
+    final oThieu = kTiengDangBat.fold<int>(
+        0, (a, l) => a + (canDich - oDaDich[l]!).clamp(0, canDich));
+
+    return {
+      'id': id,
+      'title': r['title'],
+      'channel': r['channel'],
+      'level': r['level'],
+      'youtubeId': r['youtube_id'],
+      'pinned': ((r['admin_pinned'] as int?) ?? 0) == 1,
+      'pinOrder': r['admin_pin_order'],
+      'nhom': nhom,
+      'nguon': nguon,
+      'lyDoNgan': ly.isEmpty ? null : ly.split('\n').first,
+      'publishedAt': r['published_at'],
+      'tongCau': r['tongCau'],
+      'cauThat': cauThat,
+      'cauCanDich': canDich,
+      'oDaDich': oDaDich,
+      'oQa': oQa,
+      'oThieu': oThieu,
+      'qaDat': oQa.values.fold<int>(0, (a, b) => a + b),
+      'qaCan': canDich * kTiengDangBat.length,
+      'furiganaCo': coRuby,
+      'furiganaXong': canDich > 0 && coRuby > 0,
+      'congXuatBan': chan,
+      'viec': j == null
+          ? null
+          : {
+              'jobId': j['id'],
+              'status': j['status'],
+              'stage': j['stage'],
+              'attempt': j['attempt'],
+              'maLoi': j['error_code'],
+              'lyDo': j['last_error'],
+              'capNhat': j['updated_at'],
+            },
+      'nhaGanNhat': nha[id] == null
+          ? null
+          : {
+              'provider': nha[id]!['provider'],
+              'model': nha[id]!['model'],
+              'luc': nha[id]!['t'],
+            },
+    };
+  }
+
+  /// Đếm theo nhóm — mỗi video thuộc ĐÚNG một nhóm, nên cộng lại bằng tổng.
+  ///
+  /// Nhận sẵn danh sách để KHỎI quét lần hai: một lượt quét 500 video mất
+  /// ~300ms, và cửa Admin cần cả danh sách lẫn bảng đếm — quét hai lần là trả
+  /// giá gấp đôi cho cùng một sự thật.
+  Map<String, dynamic> opsTomTat([List<Map<String, dynamic>>? sanCo]) {
+    final ds = sanCo ?? opsVideos();
+    final d = <String, int>{
+      'dangXuLy': 0, 'dangDich': 0, 'choQuota': 0, 'choNguon': 0,
+      'choAsr': 0, 'canXuLy': 0, 'hoanThien': 0, 'daPublish': 0,
+    };
+    const ten = {
+      'DANG_XU_LY': 'dangXuLy',
+      'DANG_DICH': 'dangDich',
+      'CHO_QUOTA': 'choQuota',
+      'CHO_NGUON': 'choNguon',
+      'CHO_ASR': 'choAsr',
+      'CAN_XU_LY': 'canXuLy',
+      'HOAN_THIEN': 'hoanThien',
+      'DA_PUBLISH': 'daPublish',
+    };
+    for (final v in ds) {
+      final k = ten[v['nhom']]!;
+      d[k] = d[k]! + 1;
+    }
+    return {
+      'tong': ds.length,
+      ...d,
+      'daGhim': ds.where((v) => v['pinned'] == true).length,
+    };
+  }
+
+  /// Chạy một câu SELECT thô — chỉ dùng cho công cụ đo và test.
+  List<Map<String, dynamic>> raw(String sql, [List<Object?> args = const []]) =>
+      _db.select(sql, args).map((r) => Map<String, dynamic>.from(r)).toList();
+
+  /// Ghim / bỏ ghim một video trong Admin.
+  ///
+  /// Ghim thì xếp CUỐI nhóm đã ghim (sếp ghim sau thì nằm sau), bỏ ghim thì
+  /// xoá số thứ tự và dồn lại — không để lỗ hổng số.
+  ///
+  /// Ghim hai lần liên tiếp KHÔNG được đẻ hai chỗ.
+  bool ghimVideo(int videoId, bool ghim) {
+    if (video(videoId) == null) return false;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final dangGhim = (_db.select(
+              'SELECT admin_pinned FROM videos WHERE id = ?',
+              [videoId]).first['admin_pinned'] as int) == 1;
+      if (ghim && !dangGhim) {
+        final max = _db.select(
+            'SELECT COALESCE(MAX(admin_pin_order), 0) m FROM videos '
+            'WHERE admin_pinned = 1').first['m'] as int;
+        _db.execute(
+            'UPDATE videos SET admin_pinned = 1, admin_pin_order = ? '
+            'WHERE id = ?', [max + 1, videoId]);
+      } else if (!ghim && dangGhim) {
+        _db.execute(
+            'UPDATE videos SET admin_pinned = 0, admin_pin_order = NULL '
+            'WHERE id = ?', [videoId]);
+        _donSoGhim();
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return true;
+  }
+
+  /// Đánh lại số 1..n theo thứ tự hiện có — gọi sau khi bỏ ghim.
+  void _donSoGhim() {
+    final ds = _db.select(
+        'SELECT id FROM videos WHERE admin_pinned = 1 '
+        'ORDER BY admin_pin_order ASC, id DESC');
+    for (var i = 0; i < ds.length; i++) {
+      _db.execute('UPDATE videos SET admin_pin_order = ? WHERE id = ?',
+          [i + 1, ds[i]['id']]);
+    }
+  }
+
+  /// Sắp lại thứ tự nhóm đã ghim. Trả lý do TRƯỢT, hoặc null nếu xong.
+  ///
+  /// Ghi trong MỘT giao dịch và luôn đánh lại 1..n: hai lượt kéo gần nhau từ
+  /// hai máy thì lượt sau thắng trọn vẹn, không để lại số trùng hay số hổng.
+  String? sapXepGhim(List<int> ids) {
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final dangGhim = {
+        for (final r in _db.select(
+            'SELECT id FROM videos WHERE admin_pinned = 1'))
+          r['id'] as int
+      };
+      for (final id in ids) {
+        if (!dangGhim.contains(id)) {
+          _db.execute('ROLLBACK');
+          return 'Video $id chưa được ghim — sắp thứ tự cho nó là lệnh mâu thuẫn';
+        }
+      }
+      if (ids.toSet().length != ids.length) {
+        _db.execute('ROLLBACK');
+        return 'Danh sách có video trùng';
+      }
+      for (var i = 0; i < ids.length; i++) {
+        _db.execute('UPDATE videos SET admin_pin_order = ? WHERE id = ?',
+            [i + 1, ids[i]]);
+      }
+      // Video đã ghim mà không có trong danh sách gửi lên (máy khác vừa ghim
+      // thêm) thì xếp sau, không bị mất.
+      var n = ids.length;
+      for (final r in _db.select(
+          'SELECT id FROM videos WHERE admin_pinned = 1 '
+          'ORDER BY admin_pin_order ASC, id DESC')) {
+        final id = r['id'] as int;
+        if (ids.contains(id)) continue;
+        _db.execute('UPDATE videos SET admin_pin_order = ? WHERE id = ?',
+            [++n, id]);
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    return null;
   }
 
   /// Thử tối đa bấy nhiêu lượt cho một video ở chặng nguồn/ASR.

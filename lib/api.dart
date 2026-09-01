@@ -1611,6 +1611,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           'youtubeId': v['youtube_id'],
           'durationMs': v['duration_ms'],
           'isOfficial': (v['is_official'] as int? ?? 0) == 1,
+        'pinned': (v['admin_pinned'] as int? ?? 0) == 1,
+        'pinOrder': v['admin_pin_order'],
           'mine': v['owner_user_id'] != null && v['owner_user_id'] == uid,
         });
     return ok({'videos': list.toList()});
@@ -2938,6 +2940,83 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (g != null) return g;
     final q = req.url.queryParameters['q'];
     return ok({'videos': db.adminVideos(q: q).map(videoJson).toList()});
+  });
+
+  /// TOÀN CẢNH điều hành: một cửa duy nhất cho Admin > Video.
+  ///
+  /// Gộp thành MỘT read-model thay vì để máy khách ghép hai chục lời gọi:
+  /// mỗi lời gọi là một vòng mạng, và Admin chạy trên iPhone qua 4G.
+  ///
+  /// CHỈ admin. Worker không cần bảng điều hành, nên không mở cho token worker.
+  r.get('/admin/videos/ops', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final p = req.url.queryParameters;
+    final t0 = DateTime.now();
+    // MỘT lượt quét cho cả bảng đếm lẫn danh sách. Lọc/tìm/phân trang làm sau
+    // trong bộ nhớ: bảng đếm phải nói về TOÀN BỘ thư viện, không phải về trang
+    // đang xem — nếu không thì bấm lọc xong con số lại đổi theo, và sếp không
+    // còn biết nhà máy đang có bao nhiêu việc.
+    final tatCa = db.opsVideos();
+    final tomTat = db.opsTomTat(tatCa);
+
+    final nhom = p['nhom'];
+    var ds = (nhom == null || nhom.isEmpty || nhom == 'TAT_CA')
+        ? tatCa
+        : nhom == 'DA_GHIM'
+            ? tatCa.where((v) => v['pinned'] == true).toList()
+            : tatCa.where((v) => v['nhom'] == nhom).toList();
+
+    final q = (p['q'] ?? '').trim().toLowerCase();
+    if (q.isNotEmpty) {
+      ds = ds.where((v) {
+        final t = ((v['title'] as String?) ?? '').toLowerCase();
+        final y = ((v['youtubeId'] as String?) ?? '').toLowerCase();
+        return t.contains(q) || y.contains(q) || '${v['id']}' == q;
+      }).toList();
+    }
+    final tongLoc = ds.length;
+    final boQua = int.tryParse(p['offset'] ?? '')?.clamp(0, 1 << 30) ?? 0;
+    final gioiHan = int.tryParse(p['limit'] ?? '')?.clamp(1, 1000);
+    if (boQua > 0) ds = ds.skip(boQua).toList();
+    if (gioiHan != null) ds = ds.take(gioiHan).toList();
+
+    return ok({
+      'tomTat': tomTat,
+      'videos': ds,
+      'tongLoc': tongLoc,
+      'msTinh': DateTime.now().difference(t0).inMilliseconds,
+    });
+  });
+
+  /// Ghim / bỏ ghim video trong Admin. CHỈ admin — worker không đụng vào.
+  r.post('/admin/videos/<id|[0-9]+>/pin', (Request req, String id) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final ghim = b['pinned'] == true;
+    if (!db.ghimVideo(int.parse(id), ghim)) {
+      return bad('Không tìm thấy video', code: 404);
+    }
+    return ok({'videoId': int.parse(id), 'pinned': ghim});
+  });
+
+  /// Sắp lại thứ tự nhóm đã ghim (sếp kéo-thả). CHỈ admin.
+  r.post('/admin/videos/pin-order', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final b = await readJson(req);
+    final ds = b['ids'];
+    if (ds is! List) return bad('Thiếu danh sách ids');
+    final ids = <int>[];
+    for (final x in ds) {
+      final n = x is num ? x.toInt() : int.tryParse('$x');
+      if (n == null) return bad('ids phải là số');
+      ids.add(n);
+    }
+    final loi = db.sapXepGhim(ids);
+    if (loi != null) return bad(loi);
+    return ok({'ids': ids});
   });
 
   // Admin đăng video CHÍNH THỨC (owner null, is_official=1) → cả app thấy.
