@@ -1831,7 +1831,30 @@ class Db {
   ///
   /// Nên ở đây trả lại đúng lượt mà `claimVideoJob` vừa cộng vào, và KHÔNG
   /// đặt `completed_at` — việc chưa xong, chỉ đang chờ.
-  bool hoanVideoJob(int id, {required String worker, String? ly_do}) {
+  /// Mã lý do HOÃN được phép. Tách rõ vì gộp hết vào một mã là lỗi
+  /// production 1/9: Admin hiện "CHỜ QUOTA" cho 64 video trong khi 7/8 nhà
+  /// đang rảnh — sếp nhìn nhãn đó thì kết luận phải chờ hạn mức, còn việc thật
+  /// sự cần làm là đổi nhà.
+  static const kMaHoan = {
+    // Đã xác nhận MỌI nhà miễn phí hợp lệ đều đang hết lượt / bị giới hạn nhịp.
+    'WAIT_FOR_FREE_QUOTA',
+    // Nhà trả 5xx / timeout / lỗi mạng tạm thời. KHÔNG phải hết hạn mức.
+    'PROVIDER_TEMPORARY_ERROR',
+    // Nhà trả JSON hỏng hoặc schema không dùng được.
+    'PROVIDER_BAD_RESPONSE',
+    // Đã dịch được một phần nhưng chưa đủ tiếng bắt buộc.
+    'TRANSLATION_INCOMPLETE',
+    // Việc bị giữ lease nhưng không thuộc lượt chạy này.
+    'WAIT_FOR_RETRY',
+  };
+
+  bool hoanVideoJob(int id,
+      {required String worker,
+      String? ly_do,
+      String maLoi = 'WAIT_FOR_FREE_QUOTA'}) {
+    if (!kMaHoan.contains(maLoi)) {
+      throw ArgumentError('mã hoãn lạ: $maLoi');
+    }
     final job = videoJob(id);
     if (job == null ||
         job['status'] != 'PROCESSING' ||
@@ -1843,7 +1866,7 @@ class Db {
         'lease_expires_at = NULL, attempt = MAX(0, attempt - 1), '
         'luot_khong_tien = luot_khong_tien + 1, '
         'error_code = ?, last_error = ?, updated_at = ? WHERE id = ?',
-        ['PENDING', 'WAIT_FOR_FREE_QUOTA', ly_do, _now(), id]);
+        ['PENDING', maLoi, ly_do, _now(), id]);
     return true;
   }
 
@@ -2213,6 +2236,13 @@ class Db {
       nhom = 'DANG_DICH';
     } else if (j != null && j['error_code'] == 'WAIT_FOR_FREE_QUOTA') {
       nhom = 'CHO_QUOTA';
+    } else if (j != null &&
+        (j['error_code'] == 'PROVIDER_TEMPORARY_ERROR' ||
+            j['error_code'] == 'PROVIDER_BAD_RESPONSE')) {
+      // Nhà lỗi TẠM: hệ tự đổi nhà ở lượt sau, sếp không phải làm gì.
+      nhom = 'NHA_LOI_TAM';
+    } else if (j != null && j['error_code'] == 'TRANSLATION_INCOMPLETE') {
+      nhom = 'DANG_XU_LY';
     } else if ((j != null && j['status'] == 'FAILED') ||
         st == 'failed' ||
         chan.every((c) => c.startsWith('QA_THIEU'))) {
@@ -2276,13 +2306,15 @@ class Db {
   Map<String, dynamic> opsTomTat([List<Map<String, dynamic>>? sanCo]) {
     final ds = sanCo ?? opsVideos();
     final d = <String, int>{
-      'dangXuLy': 0, 'dangDich': 0, 'choQuota': 0, 'choNguon': 0,
-      'choAsr': 0, 'canXuLy': 0, 'hoanThien': 0, 'daPublish': 0,
+      'dangXuLy': 0, 'dangDich': 0, 'choQuota': 0, 'nhaLoiTam': 0,
+      'choNguon': 0, 'choAsr': 0, 'canXuLy': 0, 'hoanThien': 0,
+      'daPublish': 0,
     };
     const ten = {
       'DANG_XU_LY': 'dangXuLy',
       'DANG_DICH': 'dangDich',
       'CHO_QUOTA': 'choQuota',
+      'NHA_LOI_TAM': 'nhaLoiTam',
       'CHO_NGUON': 'choNguon',
       'CHO_ASR': 'choAsr',
       'CAN_XU_LY': 'canXuLy',

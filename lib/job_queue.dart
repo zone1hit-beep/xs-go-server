@@ -193,8 +193,15 @@ Router buildWorkerJobRouter(Db db,
     final b = await _body(req);
     final worker = (b['workerId'] as String?)?.trim() ?? '';
     if (worker.isEmpty) return _bad('Thiếu workerId');
+    // Mã lý do đi kèm để Admin nói ĐÚNG chuyện gì xảy ra. Mã lạ ⇒ 400 chứ
+    // không âm thầm rơi về "chờ hạn mức": nhãn sai là thứ đã làm 64 video
+    // trông như đang đợi quota trong khi bể còn đầy.
+    final ma = ((b['maLoi'] as String?) ?? 'WAIT_FOR_FREE_QUOTA').trim();
+    if (!Db.kMaHoan.contains(ma)) {
+      return _bad('maLoi lạ: $ma');
+    }
     final ok = db.hoanVideoJob(int.parse(id),
-        worker: worker, ly_do: _sachSe(b['reason'] as String?));
+        worker: worker, maLoi: ma, ly_do: _sachSe(b['reason'] as String?));
     if (!ok) {
       return _bad('Job không đang chạy dưới worker này', code: 409,
           extra: {'code': 'NOT_LEASE_OWNER'});

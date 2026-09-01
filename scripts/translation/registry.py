@@ -49,6 +49,22 @@ DUOC_DUNG = {'CERTIFIED_FREE', 'LOCALE_LIMITED', 'SENTENCE_TYPE_LIMITED'}
 TRANG_THAI_QUOTA = {'AVAILABLE', 'NEAR_LIMIT', 'RATE_LIMITED', 'COOLDOWN',
                     'DISABLED'}
 
+# Sức khoẻ nhà cung cấp — chiều ĐỘC LẬP với hạn mức.
+#
+# Lỗi 1/9 trên production: 503 và JSON hỏng không chạm vào sổ, nên Mistral giữ
+# `health=OK` và LUÔN đứng hạng nhất; mỗi vòng lại đâm vào đúng nhà đang hỏng,
+# và cả job bị hoãn dưới nhãn "hết hạn mức" trong khi sáu nhà khoẻ ngồi không.
+#
+# Một 503 lẻ là chuyện thường của mạng — không được vì thế mà tắt nhà. Nhưng
+# lỗi LẶP LẠI trong cửa sổ ngắn thì phải nhường chỗ một lúc.
+SUC_KHOE = {'OK', 'TEMP_DEGRADED', 'UNKNOWN'}
+
+# Bao nhiêu lỗi TẠM liên tiếp thì hạ tạm.
+NGUONG_HA_TAM = 3
+# Hạ tạm bao lâu. Đủ để một sự cố ngắn của nhà trôi qua, đủ ngắn để không mất
+# một nhà tốt cả buổi.
+NGHI_HA_TAM_GIAY = 300
+
 
 def _now() -> int:
     return int(time.time())
@@ -82,6 +98,11 @@ def ban_ghi_moi(provider_id: str, model_id: str, **kw) -> dict:
         'benchmark_fingerprint': None,
         'validator_version': None,
         'quota_pool': f'{provider_id}',   # §11: cùng model khác nhà = khác bể
+        # Sức khoẻ TẠM — đếm riêng, không dính vào hạn mức và không dính vào
+        # chứng nhận chất lượng.
+        'loi_lien_tiep': 0,
+        'loi_cuoi_luc': None,
+        'loi_cuoi_kieu': None,
         **kw,
     }
 

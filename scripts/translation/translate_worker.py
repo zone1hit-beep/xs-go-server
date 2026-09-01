@@ -135,23 +135,43 @@ def chia_vua_tran(cau: list[dict], loc: list[str], tran: int) -> list[list[dict]
     return ra
 
 
+# Lỗi THỬ-LẠI-ĐƯỢC: đổi nhà là có cơ may xong, nên KHÔNG được hoãn cả job.
+#
+# Sự cố production 1/9: chỉ `HET_QUOTA` mới chuyển nhà. Mistral trả 503 và JSON
+# hỏng thì nhóm tiếng của nó bị bỏ mặc, cả job bị hoãn, và SÁU nhà khoẻ không
+# được hỏi lần nào. `MUI_TRA_TIEN` cố ý KHÔNG nằm đây: có mùi tính tiền thì
+# dừng hẳn, không thử tiếp.
+MA_THU_NHA_KHAC = ('HET_QUOTA', 'LOI_NHA_CUNG_CAP', 'JSON_HONG')
+
 # Bao nhiêu NHÀ được thử cho cùng một lô trước khi chịu thua. Bằng số nhà đang
 # bật là đủ; đặt trần để một sổ cấu hình sai không thành vòng lặp vô tận.
 SO_NHA_THU_TOI_DA = 6
 
 
-def _nhom_theo_nha(so: R.So, locales: list[str]) -> dict[tuple, list[str]]:
+def _nhom_theo_nha(so: R.So, locales: list[str],
+                   da_thu: set | None = None) -> dict[tuple, list[str]]:
     """Gom các thứ tiếng theo nhà cung cấp mà bộ chọn chỉ định.
 
     Không giả định một nhà làm được cả bảy tiếng. Model đạt vi/id nhưng trượt
     my thì chỉ nhận vi/id (§9) — phần my đi nhà khác, hoặc chờ.
+
+    `da_thu` = những nhà ĐÃ thử trong lượt này. Bỏ qua chúng và lấy nhà TỐT
+    NHẤT CÒN LẠI, chứ không bỏ luôn cả nhóm tiếng.
+
+    Vì sao quan trọng: bản trước chỉ hỏi `RT.chon()` — nó luôn trả nhà hạng
+    nhất. Nhà đó vừa lỗi và đã nằm trong `da_thu` thì nhóm tiếng bị loại sạch,
+    vòng lặp chuyển-nhà thoát ngay, và sáu nhà khoẻ phía sau không ai hỏi tới.
+    Đó chính là lý do 64 video đứng im ngày 1/9.
     """
+    da_thu = da_thu or set()
     nhom: dict[tuple, list[str]] = {}
     for l in locales:
-        r = RT.chon(so, l)
-        if r is None:
-            continue
-        nhom.setdefault((r['provider_id'], r['model_id']), []).append(l)
+        for r in RT.bo_con_lai(so, l):
+            khoa = (r['provider_id'], r['model_id'])
+            if khoa in da_thu:
+                continue
+            nhom.setdefault(khoa, []).append(l)
+            break
     return nhom
 
 
@@ -283,11 +303,10 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
     for _vong in range(SO_NHA_THU_TOI_DA):
         if not con_lai:
             break
-        vong_nay = {k: v for k, v in _nhom_theo_nha(so, con_lai).items()
-                    if k not in da_thu}
+        vong_nay = _nhom_theo_nha(so, con_lai, da_thu)
         if not vong_nay:
             break
-        het_han_muc: list[str] = []
+        con_thu: list[str] = []
         for (p, m), loc in vong_nay.items():
             da_thu.add((p, m))
             # 429 giữa lượt gọi cũng là NGHỈ, không phải hết việc. Groq siết
@@ -306,20 +325,26 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
             if ma == 'MUI_TRA_TIEN':
                 return {}, ma, chi_tiet   # §21: dung ngay, khong thu nha khac
             if ma:
-                # Giu ma DAU TIEN, nhung HET_QUOTA duoc uu tien: no quyet dinh
-                # job di duong "cho" hay duong "hong", va "cho" la ket luan an
-                # toan hon cho mot job moi chi thieu han muc.
+                # Lỗi TẠM ghi vào sức khoẻ, KHÔNG vào hạn mức. Hai chiều khác
+                # nhau: hết lượt thì chờ, còn 503 thì đổi nhà.
+                if ma in ('LOI_NHA_CUNG_CAP', 'JSON_HONG'):
+                    RT.ghi_loi_tam(so, p, m, ma, chi_tiet[:120])
+                # Giữ mã ĐẦU TIÊN, nhưng HET_QUOTA được ưu tiên: nó quyết định
+                # job đi đường "chờ" hay đường "lỗi nhà", và "chờ" là kết luận
+                # an toàn hơn cho một job chỉ thiếu hạn mức.
                 if ma_dung is None or ma == 'HET_QUOTA':
                     ma_dung, mo_ta = ma, chi_tiet
-                if ma == 'HET_QUOTA':
-                    het_han_muc.extend(loc)   # nhà khác gánh, đừng bỏ mặc
+                if ma in MA_THU_NHA_KHAC:
+                    con_thu.extend(loc)   # nhà khác gánh, đừng bỏ mặc
                 continue
+            RT.ghi_thanh_cong(so, p, m)   # gọi được thì xoá điểm lỗi cũ
             for sid, t in out.items():
                 gop.setdefault(sid, {}).update(t)
-        con_lai = het_han_muc
-    if not con_lai and ma_dung == 'HET_QUOTA':
+        con_lai = con_thu
+    if not con_lai and ma_dung in MA_THU_NHA_KHAC:
         # Mọi tiếng rốt cuộc đều có nhà làm ⇒ đây không phải lượt thiếu hạn
-        # mức. Báo HET_QUOTA lúc này sẽ hoãn một job đã dịch xong.
+        # mức, cũng không phải lượt hỏng. Báo lỗi lúc này sẽ hoãn một job đã
+        # dịch xong.
         ma_dung, mo_ta = None, ''
     # Tiếng nào đang bị TÁCH thì chạy riêng, lô nhỏ hơn, một tiếng một prompt.
     #
@@ -547,7 +572,8 @@ def _tra_lai(worker_id: str, giu: list[int]) -> None:
     """
     for j in giu:
         _api(f'/worker/jobs/{j}/defer', 'POST', {
-            'workerId': worker_id, 'reason': 'khong thuoc luot chay nay'})
+            'workerId': worker_id, 'maLoi': 'WAIT_FOR_RETRY',
+            'reason': 'khong thuoc luot chay nay'})
 
 
 def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
@@ -637,6 +663,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             # thu, va ba lan cho han muc se giet mot video dai.
             _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                 'workerId': worker_id,
+                'maLoi': 'WAIT_FOR_FREE_QUOTA',
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
             return _bao_tien_do(job_id, worker_id, thieu_truoc,
                                 f'CHO_HAN_MUC ({tong_nop} ô ghi mới)')
@@ -651,13 +678,11 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             if ma_dung in ('LOI_NHA_CUNG_CAP', 'JSON_HONG'):
                 _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                     'workerId': worker_id,
+                    # Nhà lỗi KHÔNG phải hết hạn mức. Gộp hai thứ vào một mã
+                    # là lỗi production 1/9.
+                    'maLoi': ('PROVIDER_BAD_RESPONSE' if ma_dung == 'JSON_HONG'
+                              else 'PROVIDER_TEMPORARY_ERROR'),
                     'reason': f'{ma_dung}: {mo_ta}'[:200]})
-                return _bao_tien_do(job_id, worker_id, thieu_truoc,
-                                    f'HOAN · {ma_dung} {mo_ta[:80]}')
-            _api(f'/worker/jobs/{job_id}/fail', 'POST', {
-                'workerId': worker_id, 'errorCode': ma_dung,
-                'message': mo_ta[:200], 'stage': 'translate'})
-            return f'{ma_dung} {mo_ta}'
 
         tk = thong_ke_locale(cau, ra_map)
         for l in list(tk):
@@ -745,6 +770,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     if ma != 200:
         thieu = (than or {}).get('missingLocales') or []
         _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+            'maLoi': 'TRANSLATION_INCOMPLETE',
             'workerId': worker_id,
             'reason': f'chua du tieng bat buoc: {",".join(thieu)}'[:200]})
         return _bao_tien_do(job_id, worker_id, thieu_truoc,

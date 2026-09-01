@@ -115,6 +115,47 @@ def nang_luc_theo_be(so: R.So, locale: str) -> dict[str, float]:
     return ra
 
 
+def ghi_loi_tam(so: R.So, p: str, m: str, kieu: str, chi_tiet: str = '') -> None:
+    """Nhà lỗi TẠM (5xx, timeout, JSON hỏng) — KHÔNG phải hết hạn mức.
+
+    Hai chiều khác nhau: hạn mức nói "còn lượt không", sức khoẻ nói "gọi có ăn
+    thua không". Gộp chúng lại chính là lỗi 1/9: một 503 bị đọc thành hết hạn
+    mức, Admin hiện "CHỜ QUOTA" cho 64 video trong khi bể còn đầy.
+
+    Một lỗi lẻ chỉ ghi điểm. Đủ `NGUONG_HA_TAM` lỗi LIÊN TIẾP mới hạ tạm, và
+    chỉ hạ ĐÚNG model đó — anh em cùng bể không liên can, vì đây là sự cố của
+    model chứ không phải của bể hạn mức.
+
+    KHÔNG hạ cấp chứng nhận chất lượng, KHÔNG tắt nhà: 503 là chuyện của mạng.
+    """
+    r = so.lay(p, m)
+    if r is None:
+        return
+    n = int(r.get('loi_lien_tiep') or 0) + 1
+    truong = {'loi_lien_tiep': n, 'loi_cuoi_luc': int(time.time()),
+              'loi_cuoi_kieu': kieu}
+    if n >= R.NGUONG_HA_TAM:
+        truong['health'] = 'TEMP_DEGRADED'
+        truong['cooldown_until'] = int(time.time() + R.NGHI_HA_TAM_GIAY)
+    so.dat(p, m, f'lỗi tạm {kieu} ({n} lần liên tiếp): {chi_tiet}'[:200],
+           **truong)
+    so.luu()
+
+
+def ghi_thanh_cong(so: R.So, p: str, m: str) -> None:
+    """Gọi được là quên chuyện cũ: xoá điểm lỗi và trả sức khoẻ về OK.
+
+    Không giảm dần mà xoá hẳn — `loi_lien_tiep` đo chuỗi LIÊN TIẾP, một lần
+    thành công là chuỗi đó đứt.
+    """
+    r = so.lay(p, m)
+    if r is None or (not r.get('loi_lien_tiep') and r.get('health') == 'OK'):
+        return
+    so.dat(p, m, 'gọi thành công — xoá điểm lỗi tạm',
+           loi_lien_tiep=0, health='OK')
+    so.luu()
+
+
 def ghi_429(so: R.So, p: str, m: str, nghi_giay: float = 60) -> None:
     """429 ⇒ COOLDOWN, KHÔNG phải trượt chất lượng (§13).
 
