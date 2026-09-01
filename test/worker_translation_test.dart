@@ -21,7 +21,6 @@ class SpyAi extends Ai {
   SpyAi() : super(apiKey: 'test-key');
 
   final translateCalls = <String>[];
-  final furiganaCalls = <int>[];
 
   @override
   bool get enabled => true;
@@ -32,11 +31,6 @@ class SpyAi extends Ai {
     return [for (final s in jp) 'dịch-$lang-$s'];
   }
 
-  @override
-  Future<List<String>> furigana(List<String> jp) async {
-    furiganaCalls.add(jp.length);
-    return jp;
-  }
 }
 
 Map<String, dynamic> _json3() => {
@@ -90,8 +84,10 @@ void main() {
 
     expect(ai.translateCalls, isEmpty,
         reason: 'worker đã dịch bằng Ollama rồi — mọi lượt gọi ở đây là tiền vứt đi');
-    expect(ai.furiganaCalls, isEmpty,
-        reason: 'furigana: local → không được gọi model chính');
+    // `Ai.furigana` KHÔNG CÒN TỒN TẠI (RC-1, kiểm toán 1/9): đường furigana
+    // bằng model trả tiền đã bị gỡ hẳn, nên ở đây không còn gì để đếm. Bất
+    // biến được canh mạnh hơn ở `furigana_coverage_test.dart`: quét cả `lib/`
+    // để chắc không tệp nào dựng lại đường đó.
   });
 
   test('worker báo "translate: none" → KHÔNG treo trạng thái dịch ở processing',
