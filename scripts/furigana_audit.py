@@ -33,6 +33,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -120,7 +121,16 @@ def dat(loai: str) -> bool:
 
 # ----------------------------------------------------------------- mạng ---
 
-def _api(duong: str, worker: bool = False) -> tuple[int, dict]:
+def _api(duong: str, worker: bool = False, lan: int = 3) -> tuple[int, dict]:
+    """Gọi máy chủ, thử lại khi ĐỨT ĐƯỜNG TRUYỀN.
+
+    Quét 231 video là hơn 400 lượt gọi; một cú rớt TLS giữa chừng không được
+    giết cả lượt đo. Nhưng thử lại KHÔNG được biến lỗi thành im lặng: hết lượt
+    thì trả mã 0 kèm lý do, và `phai200` sẽ ném.
+
+    Chỉ thử lại lỗi TRUYỀN. Mã 4xx/5xx là câu trả lời của máy chủ — trả về ngay
+    để bên gọi quyết định.
+    """
     goc = os.environ.get('XSGO_SERVER_URL', '').rstrip('/')
     if not goc:
         raise SystemExit('Thiếu XSGO_SERVER_URL')
@@ -132,17 +142,25 @@ def _api(duong: str, worker: bool = False) -> tuple[int, dict]:
         # Token đi ở header, KHÔNG bao giờ ở URL: URL lọt vào log truy cập,
         # log proxy, và lịch sử shell.
         h['x-worker-token'] = tok
-    try:
-        with urllib.request.urlopen(
-                urllib.request.Request(goc + duong, headers=h), timeout=180) as r:
-            raw = r.read()
-            return r.status, (json.loads(raw) if raw.strip() else {})
-    except urllib.error.HTTPError as e:
-        raw = e.read()
+    loi = ''
+    for i in range(lan):
         try:
-            return e.code, json.loads(raw)
-        except Exception:                                    # noqa: BLE001
-            return e.code, {'error': raw[:300].decode('utf-8', 'replace')}
+            with urllib.request.urlopen(
+                    urllib.request.Request(goc + duong, headers=h),
+                    timeout=180) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw.strip() else {})
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                return e.code, json.loads(raw)
+            except Exception:                                # noqa: BLE001
+                return e.code, {'error': raw[:300].decode('utf-8', 'replace')}
+        except Exception as e:                               # noqa: BLE001
+            loi = f'{type(e).__name__}: {e}'
+            if i < lan - 1:
+                time.sleep(2 * (i + 1))
+    return 0, {'error': f'không gọi được sau {lan} lượt — {loi}'}
 
 
 def phai200(ma: int, than: dict, o_dau: str) -> dict:
@@ -177,10 +195,13 @@ def quet(gioi_han: int = 0) -> dict:
         r = do_phu(d.get('sentences') or [])
         r['videoId'] = vid
         r['title'] = (d.get('title') or '')[:60]
-        # Nhãn đọc CHỈ để đối chiếu, không bao giờ để kết luận.
-        _, rs = _api(f'/worker/videos/{vid}/ruby-sample?n=1', True)
-        r['nhan'] = rs.get('furiganaStatus')
-        r['publishedAt'] = rs.get('publishedAt')
+        # Nhãn đọc CHỈ để đối chiếu, không bao giờ để kết luận — nên đọc hỏng
+        # thì ghi nhận là KHÔNG ĐỌC ĐƯỢC chứ không giết cả lượt đo, và cũng
+        # không được lặng lẽ coi như khớp.
+        man, rs = _api(f'/worker/videos/{vid}/ruby-sample?n=1', True)
+        r['nhan'] = rs.get('furiganaStatus') if man == 200 else None
+        r['nhanDocDuoc'] = man == 200
+        r['publishedAt'] = rs.get('publishedAt') if man == 200 else None
         ra.append(r)
         if i % 25 == 0:
             print(f'  ... {i}/{len(ids)}', file=sys.stderr)
@@ -218,7 +239,11 @@ def in_bao_cao(kq: dict, top: int = 20) -> None:
         print('\n  Không video nào thiếu reading. PARTIAL = 0 · MISSING = 0.')
 
     # Nhãn nói gì vs dữ liệu nói gì — chỗ này mới là bằng chứng.
-    sai = [v for v in vs if (v['nhan'] == 'FURIGANA_READY') != dat(v['loai'])]
+    sai = [v for v in vs if v.get('nhanDocDuoc')
+           and (v['nhan'] == 'FURIGANA_READY') != dat(v['loai'])]
+    kho = [v for v in vs if not v.get('nhanDocDuoc')]
+    if kho:
+        print(f"\n  ⚠ {len(kho)} video KHÔNG đọc được nhãn (độ phủ vẫn đo được)")
     print(f"\n  nhãn LỆCH dữ liệu: {len(sai)} video"
           f"{' → ' + str([v['videoId'] for v in sai[:15]]) if sai else ''}")
     if kq['loi']:

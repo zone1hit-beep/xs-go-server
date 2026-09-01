@@ -116,6 +116,31 @@ except F.LoiMayChu:
     kt('403 ném lỗi', True)
 kt('200 đi tiếp', F.phai200(200, {'a': 1}, 'x') == {'a': 1})
 
+print('\nđứt đường truyền: thử lại, hết lượt thì BÁO LỖI (không im lặng)')
+os.environ.setdefault('XSGO_SERVER_URL', 'https://vi-du-khong-goi-that')
+_that_urlopen = F.urllib.request.urlopen
+_dem = {'n': 0}
+
+
+def _luon_dut(*_a, **_k):
+    _dem['n'] += 1
+    raise OSError('giả lập rớt TLS')
+
+
+F.urllib.request.urlopen = _luon_dut
+try:
+    ma, than = F._api('/videos/1', lan=3)
+finally:
+    F.urllib.request.urlopen = _that_urlopen
+kt('thử đúng 3 lượt', _dem['n'] == 3, _dem)
+kt('hết lượt ⇒ mã 0, KHÔNG phải 200', ma == 0, ma)
+kt('kèm lý do thật', 'không gọi được' in (than.get('error') or ''), than)
+try:
+    F.phai200(ma, than, 'đọc video 1')
+    kt('mã 0 vẫn ném lỗi', False)
+except F.LoiMayChu:
+    kt('mã 0 vẫn ném lỗi', True)
+
 print('\nKHÔNG có đường nào tới AI trả tiền, không có đường ghi nào')
 _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          'furigana_audit.py'), encoding='utf-8').read()
@@ -127,7 +152,7 @@ for n in ast.walk(_cay):
     if isinstance(n, ast.ImportFrom) and n.module:
         _mods.add(n.module)
 kt('chỉ dùng thư viện chuẩn',
-   not (_mods - {'__future__', 'argparse', 'json', 'os', 're', 'sys',
+   not (_mods - {'__future__', 'argparse', 'json', 'os', 're', 'sys', 'time',
                  'urllib.error', 'urllib.request'}), _mods)
 kt('không có lượt POST/PUT/DELETE nào',
    not any(k in _src for k in ("method='POST'", "'POST'", '"POST"')))

@@ -2109,21 +2109,39 @@ class Db {
   /// chỉnh nhất, thay vì rải mỏng trên nhiều video dở dang.
   List<Map<String, dynamic>> videoCanGanFurigana(
       {int gioiHan = 10, int tranLuot = 3}) {
+    // LỌC bằng BẢN SAO độ phủ, ĐO lại bằng hàm thật chỉ cho những video sắp
+    // trả về. Đọc hết 89.000 câu ở mỗi lượt hỏi hàng chờ là không dùng được:
+    // worker hỏi mỗi 120 giây, và máy chủ chỉ có một isolate — quét cả kho ở
+    // đó là chặn luôn đường học viên xem bài.
+    //
+    // Bản sao do `capNhatDoPhuFurigana` ghi và chỉ nó ghi, nên vẫn là cùng một
+    // nguồn sự thật; `furigana_loai IS NULL` = CHƯA ĐO BAO GIỜ, và chưa đo thì
+    // phải đo, không được đoán là xong.
     final rows = _db.select(
-        'SELECT v.id, v.title, v.furigana_status, '
+        'SELECT v.id, v.title, v.furigana_status, v.furigana_loai, '
+        '       COALESCE(v.furigana_thieu, 0) AS thieuCu, '
         '       COALESCE(v.furigana_attempts, 0) AS luot '
         'FROM videos v '
         'WHERE EXISTS (SELECT 1 FROM sentences s '
         '              WHERE s.video_id = v.id AND s.text_jp <> ?1) '
         "  AND COALESCE(v.furigana_status, '') <> 'FURIGANA_PROCESSING' "
         '  AND COALESCE(v.furigana_attempts, 0) < ?2 '
-        'ORDER BY v.id DESC',
-        [kSubPlaceholder, tranLuot]);
+        '  AND (v.furigana_loai IS NULL '
+        "       OR v.furigana_loai NOT IN ('FURIGANA_COMPLETE', "
+        "                                  'FURIGANA_NOT_APPLICABLE')) "
+        // Gần-xong-trước: mỗi lượt worker dứt điểm được nhiều video hoàn chỉnh
+        // nhất, thay vì rải mỏng trên nhiều video dở dang. Video chưa đo bao
+        // giờ lên trước — không biết thì phải đi xem.
+        'ORDER BY (v.furigana_loai IS NULL) DESC, thieuCu ASC, v.id DESC '
+        'LIMIT ?3',
+        [kSubPlaceholder, tranLuot, gioiHan]);
     final ra = <Map<String, dynamic>>[];
     for (final row in rows) {
       final vid = row['id'] as int;
-      final p = doPhuFurigana(vid);
-      if (phuDat(p.loai)) continue; // đã đủ ⇒ không phải việc
+      // ĐO LẠI cho đúng trước khi giao việc: bản sao có thể cũ, và giao một
+      // video đã đủ ruby là đốt công máy nhà cho việc không tồn tại.
+      final p = capNhatDoPhuFurigana(vid);
+      if (phuDat(p.loai)) continue;
       ra.add({
         ...Map<String, dynamic>.from(row),
         'can': p.can,
@@ -2131,9 +2149,7 @@ class Db {
         'loai': p.loai,
       });
     }
-    // Gần-xong-trước: ít câu thiếu nhất lên đầu.
-    ra.sort((a, b) => (a['thieu'] as int).compareTo(b['thieu'] as int));
-    return ra.take(gioiHan).toList();
+    return ra;
   }
 
   /// TỰ XUẤT BẢN những video đã CHỜ DUYỆT và qua cổng cứng. Trả số vừa publish.
@@ -2873,22 +2889,39 @@ class Db {
   ///
   /// Nay so nhãn với `doPhuFurigana`: PARTIAL và MISSING đều bị trả về hàng
   /// chờ. Trả về số video vừa đổi nhãn.
-  int suaTrangThaiFuriganaSai({int gioiHan = 1000}) {
-    final rows = _db.select(
+  int suaTrangThaiFuriganaSai({int gioiHan = 40}) {
+    var n = 0;
+
+    // VÒNG 1 — RẺ: nhãn không khớp BẢN SAO độ phủ thì sửa nhãn, không cần đọc
+    // câu nào. Đây là chỗ bắt được nhãn do đường khác gán bừa.
+    for (final v in _db.select(
+        'SELECT id, furigana_status, furigana_loai FROM videos '
+        'WHERE furigana_loai IS NOT NULL '
+        "  AND COALESCE(furigana_status, '') <> 'FURIGANA_PROCESSING'")) {
+      final loai = v['furigana_loai'] as String;
+      final dung = phuDat(loai) ? 'FURIGANA_READY' : 'FURIGANA_PENDING';
+      if (((v['furigana_status'] as String?) ?? '') == dung) continue;
+      updateVideoStatus(v['id'] as int, furiganaStatus: dung);
+      n++;
+    }
+
+    // VÒNG 2 — ĐẮT, CÓ TRẦN: video CHƯA ĐO BAO GIỜ. Đọc hết 89.000 câu ở mỗi
+    // lượt hỏi hàng chờ là chặn luôn đường học viên xem bài (máy chủ một
+    // isolate), nên mỗi lượt chỉ đo thêm [gioiHan] video. Sau vài lượt là cả
+    // kho có bản sao, và vòng này thành no-op — đó là ý muốn.
+    //
+    // `furigana_loai IS NULL` = CHƯA ĐO, và chưa đo thì phải đi đo, không được
+    // đoán là xong.
+    for (final v in _db.select(
         'SELECT id, furigana_status FROM videos '
-        'WHERE EXISTS (SELECT 1 FROM sentences s '
+        'WHERE furigana_loai IS NULL '
+        '  AND EXISTS (SELECT 1 FROM sentences s '
         '              WHERE s.video_id = videos.id AND s.text_jp <> ?1) '
         'LIMIT ?2',
-        [kSubPlaceholder, gioiHan]);
-    var n = 0;
-    for (final v in rows) {
-      final vid = v['id'] as int;
+        [kSubPlaceholder, gioiHan])) {
       final cu = (v['furigana_status'] as String?) ?? '';
-      // FURIGANA_PROCESSING là việc đang chạy dở — đừng giật nhãn giữa chừng.
       if (cu == 'FURIGANA_PROCESSING') continue;
-      final dung = capNhatDoPhuFurigana(vid).nhan;
-      if (cu == dung) continue;
-      n++;
+      if (capNhatDoPhuFurigana(v['id'] as int).nhan != cu) n++;
     }
     return n;
   }
