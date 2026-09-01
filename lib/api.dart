@@ -4192,24 +4192,24 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // Hỏng TẠM (ruby chưa khớp, máy nhà bận) thì trả về hàng chờ, không phải
     // bản án: FURIGANA_FAILED bị loại khỏi danh sách chờ, nên đánh nhầm nó là
     // khoá video lại vĩnh viễn. Chỉ `permanent: true` mới là kết luận cuối.
-    final vinhVien = b['permanent'] != false;
-    final tt = vinhVien ? 'FURIGANA_FAILED' : 'FURIGANA_PENDING';
-    db.updateVideoStatus(vid,
-        furiganaStatus: tt,
-        errorReason: ly.isEmpty ? 'Gắn furigana offline thất bại' : ly);
-    // RC-4: nhãn FAILED KHÔNG còn là khoá. Video vẫn nằm trong hàng chờ chừng
-    // nào dữ liệu còn sửa được; chỉ SỐ LƯỢT hỏng mới chặn, và nó có trần rõ
-    // ràng. Hai video 328/329 (14.788 câu, 32% backlog) từng bị nhãn này khoá
+    // Lý do ghi vào cột RIÊNG của furigana, KHÔNG vào `error_reason` chung.
+    // `error_reason` làm cổng xuất bản chặn video; nhét lỗi furigana vào đó là
+    // để một trục trặc furigana chặn xuất bản vì một lý do khác hẳn, và sếp
+    // đọc màn hình thấy một câu không liên quan gì tới thứ đang thật sự vướng.
+    final luot = db.ghiLoiFurigana(
+        vid, ly.isEmpty ? 'Gắn furigana offline thất bại' : ly);
+
+    // RC-4: nhãn FAILED KHÔNG còn là khoá, và cũng không còn được GÁN — nhãn
+    // furigana do máy chủ TÍNH từ dữ liệu (RC-3). Thứ duy nhất chặn video khỏi
+    // hàng chờ là SỐ LƯỢT hỏng, và nó có trần rõ ràng, về 0 ngay khi ghi được.
+    // Hai video 328/329 (14.788 câu, 32% backlog) từng bị nhãn FAILED khoá
     // vĩnh viễn sau đúng một lần hỏng.
-    final luot = db.demLuotFuriganaHong(vid);
+    final p = db.capNhatDoPhuFurigana(vid);
     return ok({
       'videoId': vid,
-      'furiganaStatus': tt,
+      'furiganaStatus': p.nhan,
       'attempts': luot,
-      'coverage': () {
-        final p = db.doPhuFurigana(vid);
-        return {'loai': p.loai, 'can': p.can, 'thieu': p.thieu};
-      }(),
+      'coverage': {'loai': p.loai, 'can': p.can, 'thieu': p.thieu},
     });
   });
 

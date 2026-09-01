@@ -182,6 +182,13 @@ class Db {
     _safeAddColumn('videos', 'furigana_can', 'INTEGER');
     _safeAddColumn('videos', 'furigana_thieu', 'INTEGER');
     _safeAddColumn('videos', 'furigana_loai', 'TEXT');
+    // Lý do gắn furigana hỏng — CỘT RIÊNG, cố ý không dùng `error_reason`.
+    //
+    // `error_reason` là lý do chung của video, và cổng xuất bản chặn mọi video
+    // có nó. Ghi "gắn furigana thất bại" vào đó nghĩa là một trục trặc furigana
+    // chặn luôn việc xuất bản vì một lý do KHÁC HẲN — và sếp đọc màn hình sẽ
+    // thấy một câu không liên quan gì tới thứ đang thật sự vướng.
+    _safeAddColumn('videos', 'furigana_error', 'TEXT');
     _safeAddColumn('videos', 'trans_vi_status', 'TEXT');
     _safeAddColumn('videos', 'trans_id_status', 'TEXT');
     _safeAddColumn('videos', 'trans_my_status', 'TEXT');
@@ -2318,6 +2325,7 @@ class Db {
         '       v.admin_pinned, v.admin_pin_order, '
         '       v.furigana_status, v.word_timing_status, v.subs_source, '
         '       v.furigana_can, v.furigana_thieu, v.furigana_loai, '
+        '       v.furigana_error, v.furigana_attempts, '
         '       v.nguon_lease_den, v.nguon_lease_owner, '
         '       COUNT(s.id) tongCau, '
         '       SUM(CASE WHEN s.text_jp <> ?1 THEN 1 ELSE 0 END) cauThat, '
@@ -2514,6 +2522,8 @@ class Db {
       'furiganaDuPhu': fCan == null || fThieu == null ? null : fCan - fThieu,
       'furiganaThieu': fThieu,
       'furiganaLoai': fLoai,
+      'furiganaLoi': r['furigana_error'],
+      'furiganaLuotHong': r['furigana_attempts'],
       'furiganaXong': fLoai != null && phuDat(fLoai),
       'congXuatBan': chan,
       'viec': j == null
@@ -2926,6 +2936,20 @@ class Db {
     return n;
   }
 
+  /// Ghi lý do gắn furigana hỏng + đếm lượt. KHÔNG đụng `error_reason`.
+  ///
+  /// Trả về số lượt đã hỏng liên tiếp.
+  int ghiLoiFurigana(int videoId, String lyDo) {
+    _db.execute(
+        'UPDATE videos SET furigana_error = ?, '
+        '       furigana_attempts = COALESCE(furigana_attempts,0) + 1 '
+        'WHERE id = ?',
+        [lyDo, videoId]);
+    final r = _db
+        .select('SELECT furigana_attempts FROM videos WHERE id = ?', [videoId]);
+    return r.isEmpty ? 0 : (r.first['furigana_attempts'] as int? ?? 0);
+  }
+
   /// Đếm một lượt thử gắn furigana HỎNG cho video này.
   ///
   /// Có trần để một video hỏng thật không quay vòng vô hạn; nhưng khác bản cũ,
@@ -2942,7 +2966,9 @@ class Db {
   }
 
   void xoaLuotFuriganaHong(int videoId) => _db.execute(
-      'UPDATE videos SET furigana_attempts = 0 WHERE id = ?', [videoId]);
+      'UPDATE videos SET furigana_attempts = 0, furigana_error = NULL '
+      'WHERE id = ?',
+      [videoId]);
 
   /// Ghi DẤU VẾT QA cho một ô (câu × tiếng): bản dịch này đã qua bộ kiểm nào.
   ///

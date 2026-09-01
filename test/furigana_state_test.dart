@@ -112,13 +112,21 @@ void main() {
     expect(ds.map((v) => v['videoId']), isNot(contains(vid)));
   });
 
-  test('worker báo HỎNG → FURIGANA_FAILED kèm lý do, KHÔNG giả thành công',
-      () async {
+  test('worker báo HỎNG → ghi lý do RIÊNG, KHÔNG giả thành công', () async {
     final r = await call('POST', '/worker/furigana/$vid/failed',
         {'reason': 'SudachiPy chưa cài trên máy này'});
     expect(r.statusCode, 200);
-    expect(db.video(vid)!['furigana_status'], 'FURIGANA_FAILED');
-    expect((db.video(vid)!['error_reason'] as String?) ?? '', contains('Sudachi'));
+    final b = jsonDecode(await r.readAsString()) as Map<String, dynamic>;
+    expect(b['attempts'], 1, reason: 'phải đếm lượt hỏng');
+    expect((db.video(vid)!['furigana_error'] as String?) ?? '',
+        contains('Sudachi'));
+    // Và KHÔNG được nhét vào lý do lỗi chung: cổng xuất bản chặn mọi video có
+    // `error_reason`, nên làm thế là để trục trặc furigana chặn xuất bản vì
+    // một lý do khác hẳn.
+    expect((db.video(vid)!['error_reason'] as String?) ?? '', isEmpty);
+    expect(db.congXuatBan(vid).thieu, isNot(contains('TRANG_THAI_VIDEO')));
+    // Nhãn furigana vẫn do MÁY CHỦ tính từ dữ liệu, không do worker gán.
+    expect(db.video(vid)!['furigana_status'], 'FURIGANA_PENDING');
   });
 
   test('đẩy lại lần hai KHÔNG nhân đôi câu hay đơn vị', () async {
