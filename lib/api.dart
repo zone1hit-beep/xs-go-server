@@ -974,7 +974,14 @@ bool blockAdminSocial({
 Router buildRouter(Db db, Ai ai, Asr asr,
     {AppleVerifier? appleVerifier,
     ManagementRuntime? managementRuntime,
-    OperationalTelemetry? operationalTelemetry}) {
+    OperationalTelemetry? operationalTelemetry,
+    /// Thay cờ dịch-lại-ô-trượt trong TEST.
+    ///
+    /// Cờ thật đọc từ biến môi trường, mà test không đặt được biến môi trường
+    /// của tiến trình đang chạy — nên bộ test toàn phần sẽ trượt trong khi
+    /// chạy riêng tệp đó lại đạt. Test phụ thuộc môi trường là test không tin
+    /// được. Production KHÔNG truyền tham số này.
+    bool Function()? qaRequeueOverride}) {
   final operations = operationalTelemetry ??
       OperationalTelemetry(
         workerId: 'backend-subtitle-worker',
@@ -3367,7 +3374,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           // Cờ RIÊNG, mặc định TẮT: phát ô đã trượt bộ kiểm ra để dịch lại là
           // thay đổi hành vi của đường ống đang chạy liên tục, nên nó phải là
           // một quyết định riêng chứ không đi kèm cờ dịch miễn phí.
-          qaRequeueEnabled: _dichLaiOTruot,
+          qaRequeueEnabled: qaRequeueOverride ?? _dichLaiOTruot,
           guard: (req) => _isWorker(req)
               ? null
               : Response.forbidden(jsonEncode(
@@ -3909,8 +3916,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // "Đủ tiếng" KHÔNG có nghĩa là xong: ô đang cách ly vẫn CÓ chữ, chỉ là
     // chữ hỏng. Đo được 3/9: bật cờ dịch lại xong thì 11/60 video bị chặn ở
     // đây — và 11 video đó chính là toàn bộ nhóm cần sửa nhất.
+    final choDichLai = qaRequeueOverride ?? _dichLaiOTruot;
     if (db.thieuBanDich(vid, locales: Db.kTiengDangBat).isEmpty &&
-        !(_dichLaiOTruot() && db.coOCachLy(vid))) {
+        !(choDichLai() && db.coOCachLy(vid))) {
       return bad('Video đã đủ các tiếng đang bật',
           extra: {'code': 'ALREADY_TRANSLATED'});
     }

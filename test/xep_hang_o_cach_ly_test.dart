@@ -21,13 +21,15 @@ void main() {
   late Db db;
   late Handler api;
   late String jwt;
+  bool choDichLai = true;
 
   setUp(() {
     db = Db.open(':memory:');
     final u = db.createUser('a@x.app', hashPassword('x'), 'vi', 'N5');
     db.setRole(u, 'admin');
     jwt = signJwt({'sub': u, 'email': 'a@x.app'});
-    api = buildRouter(db, Ai(), Asr()).call;
+    api = buildRouter(db, Ai(), Asr(),
+        qaRequeueOverride: () => choDichLai).call;
   });
   tearDown(() => db.dispose());
 
@@ -74,6 +76,19 @@ void main() {
         reason: 'ô cách ly là ô CÓ CHỮ nhưng chữ hỏng — cửa phải cho chạy lại. '
             'Thân: ${await r.readAsString()}');
     expect(db.videoJobDangSong(v), isNotNull);
+  });
+
+  test('cờ dịch lại TẮT ⇒ ô cách ly cũng không mở cửa', () async {
+    choDichLai = false;
+    final v = videoDayDu();
+    final sid = db.sentences(v).first['id'] as int;
+    db.batOCachLy(
+        videoId: v, sentenceId: sid, locale: 'my',
+        textSha: Db.bamBanDich('bản dịch my'),
+        reasons: ['x'], validatorVersion: 'v1');
+    final r = await ensure(v);
+    expect(r.statusCode, 400,
+        reason: 'tắt cờ thì hành vi cũ phải giữ nguyên');
   });
 
   test('ô cách ly đã gỡ ⇒ quay lại từ chối', () async {
