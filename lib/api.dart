@@ -3293,55 +3293,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   ///
   /// Sự cố 22/8: nguồn phụ đề (YouTube/Groq) bị chặn IP nên có lúc trả về vài
   /// câu cụt. Nếu cứ thế ghi đè, một video đang có 119 câu tốt sẽ mất sạch.
-  /// Trả về null = cho phép ghi; trả về chuỗi = LÝ DO TỪ CHỐI.
+  /// Cho phép ghi đè phụ đề hay không. null = cho ghi, chuỗi = lý do từ chối.
   ///
-  /// Không chỉ dựa vào số câu: xét thêm ĐỘ PHỦ THỜI LƯỢNG (tổng thời gian câu
-  /// nói / khoảng thời gian video) để bắt trường hợp ít câu nhưng dài, và
-  /// nhiều câu nhưng toàn câu rỗng.
-  String? _rejectSuspiciousSubs(int vid, List<Map<String, dynamic>> incoming) {
-    bool isPlaceholder(String t) => t.contains('字幕はまだありません');
-    final real = incoming
-        .where((s) => ((s['textJp'] as String?) ?? '').trim().isNotEmpty)
-        .where((s) => !isPlaceholder((s['textJp'] as String?) ?? ''))
-        .toList();
-    if (real.isEmpty) {
-      return 'nguồn không trả về câu phụ đề thật nào';
-    }
-    // Phụ đề ĐANG CÓ: chỉ tính câu thật, bỏ câu giữ chỗ.
-    final cur = db.sentences(vid);
-    final curReal = cur
-        .where((r) => !isPlaceholder((r['text_jp'] as String?) ?? ''))
-        .toList();
-    if (curReal.isEmpty) return null; // chưa có gì để mất → cho ghi
-
-    if (real.length <= 2 && curReal.length > 5) {
-      return 'nguồn chỉ trả ${real.length} câu trong khi video đang có '
-          '${curReal.length} câu tốt';
-    }
-    if (real.length < curReal.length * 0.5) {
-      return 'số câu tụt mạnh: ${curReal.length} → ${real.length} '
-          '(dưới 50% bản đang có)';
-    }
-    // Độ phủ thời lượng: tổng (endMs-startMs) của bản mới so với bản đang có.
-    int span(Iterable<Map<String, dynamic>> xs, String a, String b) {
-      var t = 0;
-      for (final x in xs) {
-        final s0 = (x[a] as num?)?.toInt() ?? 0;
-        final s1 = (x[b] as num?)?.toInt() ?? 0;
-        if (s1 > s0) t += s1 - s0;
-      }
-      return t;
-    }
-
-    final newSpan = span(real, 'startMs', 'endMs');
-    final curSpan = span(
-        curReal.map((e) => e.cast<String, dynamic>()), 'start_ms', 'end_ms');
-    if (curSpan > 0 && newSpan < curSpan * 0.5) {
-      return 'độ phủ thời lượng tụt mạnh: ${curSpan ~/ 1000}s → '
-          '${newSpan ~/ 1000}s (dưới 50%)';
-    }
-    return null;
-  }
+  /// Luật nằm ở `Db.tuChoiThayPhuDe` — cùng chỗ với `replaceVideoSentences`,
+  /// để hàm xoá-rồi-chèn và lưới chặn nó không bao giờ trôi xa nhau. Cả hai
+  /// đường ghi phụ đề (dán tay và tải tự động) đều đi qua đây.
+  String? _rejectSuspiciousSubs(int vid, List<Map<String, dynamic>> incoming) =>
+      db.tuChoiThayPhuDe(vid, incoming);
 
   /// Xác thực WORKER xử lý video (Mac ở nhà, sau này có thể là máy khác).
   ///
@@ -3385,6 +3343,46 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.mount('/admin/',
       buildAdminJobRouter(db, guard: adminGuard, reauthGuard: requireReauth)
           .call);
+
+  // KHÔI PHỤC: vá lại những câu bị mất, KHÔNG đụng câu đang có.
+  //
+  // Cửa riêng, không gộp vào route /subtitles ở dưới, vì hai việc trái ngược
+  // nhau: route kia THAY toàn bộ, route này chỉ THÊM chỗ trống. Gộp lại thì
+  // một lượt gọi sai tham số là mất dữ liệu — đúng thứ vừa xảy ra với v329.
+  //
+  // Chỉ admin. Worker KHÔNG có cửa này: đây là thao tác khôi phục do người
+  // quyết định, không phải một bước của dây chuyền.
+  r.post('/admin/videos/<id|[0-9]+>/sentences/va', (Request req, String id) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final vid = int.parse(id);
+    if (db.video(vid) == null) return bad('Không tìm thấy video', code: 404);
+    final b = await readJson(req);
+    final raw = b['sentences'];
+    if (raw is! List || raw.isEmpty) {
+      return bad('Cần {"sentences": [...]} — mỗi phần tử có ord, startMs, '
+          'endMs, textJp và (tuỳ chọn) translations.');
+    }
+    final sents = <Map<String, dynamic>>[];
+    for (final e in raw) {
+      if (e is! Map) return bad('Phần tử phụ đề không hợp lệ.');
+      final m = Map<String, dynamic>.from(e);
+      if (((m['textJp'] as String?) ?? '').trim().isEmpty) continue;
+      sents.add(m);
+    }
+    if (sents.isEmpty) return bad('Không có câu nào dùng được.');
+    final truoc = db.sentences(vid).length;
+    final them = db.vaCauThieu(vid, sents);
+    stderr.writeln(jsonEncode({
+      'hanh_dong': 'va_cau_thieu',
+      'videoId': vid,
+      'truoc': truoc,
+      'them': them,
+      'sau': truoc + them,
+      'luc': DateTime.now().toUtc().toIso8601String(),
+    }));
+    return ok({'truoc': truoc, 'them': them, 'sau': truoc + them});
+  });
 
   // Đặt/ghi đè phụ đề cho 1 video (admin dán, hoặc lớp AI sinh ra ghi vào đây).
   // Nhận {lines: "mm:ss <câu JP [漢字|かな]> [ | dịch VI]"} — mỗi dòng 1 câu.

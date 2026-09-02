@@ -1795,6 +1795,115 @@ class Db {
 
   /// Thay TOÀN BỘ phụ đề của 1 video bằng danh sách câu mới (admin soạn phụ đề).
   /// Mỗi phần tử: {startMs, endMs, textJp, tokens (List), words (List), vi}.
+  /// Vá lại những câu BỊ MẤT, không đụng vào câu đang có. Trả về SỐ CÂU ĐÃ THÊM.
+  ///
+  /// Đối lập có chủ ý với [replaceVideoSentences]: hàm kia xoá sạch rồi chèn
+  /// lại, hàm này chỉ chèn vào những `ord` còn trống. Không có nhánh UPDATE
+  /// nào — nên nó KHÔNG THỂ làm mất dữ liệu, và điều đó đúng do cấu trúc chứ
+  /// không do người gọi cẩn thận.
+  ///
+  /// Vì sao cần: ngày 2/9/2026 video 329 mất 1.181 câu cuối. Bản lưu đã nghiệm
+  /// thu vẫn còn đủ, nhưng đường ghi duy nhất là "xoá rồi chèn" — lấy đuôi về
+  /// thì mất 770 ô my/ne/id đã dịch của phần còn sống. Một bản lưu không khôi
+  /// phục được mà không phải hy sinh dữ liệu khác thì gần như không phải bản lưu.
+  ///
+  /// Câu đang chạy luôn là chân lý: bản vá khác nội dung thì bản vá thua.
+  int vaCauThieu(int videoId, List<Map<String, dynamic>> sents) {
+    final daCo = {
+      for (final r in _db.select(
+          'SELECT ord FROM sentences WHERE video_id = ?', [videoId]))
+        r['ord'] as int
+    };
+    var them = 0;
+    for (var i = 0; i < sents.length; i++) {
+      final s = sents[i];
+      final ord = (s['ord'] as num?)?.toInt() ?? i;
+      if (daCo.contains(ord)) continue;
+      _db.execute(
+        'INSERT INTO sentences (video_id, ord, start_ms, end_ms, text_jp, '
+        'tokens_json, words_json, translations_json) VALUES (?,?,?,?,?,?,?,?)',
+        [
+          videoId,
+          ord,
+          s['startMs'],
+          s['endMs'],
+          s['textJp'],
+          jsonEncode(s['tokens'] ?? const []),
+          jsonEncode(s['words'] ?? const []),
+          jsonEncode(s['translations'] is Map
+              ? Map<String, dynamic>.from(s['translations'] as Map)
+              : {'vi': (s['vi'] as String?) ?? ''}),
+        ],
+      );
+      them++;
+    }
+    if (them > 0) capNhatDoPhuFurigana(videoId);
+    return them;
+  }
+
+  /// Có được phép THAY phụ đề của video này bằng `incoming` không?
+  ///
+  /// null = cho ghi. Chuỗi = LÝ DO TỪ CHỐI (đưa thẳng cho người đọc).
+  ///
+  /// `replaceVideoSentences` XOÁ sạch rồi chèn lại, nên một lượt tải caption
+  /// bị cụt sẽ nuốt luôn phần đuôi đang tốt. Đây là lưới duy nhất chặn việc đó.
+  ///
+  /// Bản đầu chỉ chặn khi bản mới DƯỚI 50% bản đang có. Ngưỡng ấy sinh ra để
+  /// chặn ca "nguồn trả về 2 câu", và nó không bảo vệ được video dài: ngày
+  /// 2/9/2026 video 329 (anime 24 tập) tụt 8.967 → 7.786 câu — mất 1.181 câu
+  /// LIỀN MẠCH ở cuối. 86,8% thì lọt qua cả ba lằn ranh, và hơn một nghìn câu
+  /// biến mất không một dòng log. Cổng nghiệm thu backup phát hiện, một ngày sau.
+  ///
+  /// Luật bây giờ: **tải lại cùng một video thì phải ra bằng hoặc nhiều hơn.**
+  /// Ngắn đi chỉ tha khi lệch đủ nhỏ để coi là dao động của bộ ngắt câu —
+  /// tối đa [_soCauLechThaDuoc] câu VÀ tối đa [_tyLeLechThaDuoc]. Video càng
+  /// dài, tỷ lệ càng không nói lên điều gì; số câu mất mới là số câu mất.
+  ///
+  /// Chặn nhầm thì chỉ tốn một lượt tải lại. Cho lọt thì mất dữ liệu vĩnh viễn.
+  static const _soCauLechThaDuoc = 10;
+  static const _tyLeLechThaDuoc = 0.02;
+
+  String? tuChoiThayPhuDe(int videoId, List<Map<String, dynamic>> incoming) {
+    bool giuCho(String t) => t.contains(kSubPlaceholder);
+    final moi = incoming
+        .map((s) => ((s['textJp'] as String?) ?? '').trim())
+        .where((t) => t.isNotEmpty && !giuCho(t))
+        .length;
+    if (moi == 0) return 'nguồn không trả về câu phụ đề thật nào';
+
+    final cu = sentences(videoId)
+        .where((r) => !giuCho((r['text_jp'] as String?) ?? ''))
+        .toList();
+    if (cu.isEmpty) return null; // chưa có gì để mất → cho ghi
+
+    final mat = cu.length - moi;
+    if (mat > 0 &&
+        (mat > _soCauLechThaDuoc || mat > cu.length * _tyLeLechThaDuoc)) {
+      return 'phụ đề mới NGẮN HƠN bản đang có: ${cu.length} → $moi câu '
+          '(mất $mat) — nghi nguồn tải cụt, giữ nguyên bản cũ';
+    }
+
+    // Ít câu nhưng dài, hoặc đủ câu nhưng toàn câu cụt: soi thêm tổng thời
+    // lượng lời nói, không chỉ đếm đầu câu.
+    int tong(Iterable<Map<String, dynamic>> xs, String a, String b) {
+      var t = 0;
+      for (final x in xs) {
+        final s0 = (x[a] as num?)?.toInt() ?? 0;
+        final s1 = (x[b] as num?)?.toInt() ?? 0;
+        if (s1 > s0) t += s1 - s0;
+      }
+      return t;
+    }
+
+    final gioMoi = tong(incoming, 'startMs', 'endMs');
+    final gioCu = tong(cu.map((e) => e.cast<String, dynamic>()), 'start_ms', 'end_ms');
+    if (gioCu > 0 && gioMoi < gioCu * 0.5) {
+      return 'độ phủ thời lượng tụt mạnh: ${gioCu ~/ 1000}s → '
+          '${gioMoi ~/ 1000}s (dưới 50%)';
+    }
+    return null;
+  }
+
   void replaceVideoSentences(int videoId, List<Map<String, dynamic>> sents) {
     // Giữ DẤU VẾT QA qua lượt thay câu. Route furigana gọi hàm này để gắn
     // ruby, và nếu không giữ thì mọi ô đã qua bộ kiểm bỗng thành 'không đo
