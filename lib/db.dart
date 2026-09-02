@@ -2699,6 +2699,43 @@ class Db {
   List<Map<String, dynamic>> raw(String sql, [List<Object?> args = const []]) =>
       _db.select(sql, args).map((r) => Map<String, dynamic>.from(r)).toList();
 
+  /// Đưa một ô vào diện CÁCH LY (bản dịch trượt bộ kiểm).
+  ///
+  /// Tách ra thành hàm để test dựng được tình huống mà không phải đi qua cả
+  /// đường backfill — và để chỗ nào cần cách ly một ô cũng gọi cùng một chỗ.
+  void batOCachLy({
+    required int videoId,
+    required int sentenceId,
+    required String locale,
+    required String textSha,
+    required List<String> reasons,
+    required String validatorVersion,
+  }) =>
+      _db.execute(
+          'INSERT OR REPLACE INTO translation_qa_quarantine '
+          '(sentence_id, locale, video_id, text_sha, reasons, '
+          ' validator_version, attempts, created_at) VALUES (?,?,?,?,?,?,'
+          ' COALESCE((SELECT attempts FROM translation_qa_quarantine '
+          '           WHERE sentence_id = ?1 AND locale = ?2), 0), ?)',
+          [sentenceId, locale, videoId, textSha, reasons.join(' · '),
+           validatorVersion, _now()]);
+
+  /// Gỡ một ô khỏi diện cách ly.
+  void goOCachLy(int sentenceId, String locale) => _db.execute(
+      'DELETE FROM translation_qa_quarantine '
+      'WHERE sentence_id = ? AND locale = ?',
+      [sentenceId, locale]);
+
+  /// Video này còn ô nào đang cách ly không.
+  ///
+  /// Dùng ở cửa xếp hàng: `thieuBanDich` chỉ đếm ô RỖNG, mà ô cách ly thì CÓ
+  /// chữ — chữ hỏng. Không hỏi thêm câu này thì cửa nhìn thấy "đủ tiếng rồi"
+  /// và chặn đúng những video cần dịch lại nhất.
+  bool coOCachLy(int videoId) => _db
+      .select('SELECT 1 FROM translation_qa_quarantine WHERE video_id = ? '
+          'LIMIT 1', [videoId])
+      .isNotEmpty;
+
   /// Ghim / bỏ ghim một video trong Admin.
   ///
   /// Ghim thì xếp CUỐI nhóm đã ghim (sếp ghim sau thì nằm sau), bỏ ghim thì

@@ -3906,7 +3906,11 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (dangCo != null) {
       return ok({'videoId': vid, 'jobId': dangCo['id'], 'created': false});
     }
-    if (db.thieuBanDich(vid, locales: Db.kTiengDangBat).isEmpty) {
+    // "Đủ tiếng" KHÔNG có nghĩa là xong: ô đang cách ly vẫn CÓ chữ, chỉ là
+    // chữ hỏng. Đo được 3/9: bật cờ dịch lại xong thì 11/60 video bị chặn ở
+    // đây — và 11 video đó chính là toàn bộ nhóm cần sửa nhất.
+    if (db.thieuBanDich(vid, locales: Db.kTiengDangBat).isEmpty &&
+        !(_dichLaiOTruot() && db.coOCachLy(vid))) {
       return bad('Video đã đủ các tiếng đang bật',
           extra: {'code': 'ALREADY_TRANSLATED'});
     }
