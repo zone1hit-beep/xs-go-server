@@ -94,7 +94,7 @@ void main() {
     });
 
     test('locale CHƯA chứng nhận cho video riêng thì KHÔNG xếp hàng bừa', () {
-      final u = nguoiDung('si');
+      nguoiDung('si');
       expect(Db.videoRiengDichDuoc('si'), isFalse,
           reason: 'si chưa chứng nhận — dịch sang tiếng khác là lừa người dùng');
       expect(Db.videoRiengDichDuoc('my'), isTrue);
