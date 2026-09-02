@@ -214,7 +214,10 @@ List<Map<String, dynamic>> parseSubtitles(String raw) {
 }
 
 /// Ngôn ngữ đích được phép dịch (chống spam ngôn ngữ lạ → gọi AI vô tội vạ).
-const _supportedLangs = {'vi', 'id', 'my', 'ne', 'en', 'ja'};
+/// Ngôn ngữ UI/hồ sơ máy chủ chấp nhận = BẢY locale sản phẩm + en/ja trung
+/// tính. Trước 2/9 danh sách này chỉ có bốn, nên người dùng si/bn/fil bị coi
+/// là "không hỗ trợ" rồi bị ép ngầm về tiếng Việt.
+final _supportedLangs = {...Db.kLocaleSanPham, 'en', 'ja'};
 
 /// Giới hạn tần suất đơn giản (in-memory) cho các endpoint gọi AI —
 /// chống lạm dụng/tốn tiền API. Tối đa [_aiMaxPerWindow] request / [_aiWindowMs] / IP.
@@ -1654,7 +1657,10 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (uid != null) {
       lang = (db.userById(uid)?['native_lang'] as String?) ?? lang;
     }
-    if (!_supportedLangs.contains(lang)) lang = 'vi';
+    // KHÔNG ép về 'vi'. Người Sri Lanka chọn සිංහල mà nhận tiếng Việt thì
+    // không ai biết đó là thiếu bản dịch hay app hỏng. Locale lạ ⇒ lọc theo
+    // 'ja' trung tính, không phải theo một thị trường cụ thể.
+    if (!_supportedLangs.contains(lang)) lang = 'ja';
     final list = db.communityVideos(uid, lang: lang).map((v) {
       final mine = v['owner_user_id'] != null && v['owner_user_id'] == uid;
       // Người xem KHÁC chủ video → tiêu đề/kênh GỐC YouTube (nếu đã lấy được);
@@ -1833,12 +1839,32 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           'Hãy chọn video khác cho phép phát ngoài YouTube.',
           code: 422);
     }
+    // Ngôn ngữ đích CHỐT NGAY TẠI ĐÂY, lấy từ hồ sơ người dùng ở phía máy chủ.
+    //
+    // Không hỏi lại hồ sơ ở từng chặng của đường ống: người dùng đổi ngôn ngữ
+    // lúc 09:05 không được làm hỏng video tạo lúc 09:01 — video sẽ nửa tiếng
+    // này nửa tiếng kia. Và KHÔNG lấy từ thân yêu cầu: máy khách không được tự
+    // khai ngôn ngữ đích cho một tài nguyên tính phí.
+    final locale = db.localeCuaNguoiDung(uid);
+    if (locale == null) {
+      return bad('Hãy chọn ngôn ngữ học trong Cài đặt trước khi thêm video.',
+          code: 422);
+    }
+    // Tiếng chưa chứng nhận cho video riêng thì DỪNG, không dịch sang tiếng
+    // khác. Đưa người dùng si/bn/fil một bản tiếng Việt là lừa họ.
+    if (!Db.videoRiengDichDuoc(locale)) {
+      return bad(
+          'Ngôn ngữ của bạn chưa dịch được video riêng. '
+          'Chúng tôi đang chuẩn bị và sẽ mở sớm.',
+          code: 422);
+    }
     final id = db.createVideo(
       title: title,
       channel: (b['channel'] as String?) ?? 'Video của tôi',
       level: level,
       youtubeId: ytId,
       ownerUserId: uid,
+      requestedLocale: locale,
       ytTitle: info.title,
       ytChannel: info.author,
     );

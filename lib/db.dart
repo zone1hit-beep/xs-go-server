@@ -254,6 +254,12 @@ class Db {
     // Ghim video trong Admin. METADATA QUẢN TRỊ RIÊNG — cố ý KHÔNG dùng lại
     // `featured`, `published_at`, thứ tự học viên hay Yêu thích của học viên:
     // trộn hai ý nghĩa vào một cột thì sau này đổi cái này vỡ cái kia.
+    // Ngôn ngữ đích của video RIÊNG, CHỐT lúc tạo việc.
+    //
+    // Không hỏi lại hồ sơ ở từng chặng: người dùng đổi ngôn ngữ giữa chừng thì
+    // video sẽ nửa tiếng này nửa tiếng kia. Đổi hồ sơ lúc 09:05 không được làm
+    // hỏng việc tạo lúc 09:01.
+    _safeAddColumn('videos', 'requested_locale', 'TEXT');
     _safeAddColumn('videos', 'admin_pinned', 'INTEGER NOT NULL DEFAULT 0');
     _safeAddColumn('videos', 'admin_pin_order', 'INTEGER');
     // Thuê việc chặng NGUỒN/ASR cho worker máy nhà.
@@ -1966,10 +1972,47 @@ class Db {
     return true;
   }
 
-  /// Bốn thứ tiếng production. si/bn/fil sếp đã TẮT (30/8/2026) nên không tính
-  /// vào điều kiện xếp hàng — nếu tính, bộ xếp lịch sẽ dựng việc mãi mãi cho
-  /// thứ không ai dịch.
+  /// BỐN khái niệm locale — cố ý là BỐN danh sách, không phải một.
+  ///
+  /// Gộp chúng lại là lỗi đã đo được 2/9: `_supportedLangs` dùng chung cho cả
+  /// UI lẫn dịch, nên người dùng si/bn/fil bị coi là "không hỗ trợ" và bị ép
+  /// ngầm về tiếng Việt.
+
+  /// (A) Locale SẢN PHẨM — ngôn ngữ UI/hồ sơ của người dùng. Bảy.
+  static const kLocaleSanPham = [
+    'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
+  ];
+
+  /// (C) Locale dịch video CÔNG KHAI. **Bốn** — sếp hoãn si/bn/fil có chủ đích.
+  /// Thêm vào đây sẽ nhân khối lượng đang chạy lên 7/4.
   static const kTiengDangBat = ['vi', 'my', 'ne', 'id'];
+
+  /// (D) Locale dịch video RIÊNG của Premium. Hiện trùng (C) vì chỉ bốn tiếng
+  /// này đã chứng nhận, nhưng là danh sách RIÊNG: mở video riêng cho một tiếng
+  /// mới là quyết định khác với mở video công khai.
+  static const kLocaleVideoRieng = ['vi', 'my', 'ne', 'id'];
+
+  /// Locale hợp lệ thì trả về NGUYÊN, lạ thì trả `null`.
+  ///
+  /// KHÔNG ép về `'vi'`. Chỗ gọi phải tự quyết định làm gì với `null` — ép ngầm
+  /// nghĩa là người Sri Lanka chọn සිංහල rồi nhận tiếng Việt mà không ai biết.
+  static String? locHopLe(String? l) =>
+      (l != null && kLocaleSanPham.contains(l)) ? l : null;
+
+  /// Video RIÊNG có dịch được sang tiếng này chưa.
+  static bool videoRiengDichDuoc(String? l) =>
+      l != null && kLocaleVideoRieng.contains(l);
+
+  /// Ngôn ngữ hồ sơ của người dùng — NGUỒN SỰ THẬT phía máy chủ.
+  String? localeCuaNguoiDung(int userId) =>
+      locHopLe(userById(userId)?['native_lang'] as String?);
+
+  /// Khoá cache bản dịch — PHẢI gồm cả ngôn ngữ đích.
+  ///
+  /// Thiếu ngôn ngữ trong khoá thì bản dịch tiếng Miến sẽ được tái dùng cho
+  /// người dùng tiếng Indonesia.
+  String khoaCacheDich(String sourceHash, String locale) =>
+      '$sourceHash::$locale';
 
   /// Video đủ điều kiện xếp hàng dịch, GẦN XONG đứng trước.
   ///
@@ -3789,12 +3832,16 @@ class Db {
     required String level,
     required String youtubeId,
     int? ownerUserId,
+    /// Ngôn ngữ đích cho video RIÊNG — CHỐT tại lúc tạo, xem `requested_locale`.
+    String? requestedLocale,
     bool official = false,
     String? ytTitle,
     String? ytChannel,
   }) {
     _db.execute(
-      'INSERT INTO videos (title, channel, level, color, youtube_id, duration_ms, owner_user_id, is_official, yt_title, yt_channel) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO videos (title, channel, level, color, youtube_id, '
+      'duration_ms, owner_user_id, is_official, yt_title, yt_channel, '
+      'requested_locale) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       [
         title,
         channel,
@@ -3805,7 +3852,8 @@ class Db {
         ownerUserId,
         official ? 1 : 0,
         ytTitle,
-        ytChannel
+        ytChannel,
+        requestedLocale,
       ],
     );
     final vid = _db.lastInsertRowId;
