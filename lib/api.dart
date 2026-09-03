@@ -961,6 +961,58 @@ const String _dictSep = '\u0001';
 /// khoản admin đã tồn tại sẵn trong DB — đường social chỉ GẮN THÊM cách đăng
 /// nhập, không bao giờ TẠO MỚI tài khoản mang email admin (tạo mới chỉ qua
 /// /auth/register có XSGO_ADMIN_BOOTSTRAP). Email khác admin: không chặn.
+/// Vì sao một lượt gọi bị coi là chưa đăng nhập.
+///
+/// Ba tình huống này rất khác nhau với người dùng, mà bản cũ gộp hết thành
+/// một câu "phiên đã hết hạn": chưa đăng nhập bao giờ, token hỏng/hết hạn, và
+/// "vừa có người đăng nhập ở thiết bị khác". Câu thứ ba mà nói thành "hết
+/// hạn" thì người dùng tưởng app hỏng — và nếu thật sự có người khác vào được
+/// tài khoản, họ mất luôn dấu hiệu duy nhất.
+enum LyDoPhien {
+  chuaDangNhap('LOGIN_REQUIRED'),
+  tokenHong('SESSION_INVALID'),
+  thietBiKhac('DEVICE_REPLACED');
+
+  const LyDoPhien(this.ma);
+
+  /// Mã gửi cho app. ỔN ĐỊNH: app map mã sang câu đã dịch, đổi mã là làm bản
+  /// app cũ hiện chữ lạ.
+  final String ma;
+}
+
+/// Phân loại lý do. [phien] = null nghĩa là không đọc nổi token.
+///
+/// Tách khỏi `authUserId` có chủ ý: hàm kia trả `int?` và được gọi ở khắp
+/// nơi, đổi chữ ký của nó để mang thêm lý do là sửa hàng trăm chỗ cho một
+/// việc chỉ cần biết ở đúng lúc trả 401.
+LyDoPhien? lyDoPhienHong(
+    String? header, ({int verToken, int verHienTai})? phien) {
+  if (header == null || !header.startsWith('Bearer ')) {
+    return LyDoPhien.chuaDangNhap;
+  }
+  if (phien == null) return LyDoPhien.tokenHong;
+  if (phien.verToken < phien.verHienTai) return LyDoPhien.thietBiKhac;
+  return null;
+}
+
+/// Mã lý do cho MỘT yêu cầu cụ thể — dùng ở middleware gắn vào phản hồi 401.
+///
+/// Ở cấp cao (không phải phương thức của router) để `bin/server.dart` gọi được
+/// mà không phải dựng router.
+String maLyDoPhien(Db db, Request req) {
+  final h = req.headers['authorization'];
+  if (h == null || !h.startsWith('Bearer ')) return LyDoPhien.chuaDangNhap.ma;
+  final claims = verifyJwt(h.substring(7));
+  final uid = claims?['sub'] as int?;
+  if (uid == null || db.userById(uid) == null) return LyDoPhien.tokenHong.ma;
+  return (lyDoPhienHong(h, (
+            verToken: (claims!['ver'] as int?) ?? 0,
+            verHienTai: db.tokenVersion(uid),
+          )) ??
+          LyDoPhien.tokenHong)
+      .ma;
+}
+
 bool blockAdminSocial({
   required String? email,
   required bool emailVerified,

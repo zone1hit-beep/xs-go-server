@@ -89,6 +89,29 @@ Middleware _gzip() => (Handler inner) => (Request req) async {
     };
 
 /// Bắt lỗi để không lộ stack trace và trả JSON gọn: JSON hỏng → 400, còn lại 500.
+/// Gắn LÝ DO vào mọi phản hồi 401.
+///
+/// Các route trả 401 rải rác khắp nơi bằng `bad('Cần đăng nhập', code: 401)`,
+/// nên thay vì sửa hàng trăm chỗ, làm một lần ở đây: nếu phản hồi là 401 và
+/// đây là lượt gọi CÓ token, bổ sung `reason` để app nói đúng chuyện gì xảy
+/// ra — "có người đăng nhập ở thiết bị khác" khác hẳn "hết hạn".
+///
+/// Chỉ THÊM một trường; thân JSON cũ giữ nguyên nên app cũ không vỡ.
+Middleware _lyDoPhien(Db db) => (Handler inner) => (Request req) async {
+      final res = await inner(req);
+      if (res.statusCode != 401) return res;
+      final than = await res.readAsString();
+      Map<String, dynamic> m;
+      try {
+        final d = jsonDecode(than);
+        m = d is Map<String, dynamic> ? d : {'error': than};
+      } catch (_) {
+        m = {'error': than};
+      }
+      if (m['reason'] == null) m['reason'] = maLyDoPhien(db, req);
+      return res.change(body: jsonEncode(m));
+    };
+
 Middleware _jsonErrors() => (Handler inner) => (Request req) async {
       const h = {'content-type': 'application/json; charset=utf-8'};
       try {
@@ -144,6 +167,7 @@ Future<void> main(List<String> args) async {
       .addMiddleware(_cors())
       .addMiddleware(_gzip()) // nén NGOÀI cùng (sau cache) — cache giữ bản thô
       .addMiddleware(_jsonErrors())
+      .addMiddleware(_lyDoPhien(db))
       .addMiddleware(logRequests())
       .addMiddleware(_publicCache())
       .addHandler(buildRouter(db, ai, asr, appleVerifier: appleVerifier).call);

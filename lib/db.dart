@@ -492,6 +492,34 @@ class Db {
     // này — chúng chưa từng qua bộ kiểm tất định nào.
     _safeAddColumn(
         'sentences', 'validated_json', "TEXT NOT NULL DEFAULT '{}'");
+    // MỘT tài khoản giữ NHIỀU danh tính đăng nhập.
+    //
+    // Trước đây danh tính nằm ở hai cột `users.provider/provider_id`, tức mỗi
+    // tài khoản chỉ giữ được MỘT. Gắn nhà cung cấp thứ hai là ghi đè cái thứ
+    // nhất, và lần sau cái thứ nhất đẻ ra tài khoản trùng — bỏ lại tiến độ, từ
+    // đã lưu, video riêng và quyền đã mua.
+    //
+    // Thuần THÊM: hai cột cũ giữ nguyên và vẫn được đọc làm đường lùi, nên
+    // người dùng đã đăng nhập trước bản này không phải làm gì cả.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS user_identities (
+        provider TEXT NOT NULL,
+        provider_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (provider, provider_id)
+      );
+    ''');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_user_identities_user '
+        'ON user_identities(user_id)');
+    // Chép danh tính CŨ sang bảng mới một lần. `INSERT OR IGNORE` nên chạy lại
+    // là vô hại, và không đụng gì tới hàng đã có.
+    _db.execute(
+        'INSERT OR IGNORE INTO user_identities '
+        '(provider, provider_id, user_id, created_at) '
+        "SELECT provider, provider_id, id, COALESCE(created_at, 0) FROM users "
+        "WHERE COALESCE(provider,'') <> '' AND COALESCE(provider_id,'') <> ''");
+
     // Ô (câu × tiếng) có bản dịch nhưng TRƯỢT bộ kiểm tất định.
     //
     // Thuần thêm mới, và cố ý KHÔNG xoá bản dịch hỏng: video đã publish thì
@@ -1439,17 +1467,55 @@ class Db {
   /// provider+providerId, rồi theo email, nếu chưa có thì tạo mới. Trả về user.
   /// [emailVerified] = nhà cung cấp đã xác minh email. CHỈ khi đó mới gộp
   /// vào tài khoản email/mật khẩu trùng email (chống chiếm tài khoản).
+  /// Tài khoản gắn với một danh tính (provider + providerId), nếu có.
+  ///
+  /// Đọc bảng MỚI trước, rồi mới tới hai cột cũ trên `users`. Người dùng đã
+  /// đăng nhập social trước bản này có danh tính nằm ở cột cũ — không nhận ra
+  /// họ thì bản vá này tự tạo ra đúng thứ nó đi sửa.
+  int? userIdTheoDanhTinh(String provider, String providerId) {
+    final m = _db.select(
+        'SELECT user_id FROM user_identities WHERE provider = ? AND provider_id = ?',
+        [provider, providerId]);
+    if (m.isNotEmpty) return m.first['user_id'] as int;
+    final cu = _db.select(
+        'SELECT id FROM users WHERE provider = ? AND provider_id = ?',
+        [provider, providerId]);
+    return cu.isEmpty ? null : cu.first['id'] as int;
+  }
+
+  /// Gắn một danh tính vào tài khoản. Gắn lại cùng danh tính là không-làm-gì.
+  void ganDanhTinh(int userId, String provider, String providerId) {
+    _db.execute(
+        'INSERT OR IGNORE INTO user_identities '
+        '(provider, provider_id, user_id, created_at) VALUES (?,?,?,?)',
+        [provider, providerId, userId, DateTime.now().millisecondsSinceEpoch]);
+  }
+
+  /// CHỈ dùng trong test: xoá bảng danh tính để kiểm đường lùi về cột cũ.
+  void xoaBangDanhTinhChoTest() =>
+      _db.execute('DELETE FROM user_identities');
+
+  /// Nhận diện / tạo tài khoản từ một lượt đăng nhập social.
+  ///
+  /// Bản cũ làm `UPDATE users SET provider=?, provider_id=?` khi gộp theo
+  /// email — tức là gắn nhà cung cấp thứ hai sẽ GỠ MẤT cái thứ nhất. Người
+  /// dùng đăng nhập Apple hôm nay, Google ngày mai, Apple ngày kia: lần thứ ba
+  /// không khớp gì nữa nên tạo TÀI KHOẢN MỚI, bỏ lại toàn bộ tiến độ, từ đã
+  /// lưu, video riêng và QUYỀN ĐÃ MUA ở tài khoản cũ. Mất quyền đã mua là loại
+  /// lỗi người dùng không tự sửa được và cũng không tha thứ.
+  ///
+  /// Nay một tài khoản giữ được NHIỀU danh tính cùng lúc.
   Map<String, dynamic> upsertSocial({
     required String provider,
     required String providerId,
     String? email,
     bool emailVerified = false,
   }) {
-    final byProvider = _db.select(
-        'SELECT * FROM users WHERE provider = ? AND provider_id = ?',
-        [provider, providerId]);
-    if (byProvider.isNotEmpty)
-      return Map<String, dynamic>.from(byProvider.first);
+    final daCo = userIdTheoDanhTinh(provider, providerId);
+    if (daCo != null) {
+      ganDanhTinh(daCo, provider, providerId); // chép dữ liệu cũ sang bảng mới
+      return userById(daCo)!;
+    }
 
     // CHỈ tin email khi nhà cung cấp KHẲNG ĐỊNH đã xác minh. Không xác minh →
     // coi như không có email: vừa không gộp tài khoản, vừa KHÔNG ghi email đó
@@ -1463,10 +1529,16 @@ class Db {
         if ((existing['disabled'] as int? ?? 0) == 1) {
           return Map<String, dynamic>.from(existing);
         }
-        _db.execute(
-            'UPDATE users SET provider = ?, provider_id = ? WHERE id = ?',
-            [provider, providerId, existing['id']]);
-        return userById(existing['id'] as int)!;
+        // GẮN THÊM, không thay thế. Hai cột cũ trên `users` chỉ điền khi
+        // còn trống, để dữ liệu cũ của người dùng khác không bị đè.
+        final uid = existing['id'] as int;
+        ganDanhTinh(uid, provider, providerId);
+        if (((existing['provider'] as String?) ?? '').isEmpty) {
+          _db.execute(
+              'UPDATE users SET provider = ?, provider_id = ? WHERE id = ?',
+              [provider, providerId, uid]);
+        }
+        return userById(uid)!;
       }
     }
 
@@ -1486,6 +1558,7 @@ class Db {
     final id = _db.lastInsertRowId;
     _db.execute(
         'INSERT INTO progress (user_id, goal_words) VALUES (?, 10)', [id]);
+    ganDanhTinh(id, provider, providerId);
     return userById(id)!;
   }
 
