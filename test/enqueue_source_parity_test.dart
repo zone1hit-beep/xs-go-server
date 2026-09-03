@@ -1,0 +1,136 @@
+// BỘ XẾP LỊCH và CỬA /source phải đếm CÙNG MỘT THỨ.
+//
+// Sự cố production 2/9: `videoCanDich` (SQL) đếm mọi câu thiếu bản dịch, còn
+// `/source` (Dart) chỉ phát câu CÓ CHỮ NHẬT (`coChuDeDich`). Chênh nhau là
+// những câu như `Ok！`, `Thankyousomuchforwatching` — không có gì để dịch.
+//
+// Hậu quả: video ĐÃ DỊCH XONG bị xếp hàng lại mỗi 5 phút, và vì bộ xếp lịch sắp
+// GẦN-XONG-TRƯỚC với trần 20 việc/vòng, chúng chặn chỗ của video thật sự cần
+// dịch. Đo được: 160 video đứng im trong khi worker quay vòng vô ích.
+//
+// Cùng loại lỗi với vụ furigana (5 chỗ tự trả lời "đã có ruby chưa"), nên test
+// này canh đúng một bất biến: HAI BÊN PHẢI RA CÙNG CON SỐ.
+import 'dart:convert';
+
+import 'package:shelf/shelf.dart';
+import 'package:test/test.dart';
+import 'package:xs_go_server/db.dart';
+import 'package:xs_go_server/job_queue.dart';
+
+void main() {
+  late Db db;
+  late Handler worker;
+
+  setUp(() {
+    db = Db.open(':memory:');
+    worker = buildWorkerJobRouter(db,
+        guard: (_) => null, translationIntakeEnabled: () => true).call;
+  });
+  tearDown(() => db.dispose());
+
+  var n = 0;
+  int videoVoi(List<String> cauJp, {required bool dichHet}) {
+    final v = db.createVideo(
+        title: 'v', channel: 'c', level: 'N5',
+        youtubeId: 'yt${n++}', official: true);
+    db.replaceVideoSentences(v, [
+      for (var i = 0; i < cauJp.length; i++)
+        {
+          'ord': i, 'startMs': i * 1000, 'endMs': i * 1000 + 900,
+          'textJp': cauJp[i],
+          'tokens': const <Map<String, dynamic>>[],
+          'words': const <Map<String, dynamic>>[],
+          'translations': const <String, String>{},
+        }
+    ]);
+    if (dichHet) {
+      for (final s in db.sentences(v)) {
+        // Dịch ĐÚNG những câu có chữ Nhật — y như worker ngoài đời làm.
+        if (!Db.coChuDeDich(s['text_jp'] as String)) continue;
+        // Đủ CẢ BẢY: cửa `/source` phát theo `kNgonNguChoPhep` (7), còn bộ xếp
+        // lịch đếm theo `kTiengDangBat` (4). Xem test "bảy tiếng vs bốn tiếng"
+        // ở cuối tệp — đó là chỗ lệch THỨ HAI, ghi lại chứ không giấu.
+        for (final l in const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']) {
+          db.cacheTranslation(s['id'] as int, l, '$l-dịch');
+        }
+      }
+    }
+    return v;
+  }
+
+  /// Số câu cửa /source THẬT SỰ phát ra cho video này.
+  Future<int> soCauSourcePhat(int vid) async {
+    final jid = db.enqueueVideoJob(vid);
+    db.claimVideoJob(worker: 'w1', leaseSeconds: 900);
+    final r = await Future.sync(() => worker(Request(
+        'GET', Uri.parse('http://x/video-jobs/$jid/source?workerId=w1'))));
+    expect(r.statusCode, 200);
+    final b = jsonDecode(await r.readAsString()) as Map<String, dynamic>;
+    return (b['sentences'] as List).length;
+  }
+
+  test('video đã dịch hết câu tiếng Nhật KHÔNG được xếp hàng lại', () {
+    final v = videoVoi(
+        ['日本語です。', 'Ok！', 'Thankyousomuchforwatching', 'こんにちは。'],
+        dichHet: true);
+    // `Ok！` và `Thankyousomuchforwatching` KHÔNG có bản dịch — và không cần.
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)),
+        reason: 'bộ xếp lịch không được coi câu không-có-chữ-Nhật là việc');
+  });
+
+  test('bộ xếp lịch và /source ra CÙNG kết luận: hết việc', () async {
+    final v = videoVoi(['日本語です。', 'Ok！', 'HowHaveYouBeenjaan'],
+        dichHet: true);
+    expect(await soCauSourcePhat(v), 0, reason: '/source: hết việc');
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)),
+        reason: 'bộ xếp lịch phải nói y hệt');
+  });
+
+  test('video CÒN THIẾU thật thì CẢ HAI bên đều thấy', () async {
+    final v = videoVoi(['日本語です。', '会議に出席します。', 'Ok！'],
+        dichHet: false);
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), contains(v));
+    expect(await soCauSourcePhat(v), 2,
+        reason: 'đúng 2 câu có chữ Nhật; `Ok！` không tính');
+  });
+
+  test('video CHỈ có câu không-phải-tiếng-Nhật thì không phải việc của ai',
+      () async {
+    final v = videoVoi(['Ok！', 'Thankyou'], dichHet: false);
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)));
+    expect(await soCauSourcePhat(v), 0);
+  });
+
+  test('GHI NHẬN chỗ lệch THỨ HAI: /source phát 7 tiếng, bộ xếp lịch đếm 4',
+      () async {
+    // si/bn/fil đã TẮT HOÀN TOÀN theo lệnh sếp (§83), nhưng `/source` vẫn phát
+    // câu chỉ còn thiếu ba tiếng đó — worker lọc bỏ, rồi đếm chúng là "câu kẹt".
+    // Đo được trên production: video 301 báo "553 câu kẹt" trong khi bốn tiếng
+    // đang bật đã dịch xong hoàn toàn.
+    //
+    // KHÔNG phải lỗi dữ liệu: không ô nào bị ghi sai. Là CÔNG ĐỔ SÔNG — worker
+    // xin việc, nhận về thứ nó không được phép làm. Ghi lại đây để lần sau
+    // không ai tưởng "câu kẹt" nghĩa là hỏng.
+    final v = videoVoi(['日本語です。'], dichHet: false);
+    for (final s in db.sentences(v)) {
+      for (final l in Db.kTiengDangBat) {
+        db.cacheTranslation(s['id'] as int, l, '$l-dịch');
+      }
+    }
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)),
+        reason: 'bốn tiếng đang bật đã đủ ⇒ bộ xếp lịch nói HẾT VIỆC');
+    expect(await soCauSourcePhat(v), 1,
+        reason: '/source vẫn phát vì si/bn/fil trống — công đổ sông, '
+            'không phải lỗi dữ liệu');
+  });
+
+  test('sắp GẦN-XONG-TRƯỚC không được để video rác chặn chỗ video thật', () {
+    // Video A: đã dịch xong, chỉ còn 2 câu rác ⇒ TRƯỚC bản vá nó đứng đầu hàng.
+    videoVoi(['日本語です。', 'Ok！', 'Bye'], dichHet: true);
+    // Video B: thiếu thật, rất nhiều.
+    final b = videoVoi([for (var i = 0; i < 30; i++) '会議$iに出席します。'],
+        dichHet: false);
+    final hang = db.videoCanDich(gioiHan: 5).map((r) => r['id']).toList();
+    expect(hang, contains(b), reason: 'video cần dịch thật phải vào được hàng');
+  });
+}

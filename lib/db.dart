@@ -2261,6 +2261,20 @@ class Db {
         'SELECT v.id, v.title, ($dk) thieu, COUNT(s.id) so_cau '
         'FROM videos v JOIN sentences s ON s.video_id = v.id '
         'WHERE s.text_jp <> ?1 '
+        // CÙNG ĐIỀU KIỆN với cửa `/source` (`Db.coChuDeDich`). Thiếu vế này,
+        // bộ xếp lịch đếm cả những câu KHÔNG CÓ CHỮ NHẬT — `Ok！`,
+        // `Thankyousomuchforwatching`, `HowHaveYouBeenjaan` — là "thiếu bản
+        // dịch", trong khi `/source` không bao giờ phát chúng ra.
+        //
+        // Hậu quả đo được trên production 2/9: video 429/362/356 đã dịch xong
+        // (93/93, 223/223, 226/226 đủ bốn tiếng) vẫn bị xếp hàng lại mỗi 5
+        // phút. Và vì sắp GẦN-XONG-TRƯỚC với trần 20 việc/vòng, mấy video "thiếu
+        // vài ô rác" đó luôn đứng đầu hàng, CHẶN CHỖ của video 247 đang cần
+        // ~5.580 ô. Đường dịch quay vòng vô ích, 160 video đứng im.
+        //
+        // Đây là cùng một loại lỗi với vụ furigana: HAI CHỖ TÍNH CÙNG MỘT THỨ
+        // THEO HAI CÁCH.
+        "  AND s.text_jp GLOB '$_globNhat' "
         '  AND NOT EXISTS (SELECT 1 FROM video_jobs j '
         "                  WHERE j.video_id = v.id AND j.status IN $_jobAlive) "
         'GROUP BY v.id HAVING thieu > 0 '
