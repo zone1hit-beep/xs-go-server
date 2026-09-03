@@ -8,6 +8,9 @@ import 'totp.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// Lớp truy cập SQLite. File DB mặc định `xs_go.db` cạnh binary.
+/// Kết cục một lượt nhập video riêng, xét theo thời lượng.
+enum QuyetDinhNhap { choChay, tuChoi, hoan }
+
 class Db {
   final Database _db;
   Db(this._db);
@@ -1912,6 +1915,39 @@ class Db {
     }
     if (them > 0) capNhatDoPhuFurigana(videoId);
     return them;
+  }
+
+  /// Trần thời lượng (giây) cho video riêng, theo quyền đã mua.
+  ///
+  /// Trần do MÁY CHỦ quyết. Không tin thời lượng máy khách khai: đây là tài
+  /// nguyên tính phí, và một con số client tự gửi thì sửa được bằng một dòng.
+  ///
+  /// BJT/Tokutei không mở quyền nhập video riêng — chúng bán nội dung khoá
+  /// học, không bán hạn mức xử lý.
+  static int tranThoiLuongGiay(Set<String> quyen) {
+    if (quyen.contains('all_access_lifetime')) return 7200;
+    if (quyen.contains('video_yearly')) return 3600;
+    if (quyen.contains('video_monthly')) return 1800;
+    return 0;
+  }
+
+  /// Cho chạy, từ chối, hay hoãn?
+  ///
+  /// YouTube oEmbed KHÔNG trả thời lượng, và đường lấy chính xác thì cần API
+  /// trả tiền — `PAID_ALLOWED=false`. Nên trần này không chặn được lúc THÊM;
+  /// nó chặn tại lúc thời lượng TRỞ NÊN BIẾT ĐƯỢC, khi máy phụ nạp nguồn về.
+  ///
+  /// Chưa biết thì HOÃN. Đoán "chắc ngắn" rồi cho chạy là cách một video bốn
+  /// tiếng lọt vào hàng đợi miễn phí; đoán "chắc dài" rồi từ chối là cắt oan
+  /// người đã trả tiền. Hoãn cho tới khi biết là câu trả lời duy nhất đúng.
+  static QuyetDinhNhap quyetDinhThoiLuong(Set<String> quyen,
+      {required int? giay, bool dangLive = false}) {
+    final tran = tranThoiLuongGiay(quyen);
+    if (tran <= 0) return QuyetDinhNhap.tuChoi;
+    // Đang phát trực tiếp thì không có điểm kết thúc để mà đo.
+    if (dangLive) return QuyetDinhNhap.tuChoi;
+    if (giay == null || giay <= 0) return QuyetDinhNhap.hoan;
+    return giay <= tran ? QuyetDinhNhap.choChay : QuyetDinhNhap.tuChoi;
   }
 
   /// Có được phép THAY phụ đề của video này bằng `incoming` không?
