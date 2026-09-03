@@ -88,6 +88,35 @@ void main() {
     expect(db.noiLaiCachLyMoCoi(), 0);
   });
 
+  test('AN TOÀN KHI CHẠY TỰ ĐỘNG: không đụng dòng đã có cha đúng', () {
+    // Sắp nối vào vòng tự chữa chạy mỗi 7 phút, nên phải chắc nó không lang
+    // thang sửa những dòng đang lành.
+    datCau(['a', 'b']);
+    final id = db.sentences(v).map((r) => r['id'] as int).toList();
+    db.batOCachLy(
+        sentenceId: id[0], locale: 'vi', videoId: v,
+        textSha: Db.bamBanDich('a'), reasons: ['THU'], validatorVersion: 'v1');
+    final truoc = db.oCachLyCua(id[0], 'vi');
+    expect(db.noiLaiCachLyMoCoi(), 0);
+    final sau = db.oCachLyCua(id[0], 'vi');
+    expect(sau!['sentence_id'], truoc!['sentence_id']);
+    expect(sau['text_sha'], truoc['text_sha']);
+    expect(sau['reasons'], truoc['reasons']);
+  });
+
+  test('KHÔNG đổi nội dung bản dịch, chỉ đổi con trỏ', () {
+    datCau(['xin chào']);
+    final cu = db.sentences(v).first['id'] as int;
+    db.batOCachLy(
+        sentenceId: cu, locale: 'vi', videoId: v,
+        textSha: Db.bamBanDich('xin chào'), reasons: ['THU'],
+        validatorVersion: 'v1');
+    datCau(['xin chào']);
+    db.noiLaiCachLyMoCoi();
+    expect(db.sentences(v).first['translations_json'], contains('xin chào'),
+        reason: 'phép vá không được chạm vào chữ của học viên');
+  });
+
   test('không có mồ côi thì không làm gì', () {
     datCau(['a']);
     expect(db.soCachLyMoCoi(), 0);

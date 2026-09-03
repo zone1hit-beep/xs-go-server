@@ -204,6 +204,16 @@ Future<void> main(List<String> args) async {
     // "cứ publish đi": mọi lý do trượt đều chặn, kể cả "không đo được".
     Timer.periodic(const Duration(minutes: 7), (_) {
       try {
+        // Nối lại dòng cách ly MỒ CÔI. Chỉ đổi CON TRỎ về câu mang đúng bản
+        // dịch ấy — không xoá dòng nào, không chạm vào chữ của học viên, và
+        // bỏ qua mọi trường hợp mơ hồ. Mồ côi sinh ra mỗi khi một video bị
+        // thay câu (xoá rồi chèn lại, cấp id mới), nên dọn một lần là không
+        // đủ: nó phải chạy đều như quét nhà.
+        final noi = db.noiLaiCachLyMoCoi();
+        if (noi > 0) {
+          stdout.writeln('QUARANTINE_RELINK {"noi":$noi,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
         final n = db.tuXuatBan(gioiHan: 5);
         if (n > 0) {
           stdout.writeln('AUTO_PUBLISH {"so":$n,'
