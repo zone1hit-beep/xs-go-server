@@ -425,14 +425,16 @@ def co_lo_cho_locale(lan_hong: int) -> int | None:
 
 
 def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
-                 ket_qua: str) -> str:
+                 ket_qua: str, thieu_sau: dict | None) -> str:
     """Gắn TIẾN ĐỘ THẬT vào câu kết quả, đo bằng /source chứ không bằng bộ đếm.
 
     `missing_before - missing_after` là con số duy nhất không nói dối được: nó
     đọc thẳng dữ liệu. Bộ đếm của worker và `written` của máy chủ đều có thể
     lệch — RAMP 1 đã chứng minh.
+
+    [thieu_sau] phải được đo TRƯỚC khi gọi `complete`: `/source` chỉ trả lời cho
+    chủ lease của một job đang chạy, nên đo sau đó thì lượt nào cũng hỏng.
     """
-    thieu_sau = dem_o_thieu(job_id, worker_id)
     if thieu_truoc is None or thieu_sau is None:
         return f'{ket_qua} · TIẾN ĐỘ THẬT: KHÔNG ĐO ĐƯỢC (đọc /source lỗi)'
     truoc_t, sau_t = sum(thieu_truoc.values()), sum(thieu_sau.values())
@@ -661,12 +663,17 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             # Het han muc mien phi KHONG phai hong viec - chi la hom nay het
             # luot. Dung /defer chu khong /fail: /fail an mot luot trong ba luot
             # thu, va ba lan cho han muc se giet mot video dai.
+            #
+            # Đo TRƯỚC khi defer: defer nhả lease, mà `/source` chỉ trả lời cho
+            # chủ lease của job đang chạy.
+            thieu_sau_q = dem_o_thieu(job_id, worker_id)
             _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                 'workerId': worker_id,
                 'maLoi': 'WAIT_FOR_FREE_QUOTA',
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
             return _bao_tien_do(job_id, worker_id, thieu_truoc,
-                                f'CHO_HAN_MUC ({tong_nop} ô ghi mới)')
+                                f'CHO_HAN_MUC ({tong_nop} ô ghi mới)',
+                                thieu_sau_q)
         if ma_dung:
             # Lỗi của NHÀ CUNG CẤP không phải lỗi của video. Một HTTP 400 ở
             # một lượt gọi không có lý do gì giết cả job — nhất là khi job đã
@@ -756,6 +763,18 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         _api(f'/worker/jobs/{job_id}/heartbeat', 'POST',
              {'workerId': worker_id, 'leaseSeconds': 1800, 'stage': 'translate'})
 
+    # ĐO TIẾN ĐỘ TRƯỚC KHI GỌI `complete`.
+    #
+    # `/source` chỉ trả lời cho CHỦ LEASE của một job ĐANG CHẠY. Gọi `complete`
+    # xong là mất cả hai điều kiện, nên phép đo sau đó luôn nhận 409 và
+    # `_bao_tien_do` in "KHÔNG ĐO ĐƯỢC (đọc /source lỗi)" — MỌI việc, MỌI lượt
+    # chạy. Thước đo tiến độ chưa bao giờ chạy được một lần nào.
+    #
+    # Đúng thứ §84 dặn: công cụ đo hỏng thì phải BÁO LỖI. Nó có báo — nhưng báo
+    # 100% số lượt, nên không ai đọc nữa, và một thông báo lúc nào cũng bật thì
+    # cũng vô dụng ngang không có.
+    thieu_sau = dem_o_thieu(job_id, worker_id)
+
     # Có chỗ kẹt hay không thì vẫn HỎI máy chủ: cổng hoàn thành là của máy chủ
     # (§23 giữ 4 tiếng vi/my/ne/id), không phải của worker. Worker tự đòi đủ cả
     # bảy tiếng mới dám gọi complete thì một video kẹt ở `si` sẽ không bao giờ
@@ -775,9 +794,11 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             'reason': f'chua du tieng bat buoc: {",".join(thieu)}'[:200]})
         return _bao_tien_do(job_id, worker_id, thieu_truoc,
                             f'CON_KET (thiếu tiếng bắt buộc: '
-                            f'{",".join(thieu) or than}, {len(ket)} câu kẹt)')
+                            f'{",".join(thieu) or than}, {len(ket)} câu kẹt)',
+                            thieu_sau)
     return _bao_tien_do(job_id, worker_id, thieu_truoc,
-                        f'XONG (loại {tong_truot}, {len(ket)} câu kẹt)')
+                        f'XONG (loại {tong_truot}, {len(ket)} câu kẹt)',
+                        thieu_sau)
 
 
 def main() -> int:

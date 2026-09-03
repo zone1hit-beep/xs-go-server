@@ -158,5 +158,37 @@ _src_g = __import__('inspect').getsource(w._goi_mot_nha)
 kt('nhanh chia lo nam TRUOC nhanh bao het han muc',
    _src_g.index('chia_vua_tran') < _src_g.index("return {}, 'HET_QUOTA'"))
 
+
+# ============================================================================
+# THƯỚC ĐO TIẾN ĐỘ phải ĐO ĐƯỢC — không được lượt nào cũng "KHÔNG ĐO ĐƯỢC".
+#
+# Sự cố 2/9: worker gọi `/complete` TRƯỚC rồi mới đọc `/source` để đo. Nhưng
+# `/source` chỉ trả lời cho CHỦ LEASE của một job ĐANG CHẠY — complete xong là
+# mất cả hai điều kiện. Kết quả: MỌI việc, MỌI lượt chạy đều in "TIẾN ĐỘ THẬT:
+# KHÔNG ĐO ĐƯỢC (đọc /source lỗi)". Thước đo chưa bao giờ chạy được lần nào.
+#
+# Một cảnh báo lúc nào cũng bật thì vô dụng ngang không có.
+# ============================================================================
+print()
+print('tiến độ đo được thì phải NÓI RA con số')
+_r = w._bao_tien_do(1, 'w1', {'vi': 10, 'my': 10}, 'XONG', {'vi': 2, 'my': 0})
+kt('in mức giảm thật', 'giảm 18 ô' in _r, _r)
+kt('in cả trạng thái cuối', "{'vi': 2, 'my': 0}" in _r, _r)
+
+_r0 = w._bao_tien_do(1, 'w1', {'vi': 5}, 'XONG', {'vi': 5})
+kt('không tiến thì nói giảm 0, KHÔNG im lặng', 'giảm 0 ô' in _r0, _r0)
+
+_rx = w._bao_tien_do(1, 'w1', {'vi': 5}, 'XONG', None)
+kt('đo hỏng thật thì vẫn BÁO LỖI', 'KHÔNG ĐO ĐƯỢC' in _rx, _rx)
+
+# Bất biến quan trọng nhất: phép đo nằm TRƯỚC lượt nhả lease.
+_src_w = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           'translate_worker.py'), encoding='utf-8').read()
+kt('`_bao_tien_do` KHÔNG tự đọc /source nữa (nhận số đã đo)',
+   'thieu_sau = dem_o_thieu' not in _src_w.split('def _bao_tien_do')[1].split('def ')[0])
+_i_do = _src_w.index('thieu_sau = dem_o_thieu(job_id, worker_id)')
+_i_xong = _src_w.index("/complete', 'POST'")
+kt('đo TRƯỚC khi gọi /complete', _i_do < _i_xong, f'{_i_do} vs {_i_xong}')
+
 print(f'\n  {"tất cả test ĐẠT" if not so_loi else str(so_loi) + " test TRƯỢT"}\n')
 raise SystemExit(1 if so_loi else 0)
