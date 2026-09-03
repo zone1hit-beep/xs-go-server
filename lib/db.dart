@@ -5316,6 +5316,17 @@ class Db {
   /// Dùng một lần: token đã tiêu thì lần sau trượt, kể cả còn hạn. Và đổi mật
   /// khẩu xong thì THU HỒI mọi phiên — nếu ai đó đã vào được bằng mật khẩu cũ,
   /// việc đổi mật khẩu phải đá họ ra, không thì đặt lại chẳng để làm gì.
+  /// CHỈ dùng trong test: token TRẦN có nằm trong bảng không?
+  ///
+  /// Lưu token trần nghĩa là ai đọc được bản sao DB thì đổi được mật khẩu mọi
+  /// tài khoản đang có token sống. Test canh điều đó, vì nó là loại lỗi không
+  /// ai nhìn thấy cho tới lúc đã muộn.
+  bool coTokenTranTrongDbChoTest(String token) =>
+      (_db.select(
+                  'SELECT COUNT(*) n FROM password_resets WHERE token_hash = ?',
+                  [token]).first['n'] as int) >
+          0;
+
   int? consumePasswordReset(String token, String newPasswordHash) {
     final h = hashRecoveryCode(token);
     final r = _db.select(
