@@ -1805,6 +1805,34 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
   // Thêm video từ YouTube (cần đăng nhập). Nhận URL hoặc ID 11 ký tự.
   // Phụ đề: tạo 1 câu placeholder — ASR tự tạo phụ đề là tính năng sau (mục 5/6 PROJECT.md).
+  // Trạng thái video RIÊNG của chính người hỏi — cho thẻ "Video của tôi".
+  //
+  // Thẻ cũ chỉ có ảnh bìa + tiêu đề + cấp độ, nên học viên thêm video xong
+  // nhìn vào không biết đang lấy phụ đề, đang dịch, hay đang chờ hạn mức miễn
+  // phí. Một thẻ im lặng làm mọi lần chờ đều trông giống hỏng.
+  //
+  // Cửa RIÊNG, không nhét vào `GET /videos`: danh sách video được gọi ở mọi
+  // lần mở màn hình và phải nhẹ, còn phép dựng trạng thái phải quét câu.
+  //
+  // Chỉ trả video của CHÍNH người gọi. Lọc nằm trong câu truy vấn
+  // (`opsVideos(chuSoHuu:)`), không lọc sau khi đã đọc ra.
+  r.get('/videos/mine/status', (Request req) {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    final ds = db.opsVideos(chuSoHuu: uid).map((v) => {
+          'id': v['id'],
+          'nhom': v['nhom'],
+          'nguon': v['nguon'],
+          'lyDoNgan': v['lyDoNgan'],
+          'cauThat': v['cauThat'],
+          'cauCanDich': v['cauCanDich'],
+          'oDaDich': v['oDaDich'],
+          'congXuatBan': v['congXuatBan'],
+          'publishedAt': v['publishedAt'],
+        });
+    return ok({'videos': ds.toList()});
+  });
+
   r.post('/videos', (Request req) async {
     final uid = authUserId(req);
     if (uid == null) return bad('Cần đăng nhập', code: 401);

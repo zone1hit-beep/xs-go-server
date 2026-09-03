@@ -2533,8 +2533,21 @@ class Db {
   ///
   /// MỘT truy vấn gộp cho mọi video, không lặp từng cái: 500 video mà mỗi
   /// video một truy vấn thì Admin mở trên iPhone sẽ đứng.
-  List<Map<String, dynamic>> opsVideos({String? q, int? gioiHan, int? boQua}) {
-    final dk = <String>['v.is_official = 1'];
+  /// [chuSoHuu] khác null ⇒ trả video RIÊNG của đúng người đó thay vì video
+  /// chính thức. Dùng cho thẻ "Video của tôi": học viên phải thấy mình đang
+  /// chờ gì, và trạng thái ấy suy từ DỮ LIỆU chứ không từ nhãn `videos.status`
+  /// — chính nhãn ấy từng nói dối 119 video là đã xong.
+  ///
+  /// Lọc theo chủ nằm NGAY TRONG câu truy vấn, không lọc sau: lọc sau là chỗ
+  /// dữ liệu người khác đã kịp đi qua bộ nhớ rồi mới bị bỏ.
+  List<Map<String, dynamic>> opsVideos(
+      {String? q, int? gioiHan, int? boQua, int? chuSoHuu}) {
+    final dk = <String>[
+      if (chuSoHuu == null)
+        'v.is_official = 1'
+      else
+        'v.owner_user_id = ${chuSoHuu.toInt()}'
+    ];
     final args = <Object?>[kSubPlaceholder];
     if (q != null && q.trim().isNotEmpty) {
       final t = q.trim();
