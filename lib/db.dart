@@ -262,6 +262,15 @@ class Db {
     // Không hỏi lại hồ sơ ở từng chặng: người dùng đổi ngôn ngữ giữa chừng thì
     // video sẽ nửa tiếng này nửa tiếng kia. Đổi hồ sơ lúc 09:05 không được làm
     // hỏng việc tạo lúc 09:01.
+    // Metadata video cho Admin. Thuần THÊM, mặc định rỗng — video cũ không
+    // đổi gì, và mọi màn hình cũ vẫn chạy y như trước.
+    _safeAddColumn('videos', 'description', "TEXT NOT NULL DEFAULT ''");
+    _safeAddColumn('videos', 'category', "TEXT NOT NULL DEFAULT ''");
+    _safeAddColumn('videos', 'topic', "TEXT NOT NULL DEFAULT ''");
+    _safeAddColumn('videos', 'tags', "TEXT NOT NULL DEFAULT ''");
+    _safeAddColumn('videos', 'is_featured', 'INTEGER NOT NULL DEFAULT 0');
+    _safeAddColumn('videos', 'is_anime', 'INTEGER NOT NULL DEFAULT 0');
+    _safeAddColumn('videos', 'is_discovery', 'INTEGER NOT NULL DEFAULT 0');
     _safeAddColumn('videos', 'requested_locale', 'TEXT');
     _safeAddColumn('videos', 'admin_pinned', 'INTEGER NOT NULL DEFAULT 0');
     _safeAddColumn('videos', 'admin_pin_order', 'INTEGER');
@@ -2653,6 +2662,40 @@ class Db {
       _db.execute('UPDATE sentences SET tokens_json = ? WHERE id = ?',
           [jsonEncode(tokens), sentenceId]);
 
+  /// Bật/tắt xuất bản. Gỡ publish đưa video ra khỏi MỌI mục công khai ngay.
+  void datXuatBan(int videoId, bool xuatBan) => _db.execute(
+      xuatBan
+          ? 'UPDATE videos SET published_at = COALESCE(published_at, ?) WHERE id = ?'
+          : 'UPDATE videos SET published_at = NULL WHERE id = ?',
+      xuatBan ? [_now(), videoId] : [videoId]);
+
+  /// Cờ mục Trang chủ. Mỗi cờ ĐỘC LẬP — đặt cờ này không được xoá cờ kia.
+  ///
+  /// Video RIÊNG của học viên KHÔNG bao giờ nhận cờ nào: đưa nó lên trang chủ
+  /// là rò dữ liệu của người khác, và một lượt bấm nhầm ở Admin không được
+  /// làm nổi chuyện đó.
+  void datMucTrangChu(int videoId,
+      {bool? featured, bool? anime, bool? discovery}) {
+    final sets = <String>[];
+    final args = <Object?>[];
+    for (final e in {
+      'is_featured': featured,
+      'is_anime': anime,
+      'is_discovery': discovery,
+    }.entries) {
+      if (e.value != null) {
+        sets.add('${e.key} = ?');
+        args.add(e.value! ? 1 : 0);
+      }
+    }
+    if (sets.isEmpty) return;
+    args.add(videoId);
+    _db.execute(
+        'UPDATE videos SET ${sets.join(', ')} '
+        'WHERE id = ? AND is_official = 1 AND owner_user_id IS NULL',
+        args);
+  }
+
   /// Đặt mốc xuất bản — dùng trong test và công cụ.
   void danhDauDaXuatBan(int videoId) => _db.execute(
       'UPDATE videos SET published_at = COALESCE(published_at, ?) WHERE id = ?',
@@ -4273,14 +4316,38 @@ class Db {
   }
 
   /// Admin sửa video: đổi tiêu đề/kênh/level, gắn/bỏ cờ official, ẩn/hiện.
+  /// Cấp độ hợp lệ. Giá trị lạ bị BỎ QUA (giữ nguyên giá trị cũ) thay vì ghi
+  /// vào — một cấp độ rác làm video biến mất khỏi mọi bộ lọc.
+  static const kCapDo = {'N5', 'N4', 'N3', 'N2', 'N1'};
+
+  /// Sửa metadata video. Trường KHÔNG gửi thì GIỮ NGUYÊN.
+  ///
+  /// Đó là điểm quan trọng nhất ở đây: một màn hình sửa tiêu đề gửi thiếu mô
+  /// tả không được xoá mô tả. Muốn đặt về rỗng thì gửi chuỗi rỗng — cố ý, chứ
+  /// không phải do quên.
   void adminUpdateVideo(int id,
       {String? title,
       String? channel,
       String? level,
+      String? description,
+      String? category,
+      String? topic,
+      String? tags,
       bool? official,
       bool? hidden}) {
     final sets = <String>[];
     final args = <Object?>[];
+    for (final e in {
+      'description': description,
+      'category': category,
+      'topic': topic,
+      'tags': tags,
+    }.entries) {
+      if (e.value != null) {
+        sets.add('${e.key} = ?');
+        args.add(e.value);
+      }
+    }
     if (title != null) {
       sets.add('title = ?');
       args.add(title);
@@ -4289,7 +4356,7 @@ class Db {
       sets.add('channel = ?');
       args.add(channel);
     }
-    if (level != null) {
+    if (level != null && kCapDo.contains(level)) {
       sets.add('level = ?');
       args.add(level);
     }

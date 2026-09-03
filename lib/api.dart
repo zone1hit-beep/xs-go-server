@@ -3351,8 +3351,23 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         title: b['title'] as String?,
         channel: b['channel'] as String?,
         level: b['level'] as String?,
+        description: b['description'] as String?,
+        category: b['category'] as String?,
+        topic: b['topic'] as String?,
+        tags: b['tags'] as String?,
         official: b['official'] as bool?,
         hidden: b['hidden'] as bool?);
+    // Cờ mục Trang chủ đi qua hàm RIÊNG vì nó có luật riêng: video của học
+    // viên không bao giờ nhận cờ nào, dù Admin bấm nhầm.
+    if (b['featured'] != null || b['anime'] != null || b['discovery'] != null) {
+      db.datMucTrangChu(vid,
+          featured: b['featured'] as bool?,
+          anime: b['anime'] as bool?,
+          discovery: b['discovery'] as bool?);
+    }
+    if (b['published'] is bool) {
+      db.datXuatBan(vid, b['published'] as bool);
+    }
     return ok(videoJson(db.video(vid)!));
   });
 
