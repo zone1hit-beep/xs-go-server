@@ -2484,6 +2484,37 @@ class Db {
       if (n >= gioiHan) break;
       final vid = j['video_id'] as int;
       final r = congXuatBan(vid);
+      // "Đã publish rồi" KHÔNG phải hỏng — nó nghĩa là job này THỪA.
+      //
+      // Đo trên production 3/9: 13 video đang phục vụ học viên bị ghi
+      // `needs_attention` với lý do "Cổng xuất bản chưa đạt: DA_PUBLISH", vì
+      // mỗi video có hai job và mã cũ coi MỌI lý do trượt là hỏng. Gắn nhãn
+      // hỏng lên một video đang chạy tốt là đúng loại nhãn nói dối mà cả dự án
+      // này đi sửa.
+      //
+      // Cho job thừa rời hàng (nếu không nó chặn chỗ mãi mãi) và KHÔNG đụng
+      // tới trạng thái video.
+      if (!r.ok && r.thieu.length == 1 && r.thieu.first == 'DA_PUBLISH') {
+        _db.execute(
+            "UPDATE video_jobs SET status = 'PUBLISHED', updated_at = ? "
+            'WHERE id = ?',
+            [_now(), j['id']]);
+        // Gỡ luôn nhãn SAI mà bản cũ đã lỡ ghi. Sửa mã để không ghi thêm là
+        // chưa đủ: nhãn đã ghi vẫn nói dối cho tới khi có người gỡ, và không
+        // ai đi gỡ tay 13 cái. Chỉ gỡ khi DA_PUBLISH là lý do DUY NHẤT —
+        // video hỏng thật vẫn phải mang nhãn hỏng.
+        final v = video(vid);
+        final ly = (v?['error_reason'] as String?) ?? '';
+        if (v?['status'] == 'needs_attention' &&
+            ly.contains('DA_PUBLISH') &&
+            !ly.contains('THIEU') &&
+            !ly.contains('CHEP_NGUYEN') &&
+            !ly.contains('MOC_THOI_GIAN') &&
+            !ly.contains('VIEC_HONG')) {
+          updateVideoStatus(vid, status: 'completed', errorReason: '');
+        }
+        continue;
+      }
       if (!r.ok) {
         updateVideoStatus(vid,
             status: 'needs_attention',
@@ -2927,6 +2958,67 @@ class Db {
           '           WHERE sentence_id = ?1 AND locale = ?2), 0), ?)',
           [sentenceId, locale, videoId, textSha, reasons.join(' · '),
            validatorVersion, _now()]);
+
+  int tongCachLy() =>
+      _db.select('SELECT COUNT(*) n FROM translation_qa_quarantine')
+          .first['n'] as int;
+
+  int soCachLyMoCoi() => _db.select(
+      'SELECT COUNT(*) n FROM translation_qa_quarantine q '
+      'WHERE NOT EXISTS (SELECT 1 FROM sentences s WHERE s.id = q.sentence_id)'
+      ).first['n'] as int;
+
+  Map<String, dynamic>? oCachLyCua(int sentenceId, String locale) {
+    final r = _db.select(
+        'SELECT * FROM translation_qa_quarantine '
+        'WHERE sentence_id = ? AND locale = ?', [sentenceId, locale]);
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  /// Nối lại những dòng cách ly MỒ CÔI. Trả về số dòng đã nối.
+  ///
+  /// Ngày 30/8/2026, trong đúng ba phút, một lượt thay câu hàng loạt (xoá rồi
+  /// chèn lại, cấp id mới) làm 856 dòng `translation_qa_quarantine` trỏ vào
+  /// `sentence_id` không còn tồn tại. Chúng không bao giờ được xử lý lại và
+  /// làm phồng số đếm cách ly lên 40%.
+  ///
+  /// Soi ra: 814/856 nối lại được CHẮC CHẮN qua `text_sha` (băm BẢN DỊCH)
+  /// trong cùng video, 42 khớp nhiều câu nên mơ hồ, và KHÔNG dòng nào vô
+  /// nghĩa. Mỗi dòng mồ côi vẫn mô tả một bản dịch CÓ THẬT — xoá đi là mất
+  /// thông tin QA thật, không phải dọn rác. Nên hàm này chỉ NỐI LẠI.
+  ///
+  /// Khớp nhiều câu thì để nguyên: gắn nhầm câu là nói dối, và một dòng mồ côi
+  /// nằm im thì vô hại, còn một dấu QA gắn sai chỗ thì không.
+  ///
+  /// KHÔNG có nhánh DELETE nào trong hàm này — bảo đảm bằng cấu trúc.
+  int noiLaiCachLyMoCoi() {
+    final moCoi = _db.select(
+        'SELECT sentence_id, locale, video_id, text_sha '
+        'FROM translation_qa_quarantine q '
+        'WHERE NOT EXISTS (SELECT 1 FROM sentences s WHERE s.id = q.sentence_id)');
+    var noi = 0;
+    for (final q in moCoi) {
+      final vid = q['video_id'] as int;
+      final loc = q['locale'] as String;
+      final sha = q['text_sha'] as String;
+      final ungVien = <int>[];
+      for (final s in _db.select(
+          'SELECT id, translations_json FROM sentences WHERE video_id = ?',
+          [vid])) {
+        final t = _map(s['translations_json'] as String?)[loc];
+        if (t is String && t.isNotEmpty && bamBanDich(t) == sha) {
+          ungVien.add(s['id'] as int);
+        }
+      }
+      if (ungVien.length != 1) continue;
+      _db.execute(
+          'UPDATE OR IGNORE translation_qa_quarantine SET sentence_id = ? '
+          'WHERE sentence_id = ? AND locale = ?',
+          [ungVien.first, q['sentence_id'], loc]);
+      if (_db.updatedRows > 0) noi++;
+    }
+    return noi;
+  }
 
   /// Gỡ một ô khỏi diện cách ly.
   void goOCachLy(int sentenceId, String locale) => _db.execute(

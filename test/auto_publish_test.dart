@@ -82,6 +82,74 @@ void main() {
     expect(db.tuXuatBan(gioiHan: 2), 0);
   });
 
+  test('job THỪA của video ĐÃ publish không được gắn nhãn hỏng lên video', () {
+    // Hậu quả thật của bản vá kẹt-đầu-hàng, đo trên production 3/9: 13 video
+    // đã publish bị ghi `needs_attention` với lý do "Cổng xuất bản chưa đạt:
+    // DA_PUBLISH".
+    //
+    // Mỗi video có HAI job — bản gốc (đã PUBLISHED) và một job thứ hai dựng
+    // sau. Vòng tự xuất bản soi job thứ hai, cổng trả về DA_PUBLISH, và mã cũ
+    // coi MỌI lý do trượt là hỏng nên ghi nhãn lên video.
+    //
+    // Nhưng "đã publish rồi" KHÔNG phải hỏng. Nó nghĩa là job này thừa. Gắn
+    // nhãn hỏng lên một video đang phục vụ học viên là đúng loại nhãn nói dối
+    // mà cả dự án này đi sửa.
+    final v = videoSach();
+    final j1 = toiChoDuyet(v);
+    expect(db.tuXuatBan(gioiHan: 5), 1);
+    expect(db.video(v)!['published_at'], isNotNull);
+    final j2 = toiChoDuyet(v); // job thứ hai cho cùng video
+
+    db.tuXuatBan(gioiHan: 5);
+
+    expect(db.video(v)!['status'], isNot('needs_attention'),
+        reason: 'video đang phục vụ học viên không được gắn nhãn hỏng');
+    expect((db.video(v)!['error_reason'] as String?) ?? '', isNot(contains('DA_PUBLISH')));
+    expect(db.videoJob(j2)!['status'], isNot('READY_FOR_REVIEW'),
+        reason: 'job thừa phải rời hàng, nếu không nó chặn chỗ mãi mãi');
+    expect(db.videoJob(j1)!['status'], 'PUBLISHED');
+  });
+
+  test('gỡ luôn nhãn SAI đã lỡ ghi trước đó', () {
+    // 13 video trên production đang mang nhãn sai này rồi. Sửa mã để không
+    // ghi thêm là chưa đủ — nhãn đã ghi vẫn nói dối cho tới khi có người gỡ,
+    // và không ai đi gỡ tay 13 cái.
+    final v = videoSach();
+    toiChoDuyet(v);
+    db.tuXuatBan(gioiHan: 5);
+    // giả lập nhãn sai đã ghi từ bản cũ
+    db.updateVideoStatus(v,
+        status: 'needs_attention',
+        errorReason: 'Cổng xuất bản chưa đạt: DA_PUBLISH');
+    toiChoDuyet(v);
+
+    db.tuXuatBan(gioiHan: 5);
+
+    expect(db.video(v)!['status'], 'completed');
+    expect((db.video(v)!['error_reason'] as String?) ?? '', isEmpty);
+  });
+
+  test('KHÔNG gỡ nhãn khi lý do hỏng là thật', () {
+    final v = videoSach();
+    toiChoDuyet(v);
+    db.tuXuatBan(gioiHan: 5);
+    db.updateVideoStatus(v,
+        status: 'needs_attention',
+        errorReason: 'Cổng xuất bản chưa đạt: QA_THIEU:my, DA_PUBLISH');
+    toiChoDuyet(v);
+    db.tuXuatBan(gioiHan: 5);
+    expect(db.video(v)!['status'], 'needs_attention',
+        reason: 'chỉ gỡ khi DA_PUBLISH là lý do DUY NHẤT');
+  });
+
+  test('lý do trượt THẬT vẫn ghi nhãn như cũ', () {
+    // Không được nhân danh việc trên mà nới lỏng: thiếu QA vẫn phải nói ra.
+    final v = videoSach(duQa: false);
+    toiChoDuyet(v);
+    db.tuXuatBan(gioiHan: 5);
+    expect(db.video(v)!['status'], 'needs_attention');
+  });
+
   test('video sạch ở CHỜ DUYỆT → tự publish', () {
     final v = videoSach();
     toiChoDuyet(v);
