@@ -67,6 +67,29 @@ void main() {
         reason: 'mất 100 câu là mất 100 câu, dù tỷ lệ nhỏ');
   });
 
+  test('A · 9.000 đang có, nguồn trả 7.819 → CHẶN', () {
+    final v = videoCoCau(9000);
+    expect(db.tuChoiThayPhuDe(v, lo(7819)), isNotNull);
+  });
+
+  test('B · 1.000 → 990 cho ghi vì thoả CẢ HAI điều kiện', () {
+    // mất 10 câu: ≤10 câu ĐÚNG, và 10 ≤ 2% của 1.000 (=20) ĐÚNG.
+    final v = videoCoCau(1000);
+    expect(db.tuChoiThayPhuDe(v, lo(990)), isNull);
+  });
+
+  test('B · chỉ thoả MỘT điều kiện thì vẫn chặn', () {
+    // 1.000 → 989: mất 11 câu. Tỷ lệ vẫn dưới 2%, nhưng số câu vượt 10.
+    // Hai điều kiện là VÀ, không phải HOẶC — video càng dài thì tỷ lệ càng
+    // không nói lên điều gì, nên cái chặn thật là số câu tuyệt đối.
+    expect(db.tuChoiThayPhuDe(videoCoCau(1000), lo(989)), isNotNull);
+    // 300 → 294: mất 6 câu (≤10 ĐÚNG) nhưng 6 > 2% của 300 (=6)? 6 > 6 sai
+    // ⇒ thoả cả hai ⇒ cho ghi. Ranh giới đúng bằng ngưỡng thì KHÔNG chặn.
+    expect(db.tuChoiThayPhuDe(videoCoCau(300), lo(294)), isNull);
+    // 200 → 194: mất 6 câu, mà 2% của 200 = 4 ⇒ 6 > 4 ⇒ CHẶN.
+    expect(db.tuChoiThayPhuDe(videoCoCau(200), lo(194)), isNotNull);
+  });
+
   test('video CHƯA có gì thì cho ghi', () {
     final v = db.createVideo(
         title: 't', channel: 'c', level: 'N5', youtubeId: 'y2', official: true);

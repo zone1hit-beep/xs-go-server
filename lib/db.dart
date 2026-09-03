@@ -2389,13 +2389,26 @@ class Db {
   /// ĐÚNG danh sách lý do, để sếp biết phải sửa gì thay vì mò.
   ///
   /// Không có chế độ "cứ publish đi": mọi lý do trượt đều chặn.
-  int tuXuatBan({int gioiHan = 10}) {
+  /// [gioiHan] là trần SỐ LƯỢT PUBLISH mỗi vòng, KHÔNG phải số job được soi.
+  ///
+  /// Bản đầu đặt `LIMIT gioiHan` ngay trong câu truy vấn, và điều đó làm kẹt
+  /// đầu hàng: job trượt cổng KHÔNG rời khỏi `READY_FOR_REVIEW` (chỉ trạng
+  /// thái VIDEO đổi sang `needs_attention`), nên vòng sau lại lấy đúng mấy
+  /// job hỏng ấy. Đo được trên production 3/9: 34 job chờ duyệt, 11 job ĐẦU
+  /// đều trượt, job sạch đầu tiên ở vị trí 12 — 17 video sạch đứng im vô hạn
+  /// trong khi máy chủ chạy đủ mọi vòng 7 phút.
+  ///
+  /// Soi một job chỉ là một lượt tính cổng; publish mới là việc cần dè chừng.
+  /// Nên trần đặt ở publish, còn lượt soi chỉ chặn trên bằng [tranSoi] để một
+  /// hàng đợi phình to không biến vòng này thành lượt quét toàn bảng.
+  int tuXuatBan({int gioiHan = 10, int tranSoi = 200}) {
     var n = 0;
     final cho = _db.select(
         "SELECT id, video_id FROM video_jobs WHERE status = 'READY_FOR_REVIEW' "
         'ORDER BY id ASC LIMIT ?',
-        [gioiHan]);
+        [tranSoi]);
     for (final j in cho) {
+      if (n >= gioiHan) break;
       final vid = j['video_id'] as int;
       final r = congXuatBan(vid);
       if (!r.ok) {

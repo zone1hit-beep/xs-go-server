@@ -49,6 +49,39 @@ void main() {
   setUp(() => db = Db.open(':memory:'));
   tearDown(() => db.dispose());
 
+  test('video BỊ CHẶN ở đầu hàng KHÔNG được chặn video sạch phía sau', () {
+    // Sự cố production 3/9: 34 job ở CHỜ DUYỆT, 11 job ĐẦU đều bị chặn
+    // (thiếu dấu QA), job sạch đầu tiên nằm ở vị trí thứ 12. `tuXuatBan` lấy
+    // `ORDER BY id ASC LIMIT 5`, mà job bị chặn KHÔNG rời khỏi CHỜ DUYỆT —
+    // chỉ trạng thái VIDEO đổi. Nên mỗi vòng 7 phút lại soi đúng 5 job hỏng
+    // ấy, và 17 video sạch không bao giờ tới lượt. Kẹt đầu hàng, y hệt lỗi đã
+    // sửa ở hàng đợi dịch bằng `luot_khong_tien`.
+    //
+    // Trần mỗi vòng phải giới hạn SỐ LƯỢT PUBLISH, không phải số job được soi.
+    for (var i = 0; i < 6; i++) {
+      toiChoDuyet(videoSach(duQa: false)); // bị chặn, và chặn vĩnh viễn
+    }
+    final sach = videoSach();
+    toiChoDuyet(sach);
+
+    expect(db.tuXuatBan(gioiHan: 5), 1,
+        reason: 'video sạch nằm sau 6 video hỏng vẫn phải được xuất bản');
+    expect(db.video(sach)!['published_at'], isNotNull);
+  });
+
+  test('trần mỗi vòng đếm số PUBLISH, không đếm số job soi qua', () {
+    for (var i = 0; i < 4; i++) {
+      toiChoDuyet(videoSach(duQa: false));
+    }
+    final ds = [for (var i = 0; i < 3; i++) videoSach()];
+    for (final v in ds) {
+      toiChoDuyet(v);
+    }
+    expect(db.tuXuatBan(gioiHan: 2), 2, reason: 'đúng trần, không hơn');
+    expect(db.tuXuatBan(gioiHan: 2), 1, reason: 'vòng sau lấy nốt cái còn lại');
+    expect(db.tuXuatBan(gioiHan: 2), 0);
+  });
+
   test('video sạch ở CHỜ DUYỆT → tự publish', () {
     final v = videoSach();
     toiChoDuyet(v);

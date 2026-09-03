@@ -71,6 +71,20 @@ void main() {
         reason: 'không được đánh đổi bản dịch phần đầu để lấy phần đuôi');
   });
 
+  test('E · chạy lại sau khi đứt giữa chừng thì KHÔNG nhân đôi', () {
+    // Máy mất mạng giữa lượt khôi phục là chuyện bình thường. Chạy lại phải
+    // chỉ vá phần còn thiếu — nếu nó chèn thêm lần nữa thì lượt "sửa" biến
+    // thành lượt hỏng, và hỏng theo cách khó thấy hơn lần đầu.
+    final ban = [for (var i = 0; i < 100; i++) cau(i, '文$i')];
+    db.replaceVideoSentences(v, ban.take(40).toList());
+    expect(db.vaCauThieu(v, ban.take(70).toList()), 30); // đứt ở câu 70
+    expect(db.vaCauThieu(v, ban), 30);                   // chạy lại: vá nốt
+    expect(db.vaCauThieu(v, ban), 0);                    // chạy lại lần nữa
+    final s = db.sentences(v);
+    expect(s.length, 100);
+    expect(s.map((r) => r['ord']).toSet().length, 100, reason: 'không ord nào lặp');
+  });
+
   test('đếm lại độ phủ furigana sau khi vá', () {
     db.replaceVideoSentences(v, [cau(0, '朝')]);
     db.vaCauThieu(v, [cau(0, '朝'), cau(1, '夜')]);
