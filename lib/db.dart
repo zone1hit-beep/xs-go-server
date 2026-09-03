@@ -5178,6 +5178,30 @@ class Db {
   /// Loại video riêng và video ẩn ngay trong câu truy vấn, không lọc ở client:
   /// một mục trên Trang chủ mà rò video riêng của người khác là lỗi nặng, và
   /// chỗ chặn phải nằm cạnh dữ liệu.
+  /// "Xem nhiều nhất" — gộp TOÀN CỤC theo SỐ NGƯỜI, không theo số lượt.
+  ///
+  /// Đếm lượt thì một người mở đi mở lại một video là đủ đẩy nó lên đầu trang
+  /// chủ. Đếm NGƯỜI thì phải nhiều người thật sự xem.
+  ///
+  /// Bộ lọc nằm trong câu truy vấn, không lọc sau: mục này gộp hành vi của
+  /// MỌI người rồi đem ra trưng, nên một chỗ lỏng tay là video một học viên tự
+  /// nhập — có thể là video gia đình — xuất hiện trên trang chủ người lạ, kèm
+  /// bằng chứng rằng nhiều người đã xem nó.
+  ///
+  /// Chỉ: chính thức · đã publish · không ẩn · không có chủ.
+  List<Map<String, dynamic>> videoXemNhieuNhat({int gioiHan = 10}) => _db
+      .select(
+          'SELECT v.*, COUNT(DISTINCT w.user_id) AS soNguoiXem '
+          'FROM watch_history w JOIN videos v ON v.id = w.video_id '
+          'WHERE v.is_official = 1 AND v.hidden = 0 '
+          '  AND v.published_at IS NOT NULL AND v.owner_user_id IS NULL '
+          'GROUP BY v.id '
+          'ORDER BY soNguoiXem DESC, v.published_at DESC, v.id DESC '
+          'LIMIT ?',
+          [gioiHan])
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
+
   List<Map<String, dynamic>> recentlyPublished({int limit = 20}) => _db
       .select(
           'SELECT * FROM videos '

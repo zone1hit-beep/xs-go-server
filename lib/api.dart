@@ -3098,6 +3098,19 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     return ok({'videos': list});
   });
 
+  // "Xem nhiều nhất" — gộp toàn cục theo SỐ NGƯỜI xem.
+  //
+  // Công khai như `/videos/recent`: không có gì riêng tư trong danh sách này
+  // vì bộ lọc đã loại video có chủ ngay trong truy vấn.
+  r.get('/videos/popular', (Request req) {
+    final n = int.tryParse(req.url.queryParameters['limit'] ?? '') ?? 10;
+    final list = db
+        .videoXemNhieuNhat(gioiHan: n.clamp(1, 50))
+        .map(videoJson)
+        .toList();
+    return ok({'videos': list});
+  });
+
   r.get('/admin/videos', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;
