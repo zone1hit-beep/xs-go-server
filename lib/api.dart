@@ -1013,6 +1013,53 @@ String maLyDoPhien(Db db, Request req) {
       .ma;
 }
 
+/// Khoá cấu hình mà app được đọc qua `GET /config`.
+///
+/// Quảng cáo nằm ở đây có chủ ý: một thiết lập chỉ sửa được bằng bản app mới
+/// nghĩa là mỗi lần điều chỉnh phải chờ Apple duyệt — và cái van đóng khẩn
+/// cấp thì càng không được phụ thuộc vào hàng đợi duyệt của người khác.
+const khoaCauHinhCongKhai = <String>{
+  'ads_enabled',
+  'ads_start',
+  'ads_mid',
+  'ads_near_end',
+  'ads_mid_every_min',
+  'ads_duration_sec',
+  'ads_max_per_video',
+  'ads_max_per_day',
+  'ads_kill',
+};
+
+/// Cấu hình quảng cáo cho app, dựng từ bảng config.
+///
+/// Mặc định TẮT khi máy chủ chưa nói gì — fail-closed. Im lặng còn hơn tự bật
+/// quảng cáo bằng một giá trị đoán.
+///
+/// `ads_kill` là VAN ĐÓNG KHẨN: bật lên là tắt hết, đè mọi thiết lập khác.
+/// Nó tồn tại riêng thay vì bảo sếp sửa `ads_enabled` vì lúc có sự cố người ta
+/// cần một công tắc không phải nghĩ.
+Map<String, dynamic> cauHinhQuangCao(Db db) {
+  final c = db.allConfig();
+  bool co(String k) => (c[k] ?? '0') == '1';
+  int so(String k, int mac) {
+    final v = int.tryParse((c[k] ?? '').trim());
+    if (v == null) return mac;
+    return v < 0 ? 0 : v; // số âm kẹp về 0, không thành chiếu vô hạn
+  }
+
+  final bat = co('ads_enabled') && !co('ads_kill');
+  return {
+    'bat': bat,
+    'moDau': bat && co('ads_start'),
+    'giua': bat && co('ads_mid'),
+    'ganCuoi': bat && co('ads_near_end'),
+    'phutMoiLanGiua': so('ads_mid_every_min', 10),
+    'giayMoiQuangCao': so('ads_duration_sec', 30),
+    'toiDaMoiVideo': so('ads_max_per_video', 0),
+    'toiDaMoiNgay': so('ads_max_per_day', 0),
+  };
+}
+
 bool blockAdminSocial({
   required String? email,
   required bool emailVerified,
@@ -2644,6 +2691,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     'premium_enabled',
     'selling_enabled', // công tắc bán hàng server (đồng bộ kSellingEnabled app)
     'selling_enabled_ios', // công tắc bán hàng StoreKit 2 cho iOS Build 9
+    ...khoaCauHinhCongKhai,
   };
   r.get('/config', (Request req) {
     final all = db.allConfig();
@@ -2651,7 +2699,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       for (final e in all.entries)
         if (publicConfigKeys.contains(e.key)) e.key: e.value,
     };
-    return ok({'config': pub});
+    // `ads` là cấu hình ĐÃ DỰNG SẴN: app không phải tự ghép chín khoá rời rồi
+    // tự đoán mặc định — nơi nào tự đoán là nơi ấy đoán khác chỗ khác.
+    return ok({'config': pub, 'ads': cauHinhQuangCao(db)});
   });
 
   // -------- phản hồi người dùng (gửi được kể cả chưa đăng nhập) --------
