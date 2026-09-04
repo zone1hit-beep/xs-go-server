@@ -1030,6 +1030,32 @@ const khoaCauHinhCongKhai = <String>{
   'ads_kill',
 };
 
+/// Khoá cấu hình XEM THỬ Tokutei — app đọc qua `GET /config`.
+const khoaXemThuCongKhai = <String>{
+  'tokutei_preview_enabled',
+  'tokutei_preview_lesson',
+  'tokutei_preview_questions',
+};
+
+/// Cấu hình xem thử Tokutei. Mặc định TẮT — fail-closed.
+///
+/// Mở nhầm nội dung đã bán vì một giá trị đoán thì không lấy lại được; đóng
+/// nhầm thì chỉ là một lượt hỏi máy chủ nữa.
+Map<String, dynamic> cauHinhXemThu(Db db) {
+  final c = db.allConfig();
+  int so(String k, int mac) {
+    final v = int.tryParse((c[k] ?? '').trim());
+    if (v == null) return mac;
+    return v < 0 ? 0 : v;
+  }
+
+  return {
+    'bat': (c['tokutei_preview_enabled'] ?? '0') == '1',
+    'baiXemThu': so('tokutei_preview_lesson', 0),
+    'soCauLuyenTap': so('tokutei_preview_questions', 3),
+  };
+}
+
 /// Cấu hình quảng cáo cho app, dựng từ bảng config.
 ///
 /// Mặc định TẮT khi máy chủ chưa nói gì — fail-closed. Im lặng còn hơn tự bật
@@ -2692,6 +2718,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     'selling_enabled', // công tắc bán hàng server (đồng bộ kSellingEnabled app)
     'selling_enabled_ios', // công tắc bán hàng StoreKit 2 cho iOS Build 9
     ...khoaCauHinhCongKhai,
+    ...khoaXemThuCongKhai,
   };
   r.get('/config', (Request req) {
     final all = db.allConfig();
@@ -2701,7 +2728,11 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     };
     // `ads` là cấu hình ĐÃ DỰNG SẴN: app không phải tự ghép chín khoá rời rồi
     // tự đoán mặc định — nơi nào tự đoán là nơi ấy đoán khác chỗ khác.
-    return ok({'config': pub, 'ads': cauHinhQuangCao(db)});
+    return ok({
+      'config': pub,
+      'ads': cauHinhQuangCao(db),
+      'tokuteiPreview': cauHinhXemThu(db),
+    });
   });
 
   // -------- phản hồi người dùng (gửi được kể cả chưa đăng nhập) --------
