@@ -61,20 +61,15 @@ kt('don vi moi lo khong vuot moc da chung nhan nhieu',
    w.CAU_MOI_LO_CHINH * len(w.LOC_CHINH) <= 70,
    w.CAU_MOI_LO_CHINH * len(w.LOC_CHINH))
 
-print('\nmoi tieng phai co it nhat MOT nha phuc vu duoc')
-so = R.So()
-for l in BAY:
-    nha = [k for k, r in so.ban_ghi.items()
-           if r['enabled'] and r['free_only']
-           and r['certification_status'] in R.DUOC_DUNG
-           and l in (r['allowed_locales'] or [])]
-    kt(f'{l:4} -> {len(nha)} nha co chung nhan', len(nha) >= 1,
-       'KHONG CO NHA NAO — tieng nay se khong bao gio dich duoc')
-
-print('\nbo chon that su tra ve duoc mot nha cho moi tieng')
-for l in BAY:
-    kt(f'{l:4} -> bo chon tra ve nha', RT.chon(so, l) is not None,
-       'router khong chon duoc ai — kiem lai enabled / quota_state')
+# CO Y KHONG kiem so dang ky o day.
+#
+# `provider_registry.json` la TRANG THAI CHAY, do worker ghi lai sau MOI luot
+# goi nha cung cap. Mot test cong deploy ma doc no thi ket qua phu thuoc vao
+# worker vua lam gi trong ba giay truoc — dat/truot ngau nhien, va roi se bi bo
+# qua nhu moi test hay do oan.
+#
+# Phep kiem "moi tieng phai co it nhat mot nha" van CAN, nhung no la kiem VAN
+# HANH chu khong phai kiem MA NGUON: xem `kiem_phu_locale.py`.
 
 print(f'\n  {"tat ca test DAT" if not so_loi else f"{so_loi} TRUOT"}\n')
 raise SystemExit(1 if so_loi else 0)
