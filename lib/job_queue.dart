@@ -84,6 +84,20 @@ Map<String, dynamic> _view(Map<String, dynamic> job) {
 /// `translations_json` là một cột dữ liệu rác không ai dọn.
 const kNgonNguChoPhep = {'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil'};
 
+/// Tiếng được PHÁT RA làm việc. Khác `kNgonNguChoPhep` một cách CÓ CHỦ Ý.
+///
+/// `kNgonNguChoPhep` là danh sách ĐƯỢC PHÉP GHI — giữ nguyên bảy, để bản dịch
+/// si/bn/fil đã có từ trước không bị cửa ghi từ chối.
+///
+/// Nhưng PHÁT VIỆC thì chỉ phát tiếng đang bật. si/bn/fil đã TẮT HOÀN TOÀN
+/// (§83), nên phát chúng ra là giao cho worker thứ nó không được phép làm:
+/// worker lọc bỏ, rồi đếm chúng là "câu kẹt". Video 301 báo **553 câu kẹt**
+/// trong khi bốn tiếng đang bật đã dịch xong hoàn toàn — công đổ sông, và một
+/// con số làm người đọc tưởng có gì hỏng.
+///
+/// Bật lại si/bn/fil chỉ cần sửa `Db.kTiengDangBat`; cửa này đi theo.
+Set<String> get _kTiengPhatViec => Db.kTiengDangBat.toSet();
+
 /// Trần cứng §8: mỗi lượt nộp tối đa 20 câu nguồn — đúng con số đã chứng nhận
 /// qua đo đạc. Gửi nhiều hơn nghĩa là worker đang chạy chính sách khác với
 /// chính sách đã kiểm, nên từ chối chứ không âm thầm cắt bớt.
@@ -270,7 +284,7 @@ Router buildWorkerJobRouter(Db db,
       // Ô cách ly được xếp ngang hàng với ô rỗng: cả hai đều CHƯA CÓ bản dịch
       // đo được, chỉ khác là một cái đang hiển thị chuỗi hỏng cho học viên.
       final lai = cachLy[c['id'] as int] ?? const <String>{};
-      final thieu = kNgonNguChoPhep.difference(da.difference(lai)).toList()
+      final thieu = _kTiengPhatViec.difference(da.difference(lai)).toList()
         ..sort();
       if (thieu.isEmpty) continue;
       // Câu chỉ có dấu câu (`。`) không có gì để dịch. Đưa nó cho worker thì
@@ -299,7 +313,8 @@ Router buildWorkerJobRouter(Db db,
       // đổi giữa chừng thì lượt nộp bị từ chối chứ không ghi đè nhầm.
       'sourceRevision': db.sourceRevision(videoId),
       'maxSentencesPerSubmit': kToiDaCauMoiLuot,
-      'locales': kNgonNguChoPhep.toList()..sort(),
+      // Tiếng worker ĐƯỢC GIAO, không phải tiếng máy chủ chấp nhận ghi.
+      'locales': _kTiengPhatViec.toList()..sort(),
       'sentences': ra,
     });
   });

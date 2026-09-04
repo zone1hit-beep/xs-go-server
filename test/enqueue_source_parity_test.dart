@@ -101,16 +101,11 @@ void main() {
     expect(await soCauSourcePhat(v), 0);
   });
 
-  test('GHI NHẬN chỗ lệch THỨ HAI: /source phát 7 tiếng, bộ xếp lịch đếm 4',
-      () async {
-    // si/bn/fil đã TẮT HOÀN TOÀN theo lệnh sếp (§83), nhưng `/source` vẫn phát
-    // câu chỉ còn thiếu ba tiếng đó — worker lọc bỏ, rồi đếm chúng là "câu kẹt".
-    // Đo được trên production: video 301 báo "553 câu kẹt" trong khi bốn tiếng
-    // đang bật đã dịch xong hoàn toàn.
-    //
-    // KHÔNG phải lỗi dữ liệu: không ô nào bị ghi sai. Là CÔNG ĐỔ SÔNG — worker
-    // xin việc, nhận về thứ nó không được phép làm. Ghi lại đây để lần sau
-    // không ai tưởng "câu kẹt" nghĩa là hỏng.
+  test('/source KHÔNG phát việc cho tiếng đã TẮT (si/bn/fil)', () async {
+    // si/bn/fil TẮT HOÀN TOÀN theo lệnh sếp (§83). Trước bản vá, `/source` vẫn
+    // phát câu chỉ còn thiếu ba tiếng đó — worker lọc bỏ rồi đếm là "câu kẹt".
+    // Video 301 báo 553 câu kẹt trong khi bốn tiếng đang bật đã xong hoàn toàn:
+    // công đổ sông, và một con số làm người đọc tưởng có gì hỏng.
     final v = videoVoi(['日本語です。'], dichHet: false);
     for (final s in db.sentences(v)) {
       for (final l in Db.kTiengDangBat) {
@@ -119,9 +114,27 @@ void main() {
     }
     expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)),
         reason: 'bốn tiếng đang bật đã đủ ⇒ bộ xếp lịch nói HẾT VIỆC');
-    expect(await soCauSourcePhat(v), 1,
-        reason: '/source vẫn phát vì si/bn/fil trống — công đổ sông, '
-            'không phải lỗi dữ liệu');
+    expect(await soCauSourcePhat(v), 0,
+        reason: '/source phải nói y hệt — không phát việc si/bn/fil');
+  });
+
+  test('/source công bố ĐÚNG những tiếng nó giao', () async {
+    final v = videoVoi(['日本語です。'], dichHet: false);
+    final jid = db.enqueueVideoJob(v);
+    db.claimVideoJob(worker: 'w1', leaseSeconds: 900);
+    final r = await Future.sync(() => worker(Request(
+        'GET', Uri.parse('http://x/video-jobs/$jid/source?workerId=w1'))));
+    final b = jsonDecode(await r.readAsString()) as Map<String, dynamic>;
+    expect((b['locales'] as List).cast<String>()..sort(),
+        [...Db.kTiengDangBat]..sort(),
+        reason: 'công bố tiếng ĐƯỢC GIAO, không phải tiếng được phép ghi');
+    expect((b['sentences'] as List).first['missing'], [...Db.kTiengDangBat]..sort());
+  });
+
+  test('cửa GHI vẫn nhận si/bn/fil — bản dịch cũ không bị từ chối', () {
+    // Danh sách ĐƯỢC PHÉP GHI giữ nguyên bảy một cách có chủ ý: thu hẹp nó là
+    // biến dữ liệu đã có thành dữ liệu không ghi lại được.
+    expect(kNgonNguChoPhep, containsAll(['si', 'bn', 'fil']));
   });
 
   test('sắp GẦN-XONG-TRƯỚC không được để video rác chặn chỗ video thật', () {
