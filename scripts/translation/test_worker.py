@@ -84,12 +84,14 @@ _nhanh_quota = '\n'.join(
     .split('\n') if not l.strip().startswith('#'))
 kt('duong het-han-muc KHONG di qua /fail', "/fail" not in _nhanh_quota)
 kt('trần lô đúng chính sách đã chứng nhận', w.CHINH_SACH == '20x7')
-# Sep chot 30/8: production CHI bon tieng; si/bn/fil = DISABLED_BY_OWNER.
-# Test cu canh "du bay thu tieng" — do la chinh sach CU, phai theo quyet dinh
-# moi chu khong giu lai cai da bi thay the.
-kt('dung bon tieng production', w.NGON_NGU == ['vi', 'my', 'ne', 'id'], w.NGON_NGU)
-kt('khong tieng nao bi tat lot vao payload',
-   not (set(w.NGON_NGU) & {'si', 'bn', 'fil'}))
+# Lich su cua dong nay: 30/8 sep chot BON tieng (si/bn/fil = DISABLED_BY_OWNER);
+# 4/9 sep BAT LAI ca ba. Test phai theo quyet dinh MOI, khong giu lai cai da bi
+# thay the — nhung cung khong xoa dau vet vi sao no tung khac.
+#
+# Chi tiet chinh sach nam o `test_locale_policy.py`; o day chi canh payload.
+kt('du bay thu tieng trong payload nop',
+   w.NGON_NGU == ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil'], w.NGON_NGU)
+kt('payload va LOC_CHINH khong duoc lech nhau', w.NGON_NGU == w.LOC_CHINH)
 
 
 # ---- LOI 30/8 (ramp 1, video 300): tin hieu dieu khien bang CAU CHU ----

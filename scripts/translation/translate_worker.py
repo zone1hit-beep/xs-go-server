@@ -53,28 +53,33 @@ CHINH_SACH = '20x7'
 # Nghỉ ngắn thì ĐỢI; nghỉ dài (hết lượt ngày) thì hoãn việc cho lượt sau.
 CHO_TOI_DA_GIAY = 180
 BO_KIEM = 'v1'
-NGON_NGU = ['vi', 'my', 'ne', 'id']
+NGON_NGU = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
 
-# BỐN thứ tiếng production, sếp chốt 30/8/2026. KHÔNG có tiếng thứ năm.
-LOC_CHINH = ['vi', 'my', 'ne', 'id']
-
-# TẮT THEO LỆNH SẾP (DISABLED_BY_OWNER, 30/8/2026).
+# BẢY thứ tiếng production. Sếp BẬT LẠI si/bn/fil ngày 4/9/2026.
 #
-# Không phải "chạy nền", không phải "để dành quota dư", không phải P2. Ba thứ
-# tiếng này KHÔNG được dịch ở production dưới bất kỳ hình thức nào cho tới khi
-# sếp ra lệnh rõ ràng.
-#
-# Cố ý KHÔNG có cờ để bật lại: một công tắc "chỉ dùng khi được phép" là công
-# tắc sớm muộn có người gạt nhầm. Muốn bật thì phải sửa file này, và lúc đó có
-# diff để nhìn.
-LOC_TAT_THEO_LENH = ['si', 'bn', 'fil']
+# Bản trước ghi: "BỐN thứ tiếng, KHÔNG có tiếng thứ năm... cố ý KHÔNG có cờ để
+# bật lại: muốn bật thì phải sửa file này, và lúc đó có diff để nhìn."
+# Đây chính là cái diff đó.
+LOC_CHINH = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
 
-# Cỡ lô cho BỐN tiếng chính, đo ngày 30/8/2026 chứ không suy từ 20×7:
+# Không còn tiếng nào bị tắt theo lệnh. GIỮ danh sách rỗng thay vì xoá biến:
+# `do_trang_thai.py` và test đang đọc nó, và một danh sách rỗng nói đúng sự
+# thật hiện tại rõ hơn là một biến biến mất.
+LOC_TAT_THEO_LENH: list[str] = []
+
+# Cỡ lô. Đo ngày 30/8/2026 cho BỐN tiếng:
 #   20×4 → model bỏ sót 2/20 câu (lệch ánh xạ) ⇒ TRƯỢT cổng §8
 #   15×4 → 0 câu sót, 100% cả bốn tiếng, 2.989 token  ⇒ ĐẠT
 #   10×4 → 0 câu sót, 100%, 2.053 token               ⇒ ĐẠT
-# Lấy mốc lớn nhất CÓ BẰNG CHỨNG sạch. Không bê 20 của chính sách 7 tiếng sang.
-CAU_MOI_LO_CHINH = 15
+#
+# BẢY tiếng thì CHƯA ĐO. Đơn vị dịch mỗi mẻ là câu × tiếng, nên 15×7 = 105 đơn
+# vị, gần gấp đôi mốc 60 đơn vị đã chứng nhận — đúng vùng mà 20×4 bắt đầu bỏ
+# sót câu. Lấy 9×7 = 63 đơn vị: sát mốc CÓ BẰNG CHỨNG SẠCH nhất, không suy diễn.
+#
+# Đây là con số THẬN TRỌNG chờ đo, không phải con số đã chứng nhận. Bỏ sót câu
+# không làm hỏng dữ liệu (bộ kiểm loại từng ô, `/source` phát lại ô còn thiếu) —
+# nó chỉ làm chậm. Chậm mà đúng thì sửa được; nhanh mà sai thì không.
+CAU_MOI_LO_CHINH = 9
 
 
 def _api(duong: str, method: str = 'GET', than: dict | None = None) -> tuple[int, dict]:

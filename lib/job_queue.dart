@@ -95,8 +95,10 @@ const kNgonNguChoPhep = {'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil'};
 /// trong khi bốn tiếng đang bật đã dịch xong hoàn toàn — công đổ sông, và một
 /// con số làm người đọc tưởng có gì hỏng.
 ///
-/// Bật lại si/bn/fil chỉ cần sửa `Db.kTiengDangBat`; cửa này đi theo.
-Set<String> get _kTiengPhatViec => Db.kTiengDangBat.toSet();
+/// Đi theo `Db.kTiengDich` (E) — tiếng ĐƯỢC ĐEM ĐI DỊCH — chứ không theo
+/// `kTiengDangBat` (C) là tiếng cổng xuất bản đòi. Bật thêm một tiếng để dịch
+/// KHÔNG được kéo theo việc chặn xuất bản cho tới khi tiếng đó xong cả kho.
+Set<String> get _kTiengPhatViec => Db.kTiengDich.toSet();
 
 /// Trần cứng §8: mỗi lượt nộp tối đa 20 câu nguồn — đúng con số đã chứng nhận
 /// qua đo đạc. Gửi nhiều hơn nghĩa là worker đang chạy chính sách khác với

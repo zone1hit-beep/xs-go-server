@@ -101,24 +101,36 @@ void main() {
     expect(await soCauSourcePhat(v), 0);
   });
 
-  test('/source KHÔNG phát việc cho tiếng đã TẮT (si/bn/fil)', () async {
-    // si/bn/fil TẮT HOÀN TOÀN theo lệnh sếp (§83). Trước bản vá, `/source` vẫn
-    // phát câu chỉ còn thiếu ba tiếng đó — worker lọc bỏ rồi đếm là "câu kẹt".
-    // Video 301 báo 553 câu kẹt trong khi bốn tiếng đang bật đã xong hoàn toàn:
-    // công đổ sông, và một con số làm người đọc tưởng có gì hỏng.
+  test('BẢY tiếng được đem đi dịch, nhưng cổng chỉ đòi BỐN', () async {
+    // Sếp bật si/bn/fil ngày 4/9. Bẫy: `kTiengDangBat` từng gánh CẢ HAI vai —
+    // "đem đi dịch" và "cổng xuất bản đòi". Thêm ba tiếng vào đó là đóng băng
+    // toàn bộ việc xuất bản cho tới khi dịch xong cả kho.
+    expect(Db.kTiengDich, hasLength(7));
+    expect(Db.kTiengDangBat, hasLength(4),
+        reason: 'cổng vẫn chỉ đòi bốn — bật thêm tiếng KHÔNG được chặn publish');
+
+    // Video đủ bốn tiếng cổng đòi ⇒ cổng KHÔNG chặn vì lý do dịch...
     final v = videoVoi(['日本語です。'], dichHet: false);
     for (final s in db.sentences(v)) {
       for (final l in Db.kTiengDangBat) {
         db.cacheTranslation(s['id'] as int, l, '$l-dịch');
+        db.ghiDauQa(s['id'] as int, l, 'v1');
       }
     }
-    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), isNot(contains(v)),
-        reason: 'bốn tiếng đang bật đã đủ ⇒ bộ xếp lịch nói HẾT VIỆC');
-    expect(await soCauSourcePhat(v), 0,
-        reason: '/source phải nói y hệt — không phát việc si/bn/fil');
+    final chan = db.congXuatBan(v).thieu;
+    expect(chan.where((l) => l.startsWith('DICH_THIEU')), isEmpty,
+        reason: 'si/bn/fil trống KHÔNG được chặn xuất bản');
+
+    // ...nhưng si/bn/fil VẪN là việc. Hỏi bộ xếp lịch TRƯỚC: `soCauSourcePhat`
+    // tạo một job, mà `videoCanDich` loại video đang có việc sống.
+    expect(db.videoCanDich(gioiHan: 100).map((r) => r['id']), contains(v),
+        reason: 'còn si/bn/fil ⇒ vẫn là việc, vẫn vào hàng');
+    expect(await soCauSourcePhat(v), 1, reason: '/source vẫn giao câu đó');
   });
 
-  test('/source công bố ĐÚNG những tiếng nó giao', () async {
+  test('cửa /source giao ĐÚNG bảy tiếng đang dịch', () async {
+    // Bất biến giữ nguyên qua mọi lần đổi danh sách: cửa giao ĐÚNG những tiếng
+    // đang được đem đi dịch, không hơn không kém. Trước 4/9 đó là bốn; nay bảy.
     final v = videoVoi(['日本語です。'], dichHet: false);
     final jid = db.enqueueVideoJob(v);
     db.claimVideoJob(worker: 'w1', leaseSeconds: 900);
@@ -126,9 +138,8 @@ void main() {
         'GET', Uri.parse('http://x/video-jobs/$jid/source?workerId=w1'))));
     final b = jsonDecode(await r.readAsString()) as Map<String, dynamic>;
     expect((b['locales'] as List).cast<String>()..sort(),
-        [...Db.kTiengDangBat]..sort(),
-        reason: 'công bố tiếng ĐƯỢC GIAO, không phải tiếng được phép ghi');
-    expect((b['sentences'] as List).first['missing'], [...Db.kTiengDangBat]..sort());
+        [...Db.kTiengDich]..sort());
+    expect((b['sentences'] as List).first['missing'], [...Db.kTiengDich]..sort());
   });
 
   test('cửa GHI vẫn nhận si/bn/fil — bản dịch cũ không bị từ chối', () {

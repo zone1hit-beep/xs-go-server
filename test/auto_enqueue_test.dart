@@ -43,15 +43,21 @@ void main() {
     expect(chon([trong, co]), [co]);
   });
 
-  test('bỏ qua video đã đủ 4 tiếng đang bật', () {
-    final v = video('xong', cau: 3, dich: ['vi', 'my', 'ne', 'id']);
-    expect(chon([v]), isEmpty);
+  test('si/bn/fil CÓ tính vào điều kiện — sếp bật lại 4/9/2026', () {
+    // ĐẢO NGƯỢC chính sách §83. Trước 4/9 test này khẳng định điều NGƯỢC LẠI:
+    // video đủ 4 tiếng thì thôi xếp hàng, vì si/bn/fil "không ai dịch". Sếp bật
+    // lại ba tiếng đó, nên đủ 4 KHÔNG còn là xong.
+    //
+    // Điều kiện xếp hàng đi theo `kTiengDich` (E, bảy) — KHÔNG theo
+    // `kTiengDangBat` (C, bốn) là thứ cổng xuất bản đòi. Dùng (C) ở đây thì ba
+    // tiếng mới vĩnh viễn không có ai dịch.
+    final v = video('du4', cau: 3, dich: ['vi', 'my', 'ne', 'id']);
+    expect(chon([v]), [v], reason: 'còn thiếu si/bn/fil ⇒ vẫn là việc');
   });
 
-  test('si/bn/fil KHÔNG tính vào điều kiện — chúng đã tắt', () {
-    // Video đủ 4 tiếng chính nhưng thiếu si/bn/fil vẫn phải bị bỏ qua, nếu
-    // không thì bộ xếp lịch sẽ dựng việc mãi mãi cho thứ không ai dịch.
-    final v = video('du4', cau: 3, dich: ['vi', 'my', 'ne', 'id']);
+  test('đủ CẢ BẢY tiếng thì mới thôi xếp hàng', () {
+    final v = video('du7', cau: 3,
+        dich: ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']);
     expect(chon([v]), isEmpty);
   });
 

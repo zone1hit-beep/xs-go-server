@@ -2210,9 +2210,29 @@ class Db {
     'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
   ];
 
-  /// (C) Locale dịch video CÔNG KHAI. **Bốn** — sếp hoãn si/bn/fil có chủ đích.
-  /// Thêm vào đây sẽ nhân khối lượng đang chạy lên 7/4.
+  /// (C) Locale mà CỔNG XUẤT BẢN ĐÒI. **Bốn.**
+  ///
+  /// Đây là "phải có đủ mới được đưa ra cho học viên", KHÔNG phải "được đem đi
+  /// dịch" — hai chuyện khác nhau, xem (E).
+  ///
+  /// Thêm si/bn/fil vào ĐÂY là đóng băng toàn bộ việc xuất bản: cả 231 video
+  /// lập tức vướng `DICH_THIEU:si/bn/fil` cho tới khi dịch xong cả thư viện.
   static const kTiengDangBat = ['vi', 'my', 'ne', 'id'];
+
+  /// (E) Locale ĐƯỢC ĐEM ĐI DỊCH. **Bảy** từ 4/9/2026 theo lệnh sếp.
+  ///
+  /// Tách khỏi (C) có chủ ý. Gộp hai thứ này lại thì "bật thêm một tiếng" đồng
+  /// nghĩa với "chặn xuất bản cho tới khi tiếng đó xong cả kho" — không ai muốn
+  /// thế, và cũng không ai nhận ra cho tới lúc nhìn số.
+  ///
+  /// si/bn/fil từng TẮT HOÀN TOÀN (§83). Sếp bật lại 4/9. Cảnh báo đã ghi rõ
+  /// lúc bật: trong tám nhà đang chạy, **không nhà nào** được chứng nhận cho ba
+  /// tiếng này — chỉ `openrouter/minimax-m3:free` có, và nó chưa có
+  /// `batch_policy`. Nên sản lượng si/bn/fil sẽ rất thấp cho tới khi có nhà
+  /// được chứng nhận + đo cỡ lô.
+  static const kTiengDich = [
+    'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
+  ];
 
   /// (D) Locale dịch video RIÊNG của Premium. Hiện trùng (C) vì chỉ bốn tiếng
   /// này đã chứng nhận, nhưng là danh sách RIÊNG: mở video riêng cho một tiếng
@@ -2252,7 +2272,10 @@ class Db {
   /// Sắp theo số ô còn thiếu tăng dần: video gần hoàn chỉnh lên trước thì mỗi
   /// giờ hạn mức miễn phí đổi được nhiều video HOÀN CHỈNH nhất (§3).
   List<Map<String, dynamic>> videoCanDich({int gioiHan = 20}) {
-    final dk = kTiengDangBat
+    // Xếp hàng theo (E) — tiếng ĐƯỢC ĐEM ĐI DỊCH, không phải (C) tiếng cổng
+    // xuất bản đòi. Dùng (C) ở đây thì video thiếu si/bn/fil không bao giờ vào
+    // hàng, và ba tiếng đó vĩnh viễn không có ai dịch.
+    final dk = kTiengDich
         .map((l) =>
             "SUM(CASE WHEN COALESCE(json_extract(s.translations_json, "
             "'\$.\"$l\"'), '') = '' THEN 1 ELSE 0 END)")
