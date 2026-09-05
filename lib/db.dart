@@ -2234,10 +2234,19 @@ class Db {
     'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
   ];
 
-  /// (D) Locale dịch video RIÊNG của Premium. Hiện trùng (C) vì chỉ bốn tiếng
-  /// này đã chứng nhận, nhưng là danh sách RIÊNG: mở video riêng cho một tiếng
-  /// mới là quyết định khác với mở video công khai.
-  static const kLocaleVideoRieng = ['vi', 'my', 'ne', 'id'];
+  /// (D) Locale dịch video RIÊNG của Premium.
+  ///
+  /// Danh sách RIÊNG có chủ ý: mở video riêng cho một tiếng là quyết định
+  /// khác với mở video công khai, và người trả tiền cho Video Premium mà
+  /// không nhập được video bằng tiếng mình là một lời hứa hụt.
+  ///
+  /// 5/9/2026 — sếp mở đủ bảy tiếng, sau khi tự kiểm bản xem thử. Ba tiếng
+  /// mới hiện mới có ~6% bản dịch video, nên người dùng si/bn/fil nhập video
+  /// sẽ phải CHỜ lâu hơn — nhưng chờ một bản dịch đang tới thì khác hẳn với
+  /// bị chặn ở cửa và bảo "ngôn ngữ của bạn chưa dịch được".
+  static const kLocaleVideoRieng = [
+    'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
+  ];
 
   /// Locale hợp lệ thì trả về NGUYÊN, lạ thì trả `null`.
   ///

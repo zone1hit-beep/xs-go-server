@@ -34,8 +34,10 @@ void main() {
   test('bốn khái niệm là bốn danh sách khác nhau', () {
     expect(Db.kLocaleSanPham.length, 7);
     expect(Db.kTiengDangBat.length, 4);
-    expect(Db.kLocaleVideoRieng.length, 4,
-        reason: 'video riêng hiện chỉ chạy được 4 tiếng đã chứng nhận');
+    // 5/9/2026: sếp mở video RIÊNG cho đủ bảy tiếng sau khi tự kiểm bản xem
+    // thử. Vẫn là danh sách RIÊNG với `kTiengDangBat` — đó mới là điều test
+    // này canh: bốn khái niệm không được gộp thành một.
+    expect(Db.kLocaleVideoRieng.length, 7);
     expect(identical(Db.kLocaleSanPham, Db.kTiengDangBat), isFalse);
   });
 
@@ -93,10 +95,15 @@ void main() {
       expect(db.video(v)!['requested_locale'], 'ne');
     });
 
-    test('locale CHƯA chứng nhận cho video riêng thì KHÔNG xếp hàng bừa', () {
+    test('locale NGOÀI danh sách sản phẩm thì KHÔNG xếp hàng bừa', () {
+      // si/bn/fil nay đã mở (sếp quyết 5/9). Điều phải canh vẫn còn nguyên:
+      // một mã lạ KHÔNG được lặng lẽ dịch sang tiếng khác — đó mới là lừa
+      // người dùng, chứ không phải việc mở thêm tiếng.
       nguoiDung('si');
-      expect(Db.videoRiengDichDuoc('si'), isFalse,
-          reason: 'si chưa chứng nhận — dịch sang tiếng khác là lừa người dùng');
+      expect(Db.videoRiengDichDuoc('si'), isTrue);
+      expect(Db.videoRiengDichDuoc('th'), isFalse,
+          reason: 'mã ngoài danh sách sản phẩm thì phải từ chối, không đoán');
+      expect(Db.videoRiengDichDuoc(null), isFalse);
       expect(Db.videoRiengDichDuoc('my'), isTrue);
     });
 
