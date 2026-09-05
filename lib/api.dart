@@ -1441,6 +1441,23 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     vòng 30 ngày.</p>
     <h2>7. Trẻ em</h2><p>Ứng dụng dành cho người từ 16 tuổi trở lên và không hướng tới trẻ em.</p>'''));
 
+  // app-ads.txt — tệp AdMob crawler đọc để xác nhận ai được phép bán quảng
+  // cáo cho app này (chuẩn IAB).
+  //
+  // CÔNG KHAI theo thiết kế: `pub-...` là định danh nhà xuất bản, không phải
+  // bí mật. Giấu nó sau lớp đăng nhập thì crawler không đọc được và tệp mất
+  // tác dụng — cả điểm của app-ads.txt là ai cũng đối chiếu được.
+  //
+  // Ba thứ crawler xét, sai một là nó bỏ qua cả tệp: 200 không chuyển hướng,
+  // Content-Type text/plain, và nội dung đúng từng ký tự. Viết thẳng ở đây
+  // thay vì đọc từ tệp/DB: một dòng hằng số thì không có gì để hỏng lúc chạy.
+  r.get(
+      '/app-ads.txt',
+      (Request req) => Response.ok(
+            'google.com, pub-5170851841867165, DIRECT, f08c47fec0942fa0\n',
+            headers: const {'content-type': 'text/plain; charset=utf-8'},
+          ));
+
   r.get('/terms', (Request req) => htmlPage('Điều khoản sử dụng', '''
     <h1>Điều khoản sử dụng</h1><p>Cập nhật: 11/08/2026</p>
     <h2>1. Chấp nhận</h2><p>Sử dụng XS GO nghĩa là bạn đồng ý các điều khoản này.</p>
