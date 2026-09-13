@@ -25,7 +25,12 @@ cd "$(dirname "$0")"
 
 NGUON=${XSGO_NGUON_MA:-$HOME/development/xs_go_server/scripts/translation}
 if [ -d "$NGUON" ]; then
-  for f in "$NGUON"/*.py; do
+  # Chép cả `.sh`, không chỉ `.py`.
+  #
+  # Đo 13/9: sửa `--max-jobs` trong repo rồi khởi động lại, bản cài vẫn chạy
+  # số cũ — vì vòng này chỉ chép `*.py`, mà chính tệp vỏ này là `.sh`. Đúng
+  # kiểu lỗi mà phần đầu tệp đã cảnh báo: một bước thủ công còn sót lại.
+  for f in "$NGUON"/*.py "$NGUON"/*.sh; do
     ten=$(basename "$f")
     case "$ten" in test_*) continue;; esac      # test không cần ở bản cài
     if ! cmp -s "$f" "./$ten"; then
