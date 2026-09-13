@@ -219,8 +219,24 @@ def xep_hang(kq: dict, nguong: float = 0.90) -> tuple[str, list[str]]:
     # lượng dịch. Hết hạn mức thì hẹn đo lại, không kết án.
     do_duoc = [l for l, t in (kq.get('ty_le') or {}).items() if t is not None]
     if not do_duoc:
-        het_han = any('INFRA_QUOTA' in x or '429' in x
-                      for x in (kq.get('su_co') or []))
+        su_co = kq.get('su_co') or []
+        het_han = any('INFRA_QUOTA' in x or '429' in x for x in su_co)
+        # KHÔNG CÒN TỒN TẠI ≠ CHƯA ĐO ĐƯỢC.
+        #
+        # Đo 13/9: `groq/llama-3.3-70b-versatile` trả 404 "model does not
+        # exist", `openrouter/z-ai/glm-5.2:free` trả 404 "This model is
+        # unavailable for free". Cả hai là VĨNH VIỄN — nhà cung cấp đã gỡ
+        # model, hoặc đã bỏ gói miễn phí.
+        #
+        # Bản trước xếp chúng vào `TESTING` ("chưa đo được"), nên chúng nằm
+        # trong danh sách chờ đo mãi mãi và mỗi lượt quét lại đốt hạn mức cho
+        # một địa chỉ không có thật.
+        chet = any('404' in x and ('does not exist' in x
+                                   or 'unavailable for free' in x
+                                   or 'No endpoints found' in x)
+                   for x in su_co)
+        if chet:
+            return 'DISABLED', []
         return ('COOLDOWN' if het_han else 'TESTING'), []
 
     if kq.get('thieu_cau', 0) > 0:
