@@ -516,6 +516,19 @@ def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
 # Sáu lần là đủ rộng để một ô khó gặp may ở nhà cung cấp khác (router xoay
 # vòng), và đủ chặt để không ai lặp tới trăm lần.
 NGUONG_TREO = int(os.environ.get('XSGO_NGUONG_TREO', '6'))
+# Treo bao lâu thì cho thử lại.
+#
+# Không có mốc này thì sổ đen là ÁN CHUNG THÂN: 728 ô (đo 13/9) sẽ không bao
+# giờ được gọi nữa, và học viên thấy tiếng Việt ở đúng những ô đó mãi mãi.
+#
+# Mà lý do trượt phần lớn KHÔNG vĩnh viễn: "mất số" và "bịa fact" phụ thuộc
+# nhà cung cấp nào bắt được lượt, và bể nhà cung cấp đổi theo tuần. Chính hôm
+# nay 384 ô "hỏng vĩnh viễn" đã đạt chỉ vì bộ kiểm được vá.
+#
+# Bảy ngày: đủ dài để không đốt hạn mức, đủ ngắn để một bản vá bộ kiểm hay một
+# nhà cung cấp mới có cơ hội cứu chúng.
+TREO_NGAY = float(os.environ.get('XSGO_TREO_NGAY', '7'))
+_MOC_TREO = os.path.expanduser('~/.xsgo_worker/treo_moc.json')
 _SO_DEN: dict[tuple[str, str], int] | None = None
 
 
@@ -529,6 +542,21 @@ def _so_den() -> dict:
     if _SO_DEN is not None:
         return _SO_DEN
     dem: dict[tuple[str, str], int] = {}
+    # Bản ghi cũ không có trường `luc`. Lấy MỐC ĐẦU TIÊN ta biết tới làm tuổi
+    # cho chúng — nếu coi chúng là "vừa xảy ra" thì án chung thân vẫn nguyên,
+    # còn coi là "rất cũ" thì 728 ô cùng lúc quay lại và đốt hạn mức một trận.
+    now = time.time()
+    try:
+        with open(_MOC_TREO, encoding='utf-8') as f:
+            moc = float(json.load(f)['moc'])
+    except Exception:                                          # noqa: BLE001
+        moc = now
+        try:
+            with open(_MOC_TREO, 'w', encoding='utf-8') as f:
+                json.dump({'moc': moc}, f)
+        except Exception:                                      # noqa: BLE001
+            pass
+    han = now - TREO_NGAY * 86400
     p = os.path.expanduser('~/.xsgo_worker/rejected.jsonl')
     try:
         with open(p, encoding='utf-8') as f:
@@ -546,6 +574,12 @@ def _so_den() -> dict:
                 # thành tên, đơn vị viết thành chữ) nay đạt. Đếm cả những lần
                 # đó thì ta treo vĩnh viễn đúng những ô vừa cứu được — lỗi cũ
                 # để lại một cái sẹo còn dai hơn chính nó.
+                # Lần trượt QUÁ CŨ thì hết hiệu lực — xem `TREO_NGAY`.
+                luc = d.get('luc')
+                if luc is None:
+                    luc = moc          # bản ghi cũ chưa có mốc
+                if luc < han:
+                    continue
                 out = d.get('output')
                 if out:
                     try:
@@ -608,7 +642,7 @@ def _luu_o_bi_loai(job_id: int, muc: list[dict]) -> None:
         with open(os.path.expanduser('~/.xsgo_worker/rejected.jsonl'), 'a',
                   encoding='utf-8') as f:
             for m in muc:
-                f.write(json.dumps({'jobId': job_id, **m},
+                f.write(json.dumps({'jobId': job_id, 'luc': time.time(), **m},
                                    ensure_ascii=False) + '\n')
     except Exception as e:
         print(f'    (không ghi được nhật ký ô bị loại: {e})')
