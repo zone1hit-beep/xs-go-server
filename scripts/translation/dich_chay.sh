@@ -53,9 +53,18 @@ PY=$(command -v python3) || { echo "thiếu python3"; exit 2; }
 # furigana — đo được 2/9: ba đường cùng đập liên tục thì máy chủ treo. 45 giây
 # đủ thưa để không góp phần làm ngạt, vẫn đủ dày để 253.944 ô tiến đều.
 NGHI=${XSGO_DICH_NGHI:-45}
+# Nhiều việc mỗi lượt.
+#
+# Một việc mỗi lượt thì mỗi job tốn trọn 45s nghỉ — kể cả job bị treo hết ô,
+# vốn chỉ tốn 1 giây. Đo 13/9: 68% vòng không ghi được ô nào vì cứ gặp lại ba
+# video mà mọi ô còn thiếu đều đã bị treo.
+#
+# Worker vẫn tự dừng lượt khi gặp hết hạn mức hoặc hàng đợi rỗng, nên con số
+# này là TRẦN chứ không phải ép chạy đủ.
+VIEC=${XSGO_DICH_VIEC:-6}
 
-echo "worker dịch → $XSGO_SERVER_URL (nghỉ ${NGHI}s giữa vòng)"
+echo "worker dịch → $XSGO_SERVER_URL (tối đa ${VIEC} việc/lượt, nghỉ ${NGHI}s)"
 while true; do
-  "$PY" -u translate_worker.py --max-jobs 1 2>&1 | tail -40
+  "$PY" -u translate_worker.py --max-jobs "$VIEC" 2>&1 | tail -60
   sleep "$NGHI"
 done

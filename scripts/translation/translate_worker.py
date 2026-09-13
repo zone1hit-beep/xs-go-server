@@ -715,6 +715,14 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # chỗ kẹt để lượt sau hoặc nhà cung cấp khác.
     sau_ord: int | None = None
     ket: list[int] = []
+    # Đếm để biết job này có gì HỎI ĐƯỢC không.
+    #
+    # Sổ đen chặn gọi mô hình, nhưng worker vẫn đốt trọn một vòng (45s)
+    # cho job mà mọi ô còn thiếu đều đã bị treo. Đo 13/9: video 260 nhận
+    # 9 lần, 386 nhận 8 lần trong 37 vòng — 68% vòng chạy không ghi được
+    # ô nào. Tiết kiệm hạn mức mà đổi lấy quay vòng rỗng thì không lời.
+    xin_duoc = 0
+    treo_tong = 0
     # Đếm số lần MỘT thứ tiếng hỏng hàng loạt, trong phạm vi lượt chạy này.
     # Lần 1 → tách ra chạy riêng lô 10; lần 2 → lô 5; lần 3 → bỏ tiếng đó khỏi
     # lượt này (chỗ kẹt để lượt sau / nhà cung cấp khác).
@@ -747,8 +755,11 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                for c in tat_ca]
         cau, treo = bo_o_treo(cau)
         if treo:
+            treo_tong += treo
             print(f'    treo {treo} ô đã trượt ≥{NGUONG_TREO} lần — '
                   f'dồn hạn mức cho ô còn cứu được')
+        if cau:
+            xin_duoc += 1
         cau = [c for c in cau if c['missing']][:CAU_MOI_LO_CHINH]
         if not cau:
             # Cửa sổ này không còn ô nào xin được (ngoài `LOC_CHINH`, hoặc
@@ -879,6 +890,16 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # (§23 giữ 4 tiếng vi/my/ne/id), không phải của worker. Worker tự đòi đủ cả
     # bảy tiếng mới dám gọi complete thì một video kẹt ở `si` sẽ không bao giờ
     # lên CHỜ DUYỆT, dù bốn tiếng bắt buộc đã xong từ lâu.
+    # Job không còn gì HỎI ĐƯỢC vì mọi ô đều bị treo ⇒ trả lại ngay, đừng
+    # complete. Complete thì máy chủ thấy vẫn thiếu tiếng và giao lại tức thì,
+    # và worker quay vòng rỗng mãi mãi.
+    if xin_duoc == 0 and treo_tong:
+        _api(f'/worker/jobs/{job_id}/defer', 'POST', {
+            'workerId': worker_id, 'maLoi': 'WAIT_FOR_RETRY',
+            'reason': f'moi o con thieu deu bi treo ({treo_tong} o)'[:200]})
+        return _bao_tien_do(job_id, worker_id, thieu_truoc,
+                            f'TREO_HET ({treo_tong} ô bị treo)', thieu_truoc)
+
     ma, than = _api(f'/worker/jobs/{job_id}/complete', 'POST', {
         'workerId': worker_id,
         'qaSummary': f'groq/{batch.MODEL} · {CHINH_SACH} · ghi {tong_nop} ô, '
@@ -923,6 +944,10 @@ def main() -> int:
         kq = lam_mot_viec(a.worker_id, dieu_tiet, a.dry_run, so,
                           chi_video=a.video)
         print(f'  → {kq}')
+        # `TREO_HET` KHÔNG dừng vòng: job đó không làm được, nhưng job sau có
+        # thể làm được ngay. Dừng ở đây là ngủ 45s cho một việc chỉ tốn 1 giây.
+        if kq.startswith('TREO_HET'):
+            continue
         if (kq.startswith(('CHO_HAN_MUC', 'CON_KET', 'HOAN', 'BO_QUA'))
                 or kq in ('HANG_DOI_RONG', 'THU_KHAN')):
             break
