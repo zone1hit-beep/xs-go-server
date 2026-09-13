@@ -3467,6 +3467,80 @@ class Db {
   static bool coChuDeDich(String jp) =>
       RegExp(r'[぀-ゟ゠-ヿ一-鿿]').hasMatch(jp);
 
+  /// Hệ chữ BẮT BUỘC của từng tiếng đích. Chỉ những tiếng có bảng chữ riêng —
+  /// vi/id/fil đều dùng chữ Latin nên không phân biệt được bằng cách này.
+  static final heChuDich = <String, RegExp>{
+    'my': RegExp(r'[\u1000-\u109f]'),
+    'ne': RegExp(r'[\u0900-\u097f]'),
+    'si': RegExp(r'[\u0d80-\u0dff]'),
+    'bn': RegExp(r'[\u0980-\u09ff]'),
+  };
+
+  /// Bốn mức tin cậy khi xét một ô bản dịch.
+  ///
+  /// Có `KHONG_RO` là cố ý: vi/id/fil đều viết bằng chữ Latin, nên tiếng Anh
+  /// lọt vào ô Indonesia trông y hệt một bản dịch Indonesia đúng. Gộp
+  /// "không biết" vào "đúng" thì tiếng Anh ở lại vĩnh viễn; gộp vào "sai" thì
+  /// hệ thống xoá và dịch lại hàng chục nghìn bản dịch tốt. Nên tách riêng, và
+  /// KHÔNG bao giờ ngầm tính là xong (mục 2 sếp đặt 7/9).
+  static const dichDUNG = 'DUNG';
+  static const dichNGHI = 'NGHI';
+  static const dichSAI = 'SAI';
+  static const dichKHONG_RO = 'KHONG_RO';
+
+  /// Từ chức năng đặc trưng — thứ xuất hiện ở gần như mọi câu của một tiếng
+  /// và gần như không bao giờ ở tiếng khác. Dùng để phân biệt các tiếng Latin.
+  static final _tuDacTrung = <String, RegExp>{
+    'vi': RegExp(r'\b(và|của|những|được|không|là|cho|với|này|các)\b', caseSensitive: false),
+    'id': RegExp(r'\b(yang|dan|untuk|dengan|tidak|ini|adalah|dari|akan|bisa)\b', caseSensitive: false),
+    'fil': RegExp(r'\b(ang|ng|sa|mga|ay|hindi|para|ito|niya|kung)\b', caseSensitive: false),
+  };
+  static final _tuAnh = RegExp(
+      r'\b(the|and|with|for|your|you|this|that|from|have|is|are|was|were|'
+      r'will|would|about|there|because|they)\b',
+      caseSensitive: false);
+
+  /// Xếp loại một ô bản dịch — bốn mức, không phải đúng/sai.
+  static String xepLoaiDich(String lang, String? banDich) {
+    final t = (banDich ?? '').trim();
+    if (t.isEmpty) return dichSAI;
+    final r = heChuDich[lang];
+    if (r != null) {
+      // Tiếng có bảng chữ riêng: có ký tự của nó hay không là bằng chứng chắc.
+      return r.hasMatch(t) ? dichDUNG : dichSAI;
+    }
+    final dacTrung = _tuDacTrung[lang];
+    final coDacTrung = dacTrung != null && dacTrung.hasMatch(t);
+    final soAnh = _tuAnh.allMatches(t).length;
+    if (coDacTrung) return dichDUNG;
+    // Nhiều từ chức năng tiếng Anh mà KHÔNG có từ đặc trưng của tiếng đích:
+    // đủ để nghi, chưa đủ để kết luận — câu ngắn có thể không chứa từ nào.
+    if (soAnh >= 3) return dichNGHI;
+    return dichKHONG_RO;
+  }
+
+  /// Bản dịch này CÓ THẬT ở tiếng [lang] không.
+  ///
+  /// Ra đời 7/9 vì một lỗ hổng nhìn thấy trên máy thật của sếp: 166/231 video
+  /// trả TIẾNG ANH khi chọn tiếng Sinhala. Không phải fallback — cột `si`
+  /// trong DB chứa sẵn tiếng Anh, là dữ liệu cũ ghi trước khi có bộ kiểm hệ
+  /// chữ.
+  ///
+  /// Chỗ chết người: hàng đợi coi "ô không rỗng" là "đã dịch". Nên một ô chứa
+  /// tiếng Anh vừa SAI vừa KHÔNG BAO GIỜ được xếp lại vào việc — video đó
+  /// không thể tự lành, và không có cảnh báo nào cả.
+  ///
+  /// Chỉ trả false khi CHẮC CHẮN sai: thiếu hẳn ký tự thuộc hệ chữ đích. Với
+  /// tiếng dùng chữ Latin thì luôn trả true — thà bỏ sót còn hơn xoá nhầm một
+  /// bản dịch đúng.
+  static bool dungHeChuDich(String lang, String? banDich) {
+    final t = (banDich ?? '').trim();
+    if (t.isEmpty) return false;
+    final r = heChuDich[lang];
+    if (r == null) return true;
+    return r.hasMatch(t);
+  }
+
   /// Đồng bộ nhãn `furigana_status` với ĐỘ PHỦ THẬT của từng video.
   ///
   /// RC-2 (kiểm toán 1/9): bản cũ dùng `cau.any(có ruby)` — một câu có ruby là
@@ -5310,6 +5384,26 @@ class Db {
           '  AND v.published_at IS NOT NULL AND v.owner_user_id IS NULL '
           'GROUP BY v.id '
           'ORDER BY soNguoiXem DESC, v.published_at DESC, v.id DESC '
+          'LIMIT ?',
+          [gioiHan])
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
+
+  /// Video mục ANIME cho Trang chủ.
+  ///
+  /// Cột `is_anime` có từ trước nhưng CHƯA AI ĐỌC — nó được ghi ở route Admin
+  /// rồi nằm im. Nên mục Anime vắng mặt trên Trang chủ suốt: không phải quên
+  /// làm giao diện, mà là không có đường đọc.
+  ///
+  /// Bộ lọc GIỐNG HỆT các mục công khai khác, và đó là chủ ý: video riêng của
+  /// học viên, video ẩn, video chưa xuất bản KHÔNG được lọt vào Anime chỉ vì
+  /// ai đó bật nhầm một cờ.
+  List<Map<String, dynamic>> videoAnime({int gioiHan = 20}) => _db
+      .select(
+          'SELECT * FROM videos '
+          'WHERE is_anime = 1 AND is_official = 1 AND hidden = 0 '
+          '  AND published_at IS NOT NULL AND owner_user_id IS NULL '
+          'ORDER BY published_at DESC, id DESC '
           'LIMIT ?',
           [gioiHan])
       .map((e) => Map<String, dynamic>.from(e))

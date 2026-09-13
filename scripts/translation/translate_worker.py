@@ -506,6 +506,90 @@ def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
     return dem
 
 
+# Bao nhiêu lần trượt thì treo một ô lại.
+#
+# Đo 13/9: 1.592 dòng trượt trong 5.000 dòng cuối, nhưng chỉ 195 ô RIÊNG BIỆT
+# — một ô lặp tới 138 lần. Ô hỏng theo cùng một kiểu mỗi lần thì lần thứ 139
+# cũng hỏng, mà mỗi lần đều tiêu hạn mức của ô còn cứu được. Với ~64% thời
+# gian worker đã ngồi chờ hạn mức, đó là chỗ chảy máu lớn nhất.
+#
+# Sáu lần là đủ rộng để một ô khó gặp may ở nhà cung cấp khác (router xoay
+# vòng), và đủ chặt để không ai lặp tới trăm lần.
+NGUONG_TREO = int(os.environ.get('XSGO_NGUONG_TREO', '6'))
+_SO_DEN: dict[tuple[str, str], int] | None = None
+
+
+def _so_den() -> dict:
+    """Đếm số lần mỗi ô (câu × tiếng) đã bị bộ kiểm loại.
+
+    Đọc từ chính nhật ký ô bị loại — không cần kho riêng, và số đếm sống sót
+    qua mọi lần khởi động lại.
+    """
+    global _SO_DEN
+    if _SO_DEN is not None:
+        return _SO_DEN
+    dem: dict[tuple[str, str], int] = {}
+    p = os.path.expanduser('~/.xsgo_worker/rejected.jsonl')
+    try:
+        with open(p, encoding='utf-8') as f:
+            for line in f:
+                try:
+                    d = json.loads(line)
+                except Exception:                              # noqa: BLE001
+                    continue
+                sid, loc = d.get('stableId'), d.get('locale')
+                if not (sid and loc):
+                    continue
+                # KHÔNG tính lần trượt mà bộ kiểm HÔM NAY cho qua.
+                #
+                # Bộ kiểm vừa được vá 13/9: 384 ô từng bị loại oan (tháng
+                # thành tên, đơn vị viết thành chữ) nay đạt. Đếm cả những lần
+                # đó thì ta treo vĩnh viễn đúng những ô vừa cứu được — lỗi cũ
+                # để lại một cái sẹo còn dai hơn chính nó.
+                out = d.get('output')
+                if out:
+                    try:
+                        if kiem(d.get('jp') or '', out, loc)[0]:
+                            continue
+                    except Exception:                          # noqa: BLE001
+                        pass
+                k = (sid, loc)
+                dem[k] = dem.get(k, 0) + 1
+    except FileNotFoundError:
+        pass
+    _SO_DEN = dem
+    return dem
+
+
+def _dem_them(muc: list[dict]) -> None:
+    """Cộng dồn ngay trong phiên, đừng đợi lần đọc tệp sau."""
+    dem = _so_den()
+    for m in muc:
+        sid, loc = m.get('stableId'), m.get('locale')
+        if sid and loc:
+            k = (sid, loc)
+            dem[k] = dem.get(k, 0) + 1
+
+
+def bo_o_treo(cau: list[dict]) -> tuple[list[dict], int]:
+    """Gỡ những ô đã trượt quá ngưỡng ra khỏi lô sắp gửi đi.
+
+    KHÔNG xoá gì trên máy chủ và KHÔNG đánh dấu là đã dịch — ô vẫn còn thiếu,
+    vẫn đếm vào tiến độ. Chỉ là worker thôi xin nó nữa, để hạn mức dồn cho ô
+    còn cứu được. Hạ `XSGO_NGUONG_TREO` hoặc xoá `rejected.jsonl` là chúng
+    quay lại hàng đợi.
+    """
+    dem = _so_den()
+    ra, treo = [], 0
+    for c in cau:
+        con = [l for l in c['missing']
+               if dem.get((c['stable_id'], l), 0) < NGUONG_TREO]
+        treo += len(c['missing']) - len(con)
+        if con:
+            ra.append({**c, 'missing': con})
+    return ra, treo
+
+
 def _luu_o_bi_loai(job_id: int, muc: list[dict]) -> None:
     """Ghi lại NGUYÊN VĂN những ô bị bộ kiểm loại, ra file cục bộ.
 
@@ -569,6 +653,7 @@ def loc_dat(cau: list[dict], ra_map: dict) -> tuple[list[dict], list[str]]:
         if len(m) > 1:
             nop.append(m)
     loc_dat.bi_loai = nguyen_van
+    _dem_them(nguyen_van)
     return nop, truot
 
 
@@ -654,6 +739,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         # không xin.
         cau = [{**c, 'missing': [l for l in c['missing'] if l in LOC_CHINH]}
                for c in tat_ca]
+        cau, treo = bo_o_treo(cau)
+        if treo:
+            print(f'    treo {treo} ô đã trượt ≥{NGUONG_TREO} lần — '
+                  f'dồn hạn mức cho ô còn cứu được')
         cau = [c for c in cau if c['missing']][:CAU_MOI_LO_CHINH]
         if not cau:
             # Cửa sổ này chỉ còn thiếu tiếng đã TẮT ⇒ coi như không có việc,

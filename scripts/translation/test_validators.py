@@ -132,6 +132,35 @@ kt('cùng con số vừa gắn đơn vị vừa đứng riêng thì vẫn đòi'
    '20人が20万円払いました。',
    'Mereka membayar 200000 yen.', 'id', TRUOT)
 
+print('--- LỖI 5: hai kiểu LOẠI OAN đo 13/9 trên 8.615 ô bị loại thật ---')
+# 231 ô oan vì TÊN THÁNG. Mọi tiếng đích viết tháng bằng TÊN, nên chữ số
+# tháng biến mất là đúng. Worker không bao giờ dịch nổi những ô này nên nó
+# thử lại mãi — một ô lặp tới 138 lần — và ăn hạn mức của ô còn cứu được.
+kt('10月 → "अक्टोबर" là ĐÚNG', '値上げ10月から手紙1円',
+   'मूल्यवृद्धि अक्टोबरबाट, चिठ्ठी १ येन', 'ne', DAT,
+   'tháng thành tên, không còn chữ số 10')
+kt('12月31日 → "ဒီဇင်ဘာ ၃၁" là ĐÚNG', '12月31日のことです。',
+   'ဒီဇင်ဘာ ၃၁ ရက်နေ့ ဖြစ်ပါသည်။', 'my', DAT)
+kt('nhưng dịch SAI tháng vẫn TRƯỢT', '10月31日です。',
+   'Ngày 31 tháng 12.', 'vi', TRUOT,
+   'bỏ qua chữ số tháng KHÔNG có nghĩa là thôi canh tháng')
+
+# 400 ô oan vì ĐƠN VỊ VIẾT THÀNH CHỮ. Tiếng đích dùng thang riêng:
+# `ribu` = nghìn, `लाख` = 100 nghìn, `triệu` = 10^6. Model viết phần định trị
+# rồi để chữ mang phần thang — cách viết tự nhiên nhất ở tiếng đó.
+kt('15万人 → "150 ribu" là ĐÚNG', '半年ぐらいで15万人ぐらい増えた',
+   'meningkat sekitar 150 ribu orang', 'id', DAT)
+kt('100万円 → "१० लाख" là ĐÚNG', '100万円で作ったもの',
+   '१० लाख येनमा बनाइएको', 'ne', DAT,
+   'thang Nam Á: 10 lakh = 1.000.000')
+kt('800万人 → "8 triệu" là ĐÚNG', '過去最多の800万人に登って',
+   'đã lên tới 8 triệu người', 'vi', DAT)
+kt('nhưng 20万円 → "2.000" vẫn TRƯỢT', '20万円もらいました。',
+   'Tôi nhận được 2.000 yên.', 'vi', TRUOT,
+   'đúng kiểu sai cổng này sinh ra để chặn: học viên đọc nhầm tiền')
+kt('và 20万円 → "20.000" vẫn TRƯỢT', '20万円もらいました。',
+   'Tôi nhận được 20.000 yên.', 'vi', TRUOT)
+
 if so_loi:
     print(f'  {so_loi} TEST TRƯỢT')
     sys.exit(1)

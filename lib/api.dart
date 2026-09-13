@@ -1886,22 +1886,15 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         return bad('Không tìm thấy video', code: 404);
       }
     }
-    // Khi BÁN HÀNG bật: Free đã xem hết 3h/tháng → chặn tải nội dung học
-    // (phụ đề/từ vựng) ở server — sửa state local trong app không lách được.
-    if (sellingEnabled()) {
-      final quid = authUserId(req);
-      if (quid != null &&
-          db.userById(quid)?['role'] != 'admin' &&
-          !hasVideoPremium(db.userEntitlements(quid))) {
-        final used = db.videoUsedSec(quid, videoPeriodKey());
-        if (used >= cfgInt('video_free_month_sec', 10800)) {
-          return bad(
-              'Bạn đã dùng hết 3 giờ video miễn phí tháng này. '
-              'Nâng cấp Video Premium để xem không giới hạn.',
-              code: 429);
-        }
-      }
-    }
+    // Trần 3 giờ/tháng ĐÃ BỎ — quyết định của sếp 7/9.
+    //
+    // Mô hình mới: Free xem không giới hạn video công khai, kiếm tiền bằng
+    // quảng cáo; Premium/All Access thì KHÔNG quảng cáo. Chặn tải phụ đề
+    // theo thời lượng đã xem giờ phản tác dụng — nó chặn đúng nhóm người
+    // mà mô hình mới cần giữ lại để xem quảng cáo.
+    //
+    // `videoUsedSec` và `video_free_month_sec` GIỮ cho phân tích, nhưng
+    // không còn cửa nào đọc chúng để CHẶN phát nữa.
     final lang = req.url.queryParameters['lang'] ?? 'vi';
     final sentences = db.sentences(int.parse(id)).map((s) {
       final tr = jsonDecode(s['translations_json'] as String) as Map;
@@ -1913,7 +1906,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         'textJp': s['text_jp'],
         'tokens': jsonDecode(s['tokens_json'] as String),
         'words': jsonDecode(s['words_json'] as String),
-        'translation': tr[lang] ?? tr['vi'] ?? '',
+        // KHÔNG lùi về 'vi'. Sếp cấm 7/9 mục 15: người học tiếng Sinhala thấy
+        // tiếng Việt thì tệ hơn thấy "chưa có bản dịch" — họ không đọc được, mà
+        // màn hình lại trông như đã dịch xong nên không ai báo lỗi.
+        //
+        // Đo 7/9 trên production: 37.229 câu tiếng Sinhala đang hiện tiếng Việt
+        // đúng qua đường này. Rỗng thì trình phát báo "đang chuẩn bị bản dịch".
+        'translation': lang == 'vi' ? (tr['vi'] ?? '') : (tr[lang] ?? ''),
       };
     }).toList();
     // Video cộng đồng xem bởi người KHÁC chủ → tiêu đề/kênh gốc YouTube.
@@ -3150,6 +3149,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   //
   // Công khai như `/videos/recent`: không có gì riêng tư trong danh sách này
   // vì bộ lọc đã loại video có chủ ngay trong truy vấn.
+  /// Mục ANIME của Trang chủ.
+  ///
+  /// Không có mục này thì cờ `is_anime` chỉ là một cột chết: Admin bật được
+  /// mà app không bao giờ thấy. Rỗng ⇒ app TỰ ẨN cả mục, không để lại khoảng
+  /// trống (mục 24 sếp đặt 7/9).
+  r.get('/videos/anime', (Request req) {
+    final n = int.tryParse(req.url.queryParameters['limit'] ?? '') ?? 20;
+    return ok({
+      'videos': db.videoAnime(gioiHan: n.clamp(1, 50)).map(videoJson).toList(),
+    });
+  });
+
   r.get('/videos/popular', (Request req) {
     final n = int.tryParse(req.url.queryParameters['limit'] ?? '') ?? 10;
     final list = db

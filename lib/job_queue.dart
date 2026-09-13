@@ -278,7 +278,12 @@ Router buildWorkerJobRouter(Db db,
       final raw = c['translations_json'] as String? ?? '{}';
       try {
         for (final e in (jsonDecode(raw) as Map).entries) {
-          if (e.value is String && (e.value as String).trim().isNotEmpty) {
+          // "Có chữ" CHƯA phải "đã dịch". Bản trước chỉ đòi chuỗi không rỗng,
+          // nên một ô chứa TIẾNG ANH được tính là xong và không bao giờ được
+          // xếp lại vào việc — 166/231 video kẹt như thế ở tiếng Sinhala, và
+          // sếp nhìn thấy trên máy thật trước khi số đo nào của tôi kêu lên.
+          if (e.value is String &&
+              Db.dungHeChuDich(e.key as String, e.value as String)) {
             da.add(e.key as String);
           }
         }

@@ -150,6 +150,37 @@ def _so_tho(s: str) -> list[str]:
     return ra
 
 
+# Chữ số đứng ngay trước `月` = SỐ THÁNG. Mọi tiếng đích viết tháng bằng TÊN
+# (October · अक्टोबर · ဒီဇင်ဘာ), nên chữ số ấy biến mất là ĐÚNG.
+#
+# `12ヶ月`/`12か月` là "12 tháng" (khoảng thời gian) — số đó PHẢI còn. Chúng
+# không khớp mẫu này vì `ヶ`/`か` chen giữa chữ số và `月`.
+THANG_NHAT = re.compile(r'(?<![0-9])([0-9]{1,2})月')
+
+# Thang đếm của các tiếng đích. `800万` = 8.000.000 viết thành "8 triệu": chữ
+# số là phần ĐỊNH TRỊ, chữ mang phần thang. Không có 10^4 vì `万` không phải
+# thang của tiếng nào trong bảy tiếng đích — để nó vào là mở cổng cho
+# `20万円` → "20 yên".
+THANG_DICH = (1_000, 100_000, 1_000_000, 10_000_000, 1_000_000_000)
+
+
+def _dinh_tri(gia_tri: str, dich: set[str]) -> bool:
+    """Bản dịch có viết `gia_tri` bằng định-trị-cộng-chữ không?
+
+    `150000` → "150 ribu" (150 × 10³) · `1000000` → "१० लाख" (10 × 10⁵) ·
+    `8000000` → "8 triệu" (8 × 10⁶). Chỉ nhận khi phép chia CHIA HẾT, nên
+    `200000` không bao giờ khớp được với `2000`.
+    """
+    try:
+        v = int(gia_tri)
+    except ValueError:
+        return False
+    for t in THANG_DICH:
+        if v % t == 0 and str(v // t) in dich:
+            return True
+    return False
+
+
 def _so_gan_don_vi(s: str) -> list[str]:
     """Chữ số ĐỨNG NGAY TRƯỚC một đơn vị đếm Nhật: `20万` → `20`."""
     s = _ve_ascii(unicodedata.normalize('NFKC', s))
@@ -232,6 +263,11 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
         goc = [s for s in goc if s not in phan]      # có tổng ⇒ khỏi đòi phần
     elif phan and phan <= dich:
         goc = [s for s in goc if s not in ghep]      # có đủ phần ⇒ khỏi đòi tổng
+    # Chữ số THÁNG được phép vắng mặt — tiếng đích viết tháng bằng tên.
+    thang = set(THANG_NHAT.findall(jp))
+    goc = [s for s in goc if s not in thang]
+    # Giá trị đã nở có thể được viết bằng định trị + chữ thang của tiếng đích.
+    goc = [s for s in goc if not _dinh_tri(s, dich)]
     thieu = [s for s in goc if s not in dich]
     if thieu:
         return False, f'mất/sai số: {thieu} (bản dịch có {sorted(dich) or "không có số"})'
@@ -249,7 +285,12 @@ def khong_bia_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     còn nguy hơn một câu dịch vụng: học viên không có cách nào biết nó sai.
     """
     goc = set(_chuan_so(jp))
-    them = [s for s in _chuan_so(vi) if len(s) >= 2 and s not in goc]
+    # Cổng này phải nới ĐỐI XỨNG với `giu_so`, nếu không thì vá một bên là
+    # bên kia chặn: `15万人` → "150 ribu" vừa bị báo mất `150000` vừa bị báo
+    # bịa `150`. Cùng một cách viết đúng, hai cổng cùng phạt.
+    them = [s for s in _chuan_so(vi)
+            if len(s) >= 2 and s not in goc
+            and not any(_dinh_tri(g, {s}) for g in goc)]
     if them:
         return False, f'bịa thêm số không có trong câu gốc: {them}'
     return True, ''

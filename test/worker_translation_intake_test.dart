@@ -251,7 +251,7 @@ void main() {
     test('chỉ trả câu CÒN THIẾU bản dịch', () async {
       final cau = db.sentences(vid);
       for (final l in _kLocales) {
-        db.cacheTranslation(cau.first['id'] as int, l, 'xong');
+        db.cacheTranslation(cau.first['id'] as int, l, mauDich(l));
       }
       final b = await json_(await call('GET', '/video-jobs/$jobId/source?workerId=w1'));
       final ds = (b['sentences'] as List).cast<Map<String, dynamic>>();
@@ -401,3 +401,20 @@ void _khongDuongToiAiTraTien() {
     expect(src.contains('api.anthropic.com'), isFalse);
   });
 }
+
+/// Bản dịch mẫu HỢP LỆ theo hệ chữ của từng tiếng.
+///
+/// Trước 7/9 các test ghi thẳng `'xong'` cho cả 7 tiếng. Sau khi hàng đợi biết
+/// kiểm hệ chữ (`Db.dungHeChuDich`), chuỗi Latin đó không còn được tính là bản
+/// dịch tiếng Sinhala/Bengali/Myanmar/Nepal — đúng như thiết kế. Nên dữ liệu
+/// mẫu phải thật, chứ không phải nới bộ kiểm ra cho vừa dữ liệu giả.
+String mauDich(String loc) => const {
+      'vi': 'Xong rồi.',
+      'id': 'Sudah selesai.',
+      'fil': 'Tapos na.',
+      'my': 'ပြီးပါပြီ။',
+      'ne': 'सकियो।',
+      'si': 'අවසන්.',
+      'bn': 'শেষ।',
+    }[loc] ??
+    'Xong rồi.';

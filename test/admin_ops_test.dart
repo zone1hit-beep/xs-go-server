@@ -177,7 +177,7 @@ void main() {
     final v = videoCoCau('p', 10);
     dichHet(v, ['vi', 'ne', 'id']);
     for (final s in db.sentences(v).take(4)) {
-      db.cacheTranslation(s['id'] as int, 'my', 'x');
+      db.cacheTranslation(s['id'] as int, 'my', 'ပြီးပါပြီ။');
     }
     final o = ops(v);
     expect(o['cauCanDich'], 10);

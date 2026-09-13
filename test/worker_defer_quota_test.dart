@@ -85,11 +85,11 @@ void main() {
   test('hoãn GIỮ NGUYÊN các ô đã dịch được', () async {
     nhanViec();
     final c = db.sentences(vid).first;
-    db.cacheTranslation(c['id'] as int, 'vi', 'đã dịch xong');
+    db.cacheTranslation(c['id'] as int, 'vi', mauDich('vi'));
     await call('/jobs/$jobId/defer', {'workerId': 'w1', 'reason': 'hết quota'});
     final m = jsonDecode(db.sentences(vid).first['translations_json'] as String)
         as Map<String, dynamic>;
-    expect(m['vi'], 'đã dịch xong', reason: 'công đã làm không được vứt đi');
+    expect(m['vi'], mauDich('vi'), reason: 'công đã làm không được vứt đi');
   });
 
   test('worker khác không hoãn hộ được', () async {
@@ -106,7 +106,7 @@ void main() {
     nhanViec();
     final c = db.sentences(vid).first;
     for (final l in ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']) {
-      db.cacheTranslation(c['id'] as int, l, '$l-xong');
+      db.cacheTranslation(c['id'] as int, l, mauDich(l));
     }
     await call('/jobs/$jobId/defer', {'workerId': 'w1', 'reason': 'hết quota'});
     final lai = db.claimVideoJob(worker: 'w1', leaseSeconds: 900);
@@ -118,3 +118,20 @@ void main() {
         reason: 'câu đã đủ 7 tiếng thì không dịch lại — đỡ tốn hạn mức');
   });
 }
+
+/// Bản dịch mẫu HỢP LỆ theo hệ chữ của từng tiếng.
+///
+/// Trước 7/9 test ghi `'$l-dịch'` cho mọi tiếng. Sau khi hàng đợi biết kiểm
+/// hệ chữ (`Db.dungHeChuDich`), chuỗi Latin không còn được tính là bản dịch
+/// tiếng Sinhala/Bengali/Myanmar/Nepal — đúng thiết kế. Dữ liệu mẫu phải
+/// thật, chứ không nới bộ kiểm cho vừa dữ liệu giả.
+String mauDich(String loc) => const {
+      'vi': 'Xong rồi.',
+      'id': 'Sudah selesai.',
+      'fil': 'Tapos na.',
+      'my': 'ပြီးပါပြီ။',
+      'ne': 'सकियो।',
+      'si': 'අවසන්.',
+      'bn': 'শেষ।',
+    }[loc] ??
+    'Xong rồi.';

@@ -51,7 +51,7 @@ void main() {
         // lịch đếm theo `kTiengDangBat` (4). Xem test "bảy tiếng vs bốn tiếng"
         // ở cuối tệp — đó là chỗ lệch THỨ HAI, ghi lại chứ không giấu.
         for (final l in const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']) {
-          db.cacheTranslation(s['id'] as int, l, '$l-dịch');
+          db.cacheTranslation(s['id'] as int, l, mauDich(l));
         }
       }
     }
@@ -113,7 +113,7 @@ void main() {
     final v = videoVoi(['日本語です。'], dichHet: false);
     for (final s in db.sentences(v)) {
       for (final l in Db.kTiengDangBat) {
-        db.cacheTranslation(s['id'] as int, l, '$l-dịch');
+        db.cacheTranslation(s['id'] as int, l, mauDich(l));
         db.ghiDauQa(s['id'] as int, l, 'v1');
       }
     }
@@ -158,3 +158,20 @@ void main() {
     expect(hang, contains(b), reason: 'video cần dịch thật phải vào được hàng');
   });
 }
+
+/// Bản dịch mẫu HỢP LỆ theo hệ chữ của từng tiếng.
+///
+/// Trước 7/9 test ghi `'$l-dịch'` cho mọi tiếng. Sau khi hàng đợi biết kiểm
+/// hệ chữ (`Db.dungHeChuDich`), chuỗi Latin không còn được tính là bản dịch
+/// tiếng Sinhala/Bengali/Myanmar/Nepal — đúng thiết kế. Dữ liệu mẫu phải
+/// thật, chứ không nới bộ kiểm cho vừa dữ liệu giả.
+String mauDich(String loc) => const {
+      'vi': 'Xong rồi.',
+      'id': 'Sudah selesai.',
+      'fil': 'Tapos na.',
+      'my': 'ပြီးပါပြီ။',
+      'ne': 'सकियो।',
+      'si': 'අවසන්.',
+      'bn': 'শেষ।',
+    }[loc] ??
+    'Xong rồi.';

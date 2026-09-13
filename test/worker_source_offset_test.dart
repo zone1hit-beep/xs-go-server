@@ -77,7 +77,7 @@ void main() {
   test('câu đã đủ 7 tiếng vẫn bị bỏ qua khi dùng afterOrd', () async {
     for (final c in db.sentences(vid).take(30)) {
       for (final l in ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']) {
-        db.cacheTranslation(c['id'] as int, l, '$l-xong');
+        db.cacheTranslation(c['id'] as int, l, mauDich(l));
       }
     }
     final ds = ((await nguon('&afterOrd=19'))['sentences'] as List)
@@ -85,3 +85,17 @@ void main() {
     expect(ds.first['ord'], 30, reason: 'ord 20-29 đã đủ tiếng thì bỏ qua');
   });
 }
+
+/// Bản dịch mẫu HỢP LỆ theo hệ chữ. Xem ghi chú cùng tên ở các test khác:
+/// chuỗi Latin không còn được tính là bản dịch tiếng Sinhala/Bengali/Myanmar/
+/// Nepal sau khi hàng đợi biết kiểm hệ chữ (7/9).
+String mauDich(String loc) => const {
+      'vi': 'Xong rồi.',
+      'id': 'Sudah selesai.',
+      'fil': 'Tapos na.',
+      'my': 'ပြီးပါပြီ။',
+      'ne': 'सकियो।',
+      'si': 'අවසන්.',
+      'bn': 'শেষ।',
+    }[loc] ??
+    'Xong rồi.';
