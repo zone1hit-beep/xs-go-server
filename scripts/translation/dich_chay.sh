@@ -70,6 +70,11 @@ VIEC=${XSGO_DICH_VIEC:-6}
 
 echo "worker dịch → $XSGO_SERVER_URL (tối đa ${VIEC} việc/lượt, nghỉ ${NGHI}s)"
 while true; do
-  "$PY" -u translate_worker.py --max-jobs "$VIEC" 2>&1 | tail -60
+  # Giữ dòng TƯƠNG XỨNG số việc mỗi lượt.
+  #
+  # `tail -60` hợp với 1 việc/lượt; với 6 việc thì nó cắt mất gần hết, và lúc
+  # cần soi thì không còn gì để soi. `tail` cũng gom đệm tới khi tiến trình
+  # thoát, nên trong lúc một lượt đang chạy, log đứng im — đừng nhầm là treo.
+  "$PY" -u translate_worker.py --max-jobs "$VIEC" 2>&1 | tail -"$((VIEC * 50))"
   sleep "$NGHI"
 done
