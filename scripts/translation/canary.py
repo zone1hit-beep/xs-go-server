@@ -240,9 +240,15 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--provider', required=True)
     ap.add_argument('--model', required=True)
-    # Mặc định BỐN tiếng production. si/bn/fil bị sếp tắt (30/8/2026), kể cả
-    # cho canary bóng — "không shadow production translation".
-    ap.add_argument('--locales', default='vi,my,ne,id')
+    # Mặc định ĐỦ BẢY tiếng. Chú thích cũ ở đây ghi "si/bn/fil bị sếp tắt
+    # (30/8)" — hết hiệu lực: ba tiếng đó đang chạy production và ghi nhiều
+    # hơn bốn tiếng kia.
+    #
+    # Và phải là BẢY, không được đo lẻ ba tiếng: `--ghi-so` ghi
+    # `allowed_locales=dat`, tức GHI ĐÈ. Đo lẻ si/bn/fil rồi ghi sổ là xoá
+    # mất vi/my/ne/id của chính nhà đó — hỏng production cho bốn tiếng để
+    # thêm ba tiếng.
+    ap.add_argument('--locales', default='vi,my,ne,id,si,bn,fil')
     ap.add_argument('--n', type=int, default=20)
     ap.add_argument('--lo', type=int, default=10)
     ap.add_argument('--ngan-sach', type=int, default=4)
@@ -280,8 +286,24 @@ def main() -> int:
         elif tt in ('COOLDOWN', 'TESTING'):
             # Chưa đo được. Giữ nguyên hồ sơ, chỉ ghi lý do hoãn — để hôm sau
             # hạn mức reset thì con này vẫn còn trong danh sách chờ đo.
+            #
+            # KHÔNG tắt một nhà ĐÃ CHỨNG NHẬN chỉ vì canary gặp 429.
+            #
+            # Bản trước ghi thẳng `enabled=False`, trái với chính câu chú thích
+            # ngay trên nó. Đo 13/9: canary ba nhà cohere/mistral trượt vì
+            # "Trial key 1000 lượt/tháng" — cả ba đang phục vụ vi/my/ne/id trên
+            # production. Suýt tắt ba nhà đang chạy để đổi lấy một phép đo
+            # KHÔNG thực hiện được.
+            #
+            # `xep_hang` đã nói rõ: 429 là KHÔNG ĐO ĐƯỢC, không phải ĐO RỒI
+            # TRƯỢT. Chỗ này phải hành xử đúng như thế.
+            cu = so.lay(a.provider, a.model) or {}
+            giu_bat = bool(cu.get('enabled')) and \
+                cu.get('certification_status') in R.DUOC_DUNG
             so.dat(a.provider, a.model, f'chưa đo được: {tt}',
-                   enabled=False, certification_status=tt,
+                   enabled=giu_bat,
+                   certification_status=(cu.get('certification_status')
+                                         if giu_bat else tt),
                    quota_state='COOLDOWN' if tt == 'COOLDOWN' else 'AVAILABLE',
                    last_429=int(time.time()) if tt == 'COOLDOWN' else None,
                    cooldown_until=int(time.time()) + 3600 if tt == 'COOLDOWN' else 0,
