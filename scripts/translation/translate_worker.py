@@ -734,9 +734,15 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         if not tat_ca:
             break
 
-        # CHỈ bốn tiếng production. si/bn/fil bị tắt theo lệnh sếp — lọc ở đây
-        # là chốt chặn cuối: dù máy chủ có báo chúng còn thiếu, worker cũng
-        # không xin.
+        # Lọc theo `LOC_CHINH` — hiện là ĐỦ BẢY tiếng.
+        #
+        # Chú thích cũ ở đây ghi "CHỈ bốn tiếng, si/bn/fil bị tắt". Sai từ lâu
+        # mà không ai sửa: `LOC_CHINH` có đủ bảy, và đo 13/9 thì si/bn/fil
+        # được ghi NHIỀU HƠN bốn tiếng kia (237K so với 205–216K) vì chúng bật
+        # sau nên còn nợ nhiều hơn.
+        #
+        # Một chú thích sai nguy hiểm hơn không có chú thích: nó khiến người
+        # đọc tin rằng ba tiếng đang tắt và đi tìm bệnh ở chỗ khác.
         cau = [{**c, 'missing': [l for l in c['missing'] if l in LOC_CHINH]}
                for c in tat_ca]
         cau, treo = bo_o_treo(cau)
@@ -745,8 +751,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                   f'dồn hạn mức cho ô còn cứu được')
         cau = [c for c in cau if c['missing']][:CAU_MOI_LO_CHINH]
         if not cau:
-            # Cửa sổ này chỉ còn thiếu tiếng đã TẮT ⇒ coi như không có việc,
-            # bỏ qua và đi tìm tiếng chính ở chỗ khác.
+            # Cửa sổ này không còn ô nào xin được (ngoài `LOC_CHINH`, hoặc
+            # đã bị treo vì trượt quá ngưỡng) ⇒ bỏ qua, tìm chỗ khác.
             ket.extend(s['ord'] for s in src['sentences'])
             sau_ord = max(s['ord'] for s in src['sentences'])
             continue

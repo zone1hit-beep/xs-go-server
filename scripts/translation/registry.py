@@ -23,6 +23,12 @@ LOCALES = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
 
 # Tiếng ĐANG BẬT theo lệnh sếp. `si`/`bn`/`fil` bị TẮT HẲN từ 30/8: không chạy
 # nền, không dùng hạn mức dư, không bật lại bằng cờ lúc chạy. Chỉ sếp mới mở.
+# Bốn tiếng phòng thử canary ĐÃ ĐO — dùng cho việc CHỨNG NHẬN nhà cung cấp,
+# KHÔNG phải danh sách tiếng đang chạy. Tiếng đang chạy là `LOCALES` (đủ bảy),
+# và worker xin theo `LOC_CHINH` (cũng đủ bảy).
+#
+# Đặt tên "đang bật" là chỗ dễ hiểu nhầm nhất trong tệp này: đọc lướt sẽ tưởng
+# si/bn/fil bị tắt. Chúng không tắt — chúng chỉ chưa có số đo canary.
 TIENG_DANG_BAT = ['vi', 'my', 'ne', 'id']
 
 LOAI_CAU = ['binh_thuong', 'tien', 'so_luong', 'ngay_gio', 'manh_cut',

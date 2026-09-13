@@ -27,7 +27,15 @@ import json
 
 import registry as R
 
-TIENG = R.TIENG_DANG_BAT           # vi/my/ne/id — si/bn/fil sếp đã tắt hẳn
+# Bốn tiếng phòng thử ĐÃ ĐO. KHÔNG phải "si/bn/fil đã tắt" như chú thích cũ
+# ghi — ba tiếng đó đang chạy production và ghi NHIỀU HƠN bốn tiếng này
+# (đo 13/9: 237K so với 205–216K ô).
+#
+# Ở đây là bốn vì `lab/free_canary*` chỉ đo bốn, và luật của tệp này là không
+# con số nào được đoán. Muốn chứng nhận thêm si/bn/fil thì phải CHẠY CANARY
+# cho ba tiếng đó trước — đó cũng là lý do si/bn/fil hiện chỉ có 5 nhà dùng
+# được trong khi vi/my/ne/id có 8.
+TIENG = R.TIENG_DANG_BAT
 
 # ---- BẬT: đủ bằng chứng FREE + đạt cổng chất lượng + có batch policy riêng --
 BAT = [
