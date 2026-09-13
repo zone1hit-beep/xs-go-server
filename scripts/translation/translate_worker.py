@@ -702,14 +702,43 @@ def _tra_lai(worker_id: str, giu: list[int]) -> None:
             'reason': 'khong thuoc luot chay nay'})
 
 
+# Job đã treo hết ô — bỏ qua trong bao lâu, tính tại MÁY NHÀ.
+#
+# `/defer` của máy chủ cho job về PENDING NGAY, không có trường hoãn. Nên một
+# job mà mọi ô còn thiếu đều bị treo sẽ được giao lại tức thì, mãi mãi: đo
+# 13/9 sau khi vá, một lượt nhận 6 việc thì cả 6 đều là job chết, ghi 0 ô.
+#
+# Sửa ở máy chủ thì phải deploy — sếp cấm. Nên nhớ tại đây: gặp lại trong
+# vòng một giờ thì trả ngay và xin việc khác, KHÔNG tính vào số việc mỗi lượt.
+TREO_JOB_GIAY = float(os.environ.get('XSGO_TREO_JOB_GIAY', '3600'))
+_JOB_CHET: dict[int, float] = {}
+
+
 def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                  so: R.So, chi_video: int | None = None) -> str:
-    ma, job = _api('/worker/jobs/claim', 'POST',
-                   {'workerId': worker_id, 'leaseSeconds': 1800})
-    if ma == 204:
+    # Xin cho tới khi gặp việc CÓ THỂ LÀM. Trần 12 lượt để không quay vô hạn
+    # khi cả hàng đợi đều là job chết.
+    bo_qua = 0
+    for _ in range(12):
+        ma, job = _api('/worker/jobs/claim', 'POST',
+                       {'workerId': worker_id, 'leaseSeconds': 1800})
+        if ma == 204:
+            return 'HANG_DOI_RONG'
+        if ma != 200:
+            return f'CLAIM_LOI {ma} {job.get("error", "")}'
+        den = _JOB_CHET.get(job['id'], 0)
+        if den <= time.time():
+            break
+        _api(f'/worker/jobs/{job["id"]}/defer', 'POST', {
+            'workerId': worker_id, 'maLoi': 'WAIT_FOR_RETRY',
+            'reason': f'moi o deu treo, bo qua toi {int(den)}'[:200]})
+        bo_qua += 1
+    else:
+        print(f'    bỏ qua {bo_qua} job đã treo hết ô — hàng đợi chưa có việc '
+              f'làm được')
         return 'HANG_DOI_RONG'
-    if ma != 200:
-        return f'CLAIM_LOI {ma} {job.get("error", "")}'
+    if bo_qua:
+        print(f'    bỏ qua {bo_qua} job đã treo hết ô')
     job_id, vid = job['id'], job['videoId']
     giu: list[int] = []          # việc của video khác, GIỮ lease rồi trả sau
     while chi_video is not None and vid != chi_video:
@@ -928,6 +957,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # complete. Complete thì máy chủ thấy vẫn thiếu tiếng và giao lại tức thì,
     # và worker quay vòng rỗng mãi mãi.
     if xin_duoc == 0 and treo_tong:
+        _JOB_CHET[job_id] = time.time() + TREO_JOB_GIAY
         _api(f'/worker/jobs/{job_id}/defer', 'POST', {
             'workerId': worker_id, 'maLoi': 'WAIT_FOR_RETRY',
             'reason': f'moi o con thieu deu bi treo ({treo_tong} o)'[:200]})
