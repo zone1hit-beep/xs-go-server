@@ -66,7 +66,14 @@ NGHI=${XSGO_DICH_NGHI:-45}
 #
 # Worker vẫn tự dừng lượt khi gặp hết hạn mức hoặc hàng đợi rỗng, nên con số
 # này là TRẦN chứ không phải ép chạy đủ.
-VIEC=${XSGO_DICH_VIEC:-6}
+# HẠ từ 6 xuống 2 (14/9).
+#
+# Sáu việc mỗi lượt nghĩa là tới 12 lần quét toàn video cho bộ đếm tiến độ, và
+# máy chủ chỉ có MỘT vCPU chia sẻ. Đo 14/9: `/health` hết giờ 29 lần trong
+# ngày — app không mở được với người đang học. Ba ngày trước đó: 0 lần.
+#
+# Thông lượng dịch không đáng đánh đổi bằng việc học viên không vào được app.
+VIEC=${XSGO_DICH_VIEC:-2}
 
 echo "worker dịch → $XSGO_SERVER_URL (tối đa ${VIEC} việc/lượt, nghỉ ${NGHI}s)"
 while true; do

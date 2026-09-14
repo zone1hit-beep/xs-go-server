@@ -486,7 +486,18 @@ def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
     """
     dem = {l: 0 for l in LOC_CHINH}
     sau = None
-    for _ in range(200):
+    for vong in range(200):
+        # NHƯỜNG CPU cho học viên.
+        #
+        # Máy chủ chạy trên MỘT vCPU chia sẻ, và mỗi trang `/source` của video
+        # dài tốn ~2 giây CPU. Vòng này quét tới 200 trang, chạy hai lần mỗi
+        # job — chỉ để in một dòng log. Ngày 14/9 nó làm `/health` hết giờ 29
+        # lần, tức app không mở được với người đang học.
+        #
+        # Một con số tiến độ đẹp mà làm học viên không vào được app thì không
+        # đáng. Nghỉ giữa các trang để yêu cầu của họ chen vào được.
+        if vong:
+            time.sleep(NGHI_TRANG_GIAY)
         q = f'?workerId={worker_id}' + (f'&afterOrd={sau}' if sau is not None else '')
         ma, src = _api(f'/worker/video-jobs/{job_id}/source{q}')
         if ma != 200:
@@ -528,6 +539,8 @@ NGUONG_TREO = int(os.environ.get('XSGO_NGUONG_TREO', '6'))
 # Bảy ngày: đủ dài để không đốt hạn mức, đủ ngắn để một bản vá bộ kiểm hay một
 # nhà cung cấp mới có cơ hội cứu chúng.
 TREO_NGAY = float(os.environ.get('XSGO_TREO_NGAY', '7'))
+# Nghỉ giữa hai trang `/source`. Xem `dem_o_thieu`.
+NGHI_TRANG_GIAY = float(os.environ.get('XSGO_NGHI_TRANG', '0.7'))
 _MOC_TREO = os.path.expanduser('~/.xsgo_worker/treo_moc.json')
 _SO_DEN: dict[tuple[str, str], int] | None = None
 
