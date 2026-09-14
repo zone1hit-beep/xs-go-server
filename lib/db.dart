@@ -607,6 +607,19 @@ class Db {
     // không có thì mỗi lần mở video / xem thống kê là full-table-scan.
     _db.execute(
         'CREATE INDEX IF NOT EXISTS idx_sentences_video ON sentences(video_id)');
+    // (video_id, ord) — cho phân trang `/source` bằng `afterOrd`.
+    //
+    // Index chỉ có `video_id` thì SQLite vẫn phải quét và SẮP XẾP mọi câu của
+    // video. Video 329 có 8.967 câu. Đo trên bản known-good 14/9:
+    //
+    //     nạp cả video, sắp xếp ở Dart   50,3 ms/trang
+    //     cắt trong SQL, index cũ         3,0 ms/trang
+    //     cắt trong SQL, index này        0,2 ms/trang
+    //
+    // Cùng bộ đôi với `Db.sentences(sauOrd:)`: một mình cắt-trong-SQL đã đủ
+    // cứu, index này biến phần còn lại thành gần như miễn phí.
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_sentences_video_ord '
+        'ON sentences(video_id, ord)');
     _db.execute(
         'CREATE INDEX IF NOT EXISTS idx_watch_last ON watch_history(last_seen)');
     _db.execute(
@@ -1844,9 +1857,28 @@ class Db {
     return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
   }
 
-  List<Map<String, dynamic>> sentences(int videoId) {
-    final r = _db.select(
-        'SELECT * FROM sentences WHERE video_id = ? ORDER BY ord', [videoId]);
+  /// Câu của một video, theo thứ tự. [sauOrd] cắt ngay trong SQL.
+  ///
+  /// Vì sao [sauOrd] phải ở đây chứ không lọc ở Dart: `/source` phân trang
+  /// bằng `afterOrd`, và bản trước nạp TOÀN BỘ câu rồi mới bỏ qua trong vòng
+  /// lặp. Video 574 có ~8.800 câu, worker quét 200 trang ⇒ 1,76 TRIỆU lần
+  /// jsonDecode cho một lần quét.
+  ///
+  /// Máy chủ Dart chạy MỘT luồng, nên mỗi lượt gọi 2,5 giây khoá cứng cả tiến
+  /// trình — `/health` lẫn mọi học viên đang mở app. Đo 14/9: 23% lượt kiểm
+  /// `/health` hết giờ khi worker chạy, 0% khi worker dừng.
+  ///
+  /// Đây là O(n²) đội lốt phân trang: mỗi trang làm lại việc của mọi trang
+  /// trước nó.
+  List<Map<String, dynamic>> sentences(int videoId, {int? sauOrd}) {
+    final r = sauOrd == null
+        ? _db.select(
+            'SELECT * FROM sentences WHERE video_id = ? ORDER BY ord',
+            [videoId])
+        : _db.select(
+            'SELECT * FROM sentences WHERE video_id = ? AND ord > ? '
+            'ORDER BY ord',
+            [videoId, sauOrd]);
     return r.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 

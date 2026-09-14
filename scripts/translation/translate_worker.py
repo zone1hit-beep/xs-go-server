@@ -441,7 +441,10 @@ def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
     chủ lease của một job đang chạy, nên đo sau đó thì lượt nào cũng hỏng.
     """
     if thieu_truoc is None or thieu_sau is None:
-        return f'{ket_qua} · TIẾN ĐỘ THẬT: KHÔNG ĐO ĐƯỢC (đọc /source lỗi)'
+        # Phân biệt KHÔNG ĐO với BỎ ĐO. Gộp hai thứ này lại thì lần nào đọc
+        # log cũng tưởng `/source` đang hỏng, và cảnh báo thật sẽ chìm nghỉm.
+        return (f'{ket_qua} · TIẾN ĐỘ: bỏ đo lượt này '
+                f'(đo cách quãng {DO_TIEN_DO_PHUT:.0f} phút/lần)')
     truoc_t, sau_t = sum(thieu_truoc.values()), sum(thieu_sau.values())
     return (f'{ket_qua} · TIẾN ĐỘ THẬT: {truoc_t} → {sau_t} '
             f'(giảm {truoc_t - sau_t} ô) {thieu_sau}')
@@ -475,6 +478,32 @@ def op_id_cua(nop: list[dict], validator_version: str,
         {'cells': o, 'validator': validator_version, 'policy': policy_version},
         ensure_ascii=False, separators=(',', ':'), sort_keys=True)
     return hashlib.sha256(than.encode('utf-8')).hexdigest()[:32]
+
+
+# Đo tiến độ CÁCH QUÃNG, không phải mỗi job.
+#
+# `dem_o_thieu` quét tới 200 trang `/source`, HAI LẦN mỗi job — chỉ để in một
+# dòng "TIẾN ĐỘ THẬT". Đo 14/9 trên log máy chủ: 89 trên 100 yêu cầu tới máy
+# chủ là vòng quét này, `/health` chỉ có 2. Máy chủ MỘT vCPU chia sẻ, nên
+# yêu cầu của học viên không chen vào được: 29 lần `/health` hết giờ (18%)
+# ngay cả sau khi đã nghỉ 0,7 giây giữa các trang.
+#
+# Nghỉ giữa các trang chỉ làm mỗi yêu cầu nhẹ đi, KHÔNG làm chúng ít đi. Phải
+# cắt số lượng.
+#
+# Một dòng log mỗi 30 phút vẫn đủ để biết đường ống có chạy không. Một dòng
+# log mỗi job mà đổi bằng việc học viên không mở được app thì không đáng.
+DO_TIEN_DO_PHUT = float(os.environ.get('XSGO_DO_TIEN_DO_PHUT', '30'))
+_LAN_DO_CUOI = 0.0
+
+
+def nen_do_tien_do() -> bool:
+    """Đã tới lượt đo chưa. Gọi hàm này TRƯỚC khi gọi `dem_o_thieu`."""
+    global _LAN_DO_CUOI
+    if time.time() - _LAN_DO_CUOI < DO_TIEN_DO_PHUT * 60:
+        return False
+    _LAN_DO_CUOI = time.time()
+    return True
 
 
 def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
@@ -776,7 +805,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         _tra_lai(worker_id, giu)
 
     # NGUỒN SỰ THẬT về tiến độ là /source, không phải bộ đếm của worker.
-    thieu_truoc = dem_o_thieu(job_id, worker_id)
+    # Đo hay không quyết định MỘT LẦN cho cả job, để "trước" và "sau" luôn
+    # cùng thước — đo trước mà bỏ sau thì con số chênh lệch là bịa.
+    do_lan_nay = nen_do_tien_do()
+    thieu_truoc = dem_o_thieu(job_id, worker_id) if do_lan_nay else None
     print(f'    còn thiếu trước khi chạy: {thieu_truoc} '
           f'(tổng {sum(thieu_truoc.values())})' if thieu_truoc is not None
           else '    còn thiếu trước khi chạy: KHÔNG ĐO ĐƯỢC')
@@ -853,7 +885,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             #
             # Đo TRƯỚC khi defer: defer nhả lease, mà `/source` chỉ trả lời cho
             # chủ lease của job đang chạy.
-            thieu_sau_q = dem_o_thieu(job_id, worker_id)
+            thieu_sau_q = (dem_o_thieu(job_id, worker_id)
+                           if do_lan_nay else None)
             _api(f'/worker/jobs/{job_id}/defer', 'POST', {
                 'workerId': worker_id,
                 'maLoi': 'WAIT_FOR_FREE_QUOTA',
@@ -960,7 +993,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     # Đúng thứ §84 dặn: công cụ đo hỏng thì phải BÁO LỖI. Nó có báo — nhưng báo
     # 100% số lượt, nên không ai đọc nữa, và một thông báo lúc nào cũng bật thì
     # cũng vô dụng ngang không có.
-    thieu_sau = dem_o_thieu(job_id, worker_id)
+    thieu_sau = dem_o_thieu(job_id, worker_id) if do_lan_nay else None
 
     # Có chỗ kẹt hay không thì vẫn HỎI máy chủ: cổng hoàn thành là của máy chủ
     # (§23 giữ 4 tiếng vi/my/ne/id), không phải của worker. Worker tự đòi đủ cả

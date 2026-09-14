@@ -272,8 +272,9 @@ Router buildWorkerJobRouter(Db db,
         : const <int, Set<String>>{};
     final daPhat = <int, Set<String>>{};
     final ra = <Map<String, dynamic>>[];
-    for (final c in db.sentences(videoId)) {
-      if (sau != null && (c['ord'] as int) <= sau) continue;
+    // Cắt trong SQL, không nạp cả video rồi bỏ qua trong vòng lặp. Xem
+    // `Db.sentences`: bản trước là O(n²) đội lốt phân trang.
+    for (final c in db.sentences(videoId, sauOrd: sau)) {
       final da = <String>{};
       final raw = c['translations_json'] as String? ?? '{}';
       try {
