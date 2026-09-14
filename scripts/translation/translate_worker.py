@@ -429,8 +429,9 @@ def co_lo_cho_locale(lan_hong: int) -> int | None:
     return None
 
 
-def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
-                 ket_qua: str, thieu_sau: dict | None) -> str:
+def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict | None,
+                 ket_qua: str, thieu_sau: dict | None,
+                 bo_do: bool = False) -> str:
     """Gắn TIẾN ĐỘ THẬT vào câu kết quả, đo bằng /source chứ không bằng bộ đếm.
 
     `missing_before - missing_after` là con số duy nhất không nói dối được: nó
@@ -440,11 +441,19 @@ def _bao_tien_do(job_id: int, worker_id: str, thieu_truoc: dict,
     [thieu_sau] phải được đo TRƯỚC khi gọi `complete`: `/source` chỉ trả lời cho
     chủ lease của một job đang chạy, nên đo sau đó thì lượt nào cũng hỏng.
     """
-    if thieu_truoc is None or thieu_sau is None:
-        # Phân biệt KHÔNG ĐO với BỎ ĐO. Gộp hai thứ này lại thì lần nào đọc
-        # log cũng tưởng `/source` đang hỏng, và cảnh báo thật sẽ chìm nghỉm.
+    # BỎ ĐO và KHÔNG ĐO ĐƯỢC là hai chuyện khác hẳn, phải nói khác nhau.
+    #
+    # `bo_do` = đến lượt nghỉ, cố ý không đo — bình thường.
+    # `None` mà không `bo_do` = đã gọi `/source` và nó HỎNG — đó là sự cố.
+    #
+    # Gộp hai thứ vào một câu thì mỗi lần đọc log đều tưởng `/source` đang
+    # hỏng, và lần hỏng thật sẽ chìm nghỉm giữa những dòng bình thường. Em vừa
+    # mắc đúng lỗi này và cổng tiền-deploy bắt được.
+    if bo_do:
         return (f'{ket_qua} · TIẾN ĐỘ: bỏ đo lượt này '
                 f'(đo cách quãng {DO_TIEN_DO_PHUT:.0f} phút/lần)')
+    if thieu_truoc is None or thieu_sau is None:
+        return f'{ket_qua} · TIẾN ĐỘ THẬT: KHÔNG ĐO ĐƯỢC (đọc /source lỗi)'
     truoc_t, sau_t = sum(thieu_truoc.values()), sum(thieu_sau.values())
     return (f'{ket_qua} · TIẾN ĐỘ THẬT: {truoc_t} → {sau_t} '
             f'(giảm {truoc_t - sau_t} ô) {thieu_sau}')
@@ -893,7 +902,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
             return _bao_tien_do(job_id, worker_id, thieu_truoc,
                                 f'CHO_HAN_MUC ({tong_nop} ô ghi mới)',
-                                thieu_sau_q)
+                                thieu_sau_q, bo_do=not do_lan_nay)
         if ma_dung:
             # Lỗi của NHÀ CUNG CẤP không phải lỗi của video. Một HTTP 400 ở
             # một lượt gọi không có lý do gì giết cả job — nhất là khi job đã
@@ -1008,7 +1017,8 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             'workerId': worker_id, 'maLoi': 'WAIT_FOR_RETRY',
             'reason': f'moi o con thieu deu bi treo ({treo_tong} o)'[:200]})
         return _bao_tien_do(job_id, worker_id, thieu_truoc,
-                            f'TREO_HET ({treo_tong} ô bị treo)', thieu_truoc)
+                            f'TREO_HET ({treo_tong} ô bị treo)', thieu_truoc,
+                            bo_do=not do_lan_nay)
 
     ma, than = _api(f'/worker/jobs/{job_id}/complete', 'POST', {
         'workerId': worker_id,
@@ -1026,10 +1036,10 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         return _bao_tien_do(job_id, worker_id, thieu_truoc,
                             f'CON_KET (thiếu tiếng bắt buộc: '
                             f'{",".join(thieu) or than}, {len(ket)} câu kẹt)',
-                            thieu_sau)
+                            thieu_sau, bo_do=not do_lan_nay)
     return _bao_tien_do(job_id, worker_id, thieu_truoc,
                         f'XONG (loại {tong_truot}, {len(ket)} câu kẹt)',
-                        thieu_sau)
+                        thieu_sau, bo_do=not do_lan_nay)
 
 
 def main() -> int:
