@@ -73,7 +73,7 @@ NGHI=${XSGO_DICH_NGHI:-45}
 # ngày — app không mở được với người đang học. Ba ngày trước đó: 0 lần.
 #
 # Thông lượng dịch không đáng đánh đổi bằng việc học viên không vào được app.
-VIEC=${XSGO_DICH_VIEC:-2}
+VIEC=${XSGO_DICH_VIEC:-6}
 
 echo "worker dịch → $XSGO_SERVER_URL (tối đa ${VIEC} việc/lượt, nghỉ ${NGHI}s)"
 while true; do
