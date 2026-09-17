@@ -82,6 +82,32 @@ LOC_TAT_THEO_LENH: list[str] = []
 CAU_MOI_LO_CHINH = 9
 
 
+# Nhịp tim: dấu thời gian + việc đang làm, ghi ra tệp cho bộ canh ngoài đọc.
+#
+# Vì sao cần dù đã có `KeepAlive` và chuông SIGALRM:
+#
+#   `KeepAlive` chỉ biết tiến trình CÒN hay MẤT. Ngày 16–17/9 worker treo 19
+#   giờ 6 phút trong `_ssl__SSLSocket_read` — tiến trình còn sống nguyên, nên
+#   launchd không đụng tới. Log cũng im vì `tail` chỉ xả khi tiến trình thoát.
+#
+#   Chuông SIGALRM vá được ca treo Ở LƯỢT GỌI MẠNG. Nhưng treo ở chỗ khác —
+#   khoá tệp, vòng lặp không thoát, đĩa đầy — thì vẫn câm y như cũ.
+#
+# Nhịp tim ghi VIỆC ĐANG LÀM chứ không chỉ "còn sống": một tiến trình kẹt vẫn
+# "còn sống", nên dấu hiệu duy nhất đáng tin là dấu thời gian CÓ TIẾN LÊN.
+NHIP_TIM = os.path.expanduser('~/.xsgo_worker/dich_nhiptim')
+
+
+def nhip_tim(dang_lam: str) -> None:
+    """Đập một nhịp. Gọi ở mọi chỗ chứng minh có tiến triển."""
+    try:
+        with open(NHIP_TIM, 'w', encoding='utf-8') as f:
+            json.dump({'luc': time.time(), 'pid': os.getpid(),
+                       'dang_lam': dang_lam[:120]}, f)
+    except Exception:                                          # noqa: BLE001
+        pass   # Nhịp tim hỏng KHÔNG được làm chết việc dịch.
+
+
 def _api(duong: str, method: str = 'GET', than: dict | None = None) -> tuple[int, dict]:
     goc = os.environ.get('XSGO_SERVER_URL', '').rstrip('/')
     token = os.environ.get('XSGO_WORKER_TOKEN', '')
@@ -318,6 +344,7 @@ def dich_lo(cau: list[dict], dieu_tiet: DieuTietToken,
             # theo token/phút chặt hơn ước tính của ta, nên chạm trần là chuyện
             # thường — đợi vài giây rồi gọi lại, thay vì hoãn cả video.
             for lan in range(4):
+                nhip_tim(f'gọi {p}/{m} · {len(cau)} câu · {len(loc)} tiếng')
                 out, ma, chi_tiet = _goi_mot_nha(so, p, m, cau, loc, dieu_tiet)
                 if ma != 'HET_QUOTA' or lan == 3:
                     break
@@ -536,6 +563,7 @@ def dem_o_thieu(job_id: int, worker_id: str) -> dict[str, int] | None:
         # đáng. Nghỉ giữa các trang để yêu cầu của họ chen vào được.
         if vong:
             time.sleep(NGHI_TRANG_GIAY)
+        nhip_tim(f'đếm ô thiếu job {job_id} trang {vong}')
         q = f'?workerId={worker_id}' + (f'&afterOrd={sau}' if sau is not None else '')
         ma, src = _api(f'/worker/video-jobs/{job_id}/source{q}')
         if ma != 200:
@@ -791,6 +819,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
     if bo_qua:
         print(f'    bỏ qua {bo_qua} job đã treo hết ô')
     job_id, vid = job['id'], job['videoId']
+    nhip_tim(f'nhận việc #{job_id} video {vid}')
     giu: list[int] = []          # việc của video khác, GIỮ lease rồi trả sau
     while chi_video is not None and vid != chi_video:
         # Sếp chỉ định đúng một video (bậc thang ramp). Không defer ngay: defer
@@ -886,6 +915,7 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
             continue
         lo += 1
         tach = {l: co_lo_cho_locale(n) for l, n in lan_hong.items() if n > 0}
+        nhip_tim(f'dịch lô {lo} · job {job_id} · {len(cau)} câu')
         ra_map, ma_dung, mo_ta = dich_lo(cau, dieu_tiet, so, tach=tach)
         if ma_dung == 'HET_QUOTA':
             # Het han muc mien phi KHONG phai hong viec - chi la hom nay het
