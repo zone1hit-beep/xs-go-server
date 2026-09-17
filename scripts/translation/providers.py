@@ -17,6 +17,7 @@ khoá, hạn mức trả về, hậu tố `:free`), không phải niềm tin c�
 from __future__ import annotations
 
 import json
+import signal
 import os
 import re
 import time
@@ -42,12 +43,55 @@ class KetQua(dict):
     """Kết quả một lượt gọi, dạng chung cho mọi nhà."""
 
 
+class _TreoQuaLau(Exception):
+    """Lượt gọi vượt quá cả đồng hồ báo thức — socket đã kẹt cứng."""
+
+
+def _bao_thuc(giay: int):
+    """Chuông cứng, cắt lượt gọi kể cả khi timeout của socket không nổ.
+
+    Vì sao cần dù `urlopen` ĐÃ có `timeout=180`: timeout đó đặt ở tầng socket,
+    và khi máy Mac ngủ rồi thức, socket có thể kẹt ở trạng thái mà `recv` treo
+    vĩnh viễn — đồng hồ không chạy tiếp.
+    
+    Đo 17/9: worker treo 19 GIỜ 6 PHÚT trong `_ssl__SSLSocket_read` trên một
+    kết nối tới Gemini. `launchctl` thấy tiến trình còn sống nên `KeepAlive`
+    không cứu; log im vì `tail` chỉ xả khi tiến trình thoát. Chết câm suốt một
+    ngày, không ai biết — ngay trước đó log đã có DNS hỏng và
+    `SSL: UNEXPECTED_EOF`, đúng dấu hiệu ngủ/thức.
+
+    `SIGALRM` do nhân hệ điều hành bắn, không phụ thuộc trạng thái socket. Chỉ
+    dùng được ở luồng chính — đúng nơi vòng gọi này chạy.
+    """
+    def no(signum, frame):                                     # noqa: ARG001
+        raise _TreoQuaLau(f'lượt gọi vượt {giay}s — socket kẹt')
+    try:
+        cu = signal.signal(signal.SIGALRM, no)
+        signal.alarm(giay)
+        return cu
+    except (ValueError, AttributeError):
+        # Không ở luồng chính, hoặc nền không có SIGALRM ⇒ chạy như cũ.
+        return None
+
+
+def _tat_bao_thuc(cu) -> None:
+    try:
+        signal.alarm(0)
+        if cu is not None:
+            signal.signal(signal.SIGALRM, cu)
+    except (ValueError, AttributeError):
+        pass
+
+
 def _http(url: str, *, headers: dict, body: dict | None = None,
           method: str = 'POST', timeout: int = 180) -> KetQua:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={'user-agent': UA, **headers})
     t0 = time.time()
+    # Rộng hơn timeout socket một nhịp: để socket tự hết giờ trước nếu nó còn
+    # hoạt động, chuông chỉ nổ khi chính socket đã hỏng.
+    cu_alarm = _bao_thuc(timeout + 30)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
@@ -61,9 +105,16 @@ def _http(url: str, *, headers: dict, body: dict | None = None,
         return KetQua(http=e.code, headers=dict(e.headers or {}), body=raw,
                       latency_ms=int((time.time() - t0) * 1000),
                       loi=f'HTTP {e.code}: {raw[:200]}', het_quota=e.code == 429)
+    except _TreoQuaLau as e:
+        # Ghi RÕ là treo, đừng lẫn vào lỗi mạng thường. Hai thứ này khác nhau:
+        # lỗi mạng thì thử lại được, còn socket kẹt thì phải bỏ hẳn lượt đó.
+        return KetQua(http=0, headers={}, body='', loi=f'TREO: {e}',
+                      latency_ms=int((time.time() - t0) * 1000))
     except Exception as e:
         return KetQua(http=0, headers={}, body='', loi=str(e)[:150],
                       latency_ms=int((time.time() - t0) * 1000))
+    finally:
+        _tat_bao_thuc(cu_alarm)
 
 
 def co_mui_tra_tien(kq: KetQua) -> str | None:

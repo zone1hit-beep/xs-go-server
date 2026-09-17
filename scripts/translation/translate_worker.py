@@ -900,8 +900,14 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
                 'workerId': worker_id,
                 'maLoi': 'WAIT_FOR_FREE_QUOTA',
                 'reason': f'cho han muc mien phi - {mo_ta}'[:200]})
+            # In LÝ DO ra log, không chỉ gửi cho máy chủ.
+            #
+            # 15/9: worker báo `CHO_HAN_MUC (0 ô ghi mới)` suốt, mà log không
+            # nói vì sao — không biết là hết lượt thật, hay không tìm được nhà
+            # nào, hay trần token. Ba nguyên nhân đó sửa ba kiểu khác nhau.
             return _bao_tien_do(job_id, worker_id, thieu_truoc,
-                                f'CHO_HAN_MUC ({tong_nop} ô ghi mới)',
+                                f'CHO_HAN_MUC ({tong_nop} ô ghi mới) '
+                                f'[{mo_ta}]',
                                 thieu_sau_q, bo_do=not do_lan_nay)
         if ma_dung:
             # Lỗi của NHÀ CUNG CẤP không phải lỗi của video. Một HTTP 400 ở
