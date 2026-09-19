@@ -3120,6 +3120,12 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         'durationMs': v['duration_ms'],
         'isOfficial': (v['is_official'] as int? ?? 0) == 1,
         'hidden': (v['hidden'] as int? ?? 0) == 1,
+        // Ba cờ mục Trang chủ. Máy chủ NHẬN chúng ở route sửa từ lâu nhưng
+        // không TRẢ lại, nên Admin không có cách nào biết video đang ở mục
+        // nào — một cái công tắc không đọc được trạng thái thì bấm là đoán.
+        'featured': (v['is_featured'] as int? ?? 0) == 1,
+        'anime': (v['is_anime'] as int? ?? 0) == 1,
+        'discovery': (v['is_discovery'] as int? ?? 0) == 1,
         // Câu giữ chỗ KHÔNG tính. Trước 30/8 chỗ này là `sc > 0`, mà `sc`
         // đếm cả câu giữ chỗ — nên mọi video đều báo "đã có phụ đề" và nhánh
         // "Chưa có phụ đề" ở trang admin không bao giờ hiện ra.

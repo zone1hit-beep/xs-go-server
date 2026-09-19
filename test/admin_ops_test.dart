@@ -181,8 +181,32 @@ void main() {
     }
     final o = ops(v);
     expect(o['cauCanDich'], 10);
-    expect(o['oDaDich'], {'vi': 10, 'my': 4, 'ne': 10, 'id': 10});
-    expect(o['oThieu'], 6);
+    // ĐỦ BẢY tiếng, kể cả tiếng chưa dịch ô nào.
+    //
+    // Sếp hỏi 19/9: "giờ mới hiện 4 ngôn ngữ ở kết quả dịch". Bảng lấy nhầm
+    // `kTiengDangBat` (cổng XUẤT BẢN đòi, bốn) thay vì `kTiengDich` (đem đi
+    // DỊCH, bảy) — nên si/bn/fil vô hình, dù worker vẫn đang dịch chúng và
+    // chúng chiếm phần lớn khối lượng còn lại.
+    //
+    // Hiện `si: 0` chứ KHÔNG ẩn: số 0 nói "chưa dịch ô nào", còn vắng mặt
+    // nói "tiếng này không tồn tại". Hai điều khác hẳn nhau.
+    expect(o['oDaDich'], {
+      'vi': 10, 'my': 4, 'ne': 10, 'id': 10, 'si': 0, 'bn': 0, 'fil': 0,
+    });
+    expect(o['oThieu'], 6,
+        reason: 'ô THIẾU vẫn đếm theo cổng xuất bản (bốn tiếng) — đổi nó '
+            'sang bảy là đóng băng xuất bản cả 231 video');
+  });
+
+  test('bảng tiến độ dùng kTiengDich, cổng xuất bản vẫn kTiengDangBat', () {
+    // Hai danh sách này tách nhau có chủ ý. Gộp lại thì "bật thêm một tiếng
+    // để dịch" đồng nghĩa "chặn xuất bản tới khi tiếng đó xong cả kho".
+    expect(Db.kTiengDich.length, 7);
+    expect(Db.kTiengDangBat.length, 4);
+    final v = videoCoCau('r', 3);
+    expect((ops(v)['oDaDich'] as Map).keys.toSet(),
+        Db.kTiengDich.toSet(),
+        reason: 'bảng tiến độ phải phủ đúng tiếng ĐANG ĐƯỢC DỊCH');
   });
 
   test('câu chỉ có dấu câu KHÔNG tính vào mẫu số', () {

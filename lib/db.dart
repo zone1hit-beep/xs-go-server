@@ -2833,6 +2833,9 @@ class Db {
         'SELECT v.id, v.title, v.channel, v.level, v.youtube_id, v.status, '
         '       v.error_reason, v.published_at, v.hidden, '
         '       v.admin_pinned, v.admin_pin_order, '
+        // Cờ mục Trang chủ + metadata: Admin cần ĐỌC được trước khi sửa.
+        '       v.is_featured, v.is_anime, v.is_discovery, v.is_official, '
+        '       v.description, v.category, v.topic, v.tags, '
         '       v.furigana_status, v.word_timing_status, v.subs_source, '
         '       v.furigana_can, v.furigana_thieu, v.furigana_loai, '
         '       v.furigana_error, v.furigana_attempts, '
@@ -2848,12 +2851,19 @@ class Db {
         '       SUM(CASE WHEN s.text_jp <> ?1 '
         '           AND COALESCE(s.end_ms,0) <= COALESCE(s.start_ms,0) '
         '           THEN 1 ELSE 0 END) mocSai, '
-        '       ${demDich('vi')} dvi, ${demDich('my')} dmy, '
-        '       ${demDich('ne')} dne, ${demDich('id')} did, '
-        '       ${demQa('vi')} qvi, ${demQa('my')} qmy, '
-        '       ${demQa('ne')} qne, ${demQa('id')} qid, '
-        '       ${demChep('vi')} cvi, ${demChep('my')} cmy, '
-        '       ${demChep('ne')} cne, ${demChep('id')} cid '
+        // Đếm đủ BẢY tiếng — `kTiengDich`, không phải `kTiengDangBat`.
+        //
+        // Bảng này báo TIẾN ĐỘ DỊCH, nên phải theo danh sách (E) "đem đi
+        // dịch". Trước đây nó lấy (C) "cổng xuất bản đòi" — nên Admin chỉ
+        // thấy vi/my/ne/id và si/bn/fil vô hình, dù worker vẫn đang dịch
+        // chúng và chúng chiếm phần lớn khối lượng còn lại.
+        //
+        // KHÔNG đổi `kTiengDangBat` sang bảy: nó là cổng xuất bản, và thêm
+        // si/bn/fil vào đó sẽ đóng băng cả 231 video cho tới khi ba tiếng mới
+        // dịch xong cả thư viện. Hai danh sách tách nhau có chủ ý.
+        '       ${kTiengDich.map((l) => "${demDich(l)} d$l").join(', ')}, '
+        '       ${kTiengDich.map((l) => "${demQa(l)} q$l").join(', ')}, '
+        '       ${kTiengDich.map((l) => "${demChep(l)} c$l").join(', ')} '
         'FROM videos v LEFT JOIN sentences s ON s.video_id = v.id '
         'WHERE ${dk.join(' AND ')} '
         'GROUP BY v.id '
@@ -2904,21 +2914,13 @@ class Db {
     final j = viec[id];
 
     final oDaDich = {
-      'vi': (r['dvi'] as int?) ?? 0,
-      'my': (r['dmy'] as int?) ?? 0,
-      'ne': (r['dne'] as int?) ?? 0,
-      'id': (r['did'] as int?) ?? 0,
+      for (final l in kTiengDich) l: (r['d$l'] as int?) ?? 0,
     };
     final oQa = {
-      'vi': (r['qvi'] as int?) ?? 0,
-      'my': (r['qmy'] as int?) ?? 0,
-      'ne': (r['qne'] as int?) ?? 0,
-      'id': (r['qid'] as int?) ?? 0,
+      for (final l in kTiengDich) l: (r['q$l'] as int?) ?? 0,
     };
-    final chep = ((r['cvi'] as int?) ?? 0) +
-        ((r['cmy'] as int?) ?? 0) +
-        ((r['cne'] as int?) ?? 0) +
-        ((r['cid'] as int?) ?? 0);
+    final chep = kTiengDich.fold<int>(
+        0, (n, l) => n + ((r['c$l'] as int?) ?? 0));
 
     // --- nguồn: DỮ LIỆU trước, nhãn chỉ dùng để phân biệt KIỂU chờ ---
     final String nguon;
@@ -3012,6 +3014,17 @@ class Db {
       'youtubeId': r['youtube_id'],
       'pinned': ((r['admin_pinned'] as int?) ?? 0) == 1,
       'pinOrder': r['admin_pin_order'],
+      // Ba cờ mục Trang chủ, để Admin BIẾT video đang nằm ở mục nào trước khi
+      // bấm. Một công tắc không đọc được trạng thái thì bấm là đoán.
+      'featured': ((r['is_featured'] as int?) ?? 0) == 1,
+      'anime': ((r['is_anime'] as int?) ?? 0) == 1,
+      'discovery': ((r['is_discovery'] as int?) ?? 0) == 1,
+      'description': r['description'],
+      'category': r['category'],
+      'topic': r['topic'],
+      'tags': r['tags'],
+      'official': ((r['is_official'] as int?) ?? 0) == 1,
+      'hidden': ((r['hidden'] as int?) ?? 0) == 1,
       'nhom': nhom,
       'nguon': nguon,
       'lyDoNgan': ly.isEmpty ? null : ly.split('\n').first,
