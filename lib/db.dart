@@ -400,6 +400,31 @@ class Db {
     // Lịch sử xem ("Tiếp tục xem") đồng bộ theo tài khoản — đổi máy vẫn còn.
     // vkey = định danh ổn định phía client (yt:.. / v:.. / t:..).
     _db.execute('''
+      CREATE TABLE IF NOT EXISTS admin_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        luc INTEGER NOT NULL,
+        admin_id INTEGER,
+        admin_email TEXT NOT NULL DEFAULT '',
+        hanh_dong TEXT NOT NULL,
+        doi_tuong TEXT NOT NULL DEFAULT '',
+        chi_tiet TEXT NOT NULL DEFAULT ''
+      );
+    ''');
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS client_errors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        luc INTEGER NOT NULL,
+        user_id INTEGER,
+        nen_tang TEXT NOT NULL DEFAULT '',
+        phien_ban TEXT NOT NULL DEFAULT '',
+        man TEXT NOT NULL DEFAULT '',
+        loi TEXT NOT NULL,
+        dau_vet TEXT NOT NULL DEFAULT '',
+        van_tay TEXT NOT NULL DEFAULT '',
+        so_lan INTEGER NOT NULL DEFAULT 1
+      );
+    ''');
+    _db.execute('''
       CREATE TABLE IF NOT EXISTS watch_history (
         user_id INTEGER NOT NULL,
         vkey TEXT NOT NULL,
@@ -620,6 +645,18 @@ class Db {
     // cứu, index này biến phần còn lại thành gần như miễn phí.
     _db.execute('CREATE INDEX IF NOT EXISTS idx_sentences_video_ord '
         'ON sentences(video_id, ord)');
+    // Bảng điều hành đọc theo THỜI GIAN — không index thì mỗi lần mở là quét
+    // cả bảng, và đó đúng là thứ vừa làm máy chủ nghẹt tuần này.
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_audit_luc '
+        'ON admin_audit(luc DESC)');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_cloi_luc '
+        'ON client_errors(luc DESC)');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_cloi_vantay '
+        'ON client_errors(van_tay)');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_watch_user_seen '
+        'ON watch_history(user_id, last_seen)');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_users_created '
+        'ON users(created_at)');
     _db.execute(
         'CREATE INDEX IF NOT EXISTS idx_watch_last ON watch_history(last_seen)');
     _db.execute(
@@ -653,6 +690,188 @@ class Db {
   }
 
   /// Thống kê học tập: người dùng hoạt động + video được xem nhiều.
+  // ================= BẢNG ĐIỀU HÀNH: SỐ THEO THỜI GIAN =================
+  //
+  // `adminStats()` trả CON SỐ ĐẾM: `users: 23`. Nó không nói tuần này tăng hay
+  // giảm, người mới có quay lại không, ai sắp bỏ. Một bảng điều hành chỉ có số
+  // đếm trả lời được "hiện có bao nhiêu" — còn câu cần hỏi là "đang tốt lên
+  // hay xấu đi".
+
+  static int _ngay(int ms) => ms ~/ 86400000;
+
+  /// Người hoạt động theo ngày / tuần / tháng.
+  ///
+  /// "Hoạt động" = có xem video (`watch_history.last_seen`). Không dùng
+  /// `last_study_day` của `progress`: nó chỉ đổi khi học viên HỌC TỪ, nên
+  /// người xem video cả tối mà không mở kho từ sẽ bị đếm là không hoạt động.
+  Map<String, dynamic> hoatDong({int? bayGioMs}) {
+    final now = bayGioMs ?? DateTime.now().millisecondsSinceEpoch;
+    int dem(int ngay) => (_db.select(
+            'SELECT COUNT(DISTINCT user_id) n FROM watch_history '
+            'WHERE last_seen >= ?',
+            [now - ngay * 86400000]).first['n'] as int?) ??
+        0;
+    final dau = dem(1), tuan = dem(7), thang = dem(30);
+    return {
+      'dau': dau,
+      'wau': tuan,
+      'mau': thang,
+      // DAU/MAU — "độ dính". 1.0 nghĩa ai dùng trong tháng thì ngày nào cũng
+      // dùng. Trả `null` khi mẫu số 0 thay vì 0: "chưa ai dùng" khác hẳn
+      // "dùng rồi nhưng không quay lại".
+      'doDinh': thang == 0 ? null : dau / thang,
+    };
+  }
+
+  /// Giữ chân theo NHÓM NGÀY ĐĂNG KÝ.
+  ///
+  /// Đây là con số nói được nhiều nhất về một app học: người mới vào hôm nay,
+  /// ngày mai còn quay lại không. Tổng số người dùng có tăng mà D7 tụt thì app
+  /// đang rò — chỉ là cái thùng đang được đổ thêm nhanh hơn tốc độ rò.
+  ///
+  /// [soNhom] nhóm gần nhất, mỗi nhóm là một ngày đăng ký. Bỏ qua nhóm chưa đủ
+  /// tuổi để đo: nhóm đăng ký hôm qua KHÔNG có D7, và báo 0% cho nó là nói dối
+  /// theo hướng bi quan.
+  List<Map<String, dynamic>> giuChan({int soNhom = 14, int? bayGioMs}) {
+    final now = bayGioMs ?? DateTime.now().millisecondsSinceEpoch;
+    final homNay = _ngay(now);
+    final ra = <Map<String, dynamic>>[];
+    for (var i = soNhom; i >= 1; i--) {
+      final ngayVao = homNay - i;
+      final d0 = ngayVao * 86400000;
+      final ids = _db.select(
+          'SELECT id FROM users WHERE created_at >= ? AND created_at < ?',
+          [d0, d0 + 86400000]);
+      if (ids.isEmpty) continue;
+      final tap = [for (final r in ids) r['id'] as int];
+      final cho = List.filled(tap.length, '?').join(',');
+      int quayLai(int n) {
+        // Quay lại ở ngày thứ N = có hoạt động TỪ ngày N trở đi. Đòi đúng
+        // ngày N thì một người dùng đều đặn nhưng nghỉ đúng hôm đó bị tính là
+        // đã bỏ — và con số tụt vì lịch nghỉ chứ không vì sản phẩm.
+        final moc = d0 + n * 86400000;
+        return (_db.select(
+                    'SELECT COUNT(DISTINCT user_id) c FROM watch_history '
+                    'WHERE user_id IN ($cho) AND last_seen >= ?',
+                    [...tap, moc]).first['c'] as int?) ??
+            0;
+      }
+
+      double? ty(int n) =>
+          (homNay - ngayVao) < n ? null : quayLai(n) / tap.length;
+      ra.add({
+        'ngay': DateTime.fromMillisecondsSinceEpoch(d0, isUtc: true)
+            .toIso8601String()
+            .substring(0, 10),
+        'soNguoi': tap.length,
+        'd1': ty(1),
+        'd7': ty(7),
+        'd30': ty(30),
+      });
+    }
+    return ra;
+  }
+
+  /// Đơn hàng + quyền đã cấp. Không có màn nào xem được trước 20/9.
+  Map<String, dynamic> doanhThu({int soNgay = 30, int? bayGioMs}) {
+    final now = bayGioMs ?? DateTime.now().millisecondsSinceEpoch;
+    final tu = now - soNgay * 86400000;
+    final donGanDay = _db.select(
+        'SELECT p.purchase_token, p.user_id, u.email, p.product_id, p.kind, '
+        '       p.state, p.order_id, p.created_at '
+        'FROM purchases p LEFT JOIN users u ON u.id = p.user_id '
+        'ORDER BY p.created_at DESC LIMIT 100');
+    final theoSp = _db.select(
+        'SELECT product_id, state, COUNT(*) n FROM purchases '
+        'GROUP BY product_id, state ORDER BY n DESC');
+    final moi = (_db.select(
+                'SELECT COUNT(*) n FROM purchases WHERE created_at >= ?',
+                [tu]).first['n'] as int?) ??
+        0;
+    final quyen = _db.select(
+        'SELECT course_key, COUNT(*) n FROM entitlements '
+        'GROUP BY course_key ORDER BY n DESC');
+    return {
+      'soNgay': soNgay,
+      'donMoi': moi,
+      'tongDon': (_db.select('SELECT COUNT(*) n FROM purchases')
+              .first['n'] as int?) ??
+          0,
+      'theoSanPham': [for (final r in theoSp) Map<String, dynamic>.from(r)],
+      'quyenDaCap': [for (final r in quyen) Map<String, dynamic>.from(r)],
+      'donGanDay': [for (final r in donGanDay) Map<String, dynamic>.from(r)],
+    };
+  }
+
+  /// Ghi một việc admin đã làm. KHÔNG bao giờ ghi secret hay token.
+  void ghiNhatKy(String hanhDong,
+      {int? adminId, String email = '', String doiTuong = '',
+      String chiTiet = ''}) {
+    _db.execute(
+        'INSERT INTO admin_audit (luc, admin_id, admin_email, hanh_dong, '
+        'doi_tuong, chi_tiet) VALUES (?,?,?,?,?,?)',
+        [
+          DateTime.now().millisecondsSinceEpoch,
+          adminId,
+          email,
+          hanhDong,
+          doiTuong,
+          chiTiet.length > 500 ? chiTiet.substring(0, 500) : chiTiet,
+        ]);
+  }
+
+  List<Map<String, dynamic>> nhatKy({int gioiHan = 200}) => [
+        for (final r in _db.select(
+            // Phá hoà bằng `id`: hai thao tác trong CÙNG một mili-giây thì
+            // `luc` bằng nhau và thứ tự trở nên tuỳ hứng — nhật ký mà không
+            // nói đúng cái nào xảy ra trước thì mất nửa công dụng.
+            'SELECT * FROM admin_audit ORDER BY luc DESC, id DESC LIMIT ?',
+            [gioiHan]))
+          Map<String, dynamic>.from(r)
+      ];
+
+  /// Gộp lỗi phía app theo VÂN TAY, không lưu từng lần.
+  ///
+  /// Một lỗi lặp 5.000 lần mà lưu 5.000 dòng thì bảng đầy rác và người đọc
+  /// không thấy được lỗi thứ hai. Gộp lại thì "lỗi nào hay nhất" trả lời được
+  /// ngay — và đó là câu cần hỏi.
+  void ghiLoiApp({
+    int? userId,
+    String nenTang = '',
+    String phienBan = '',
+    String man = '',
+    required String loi,
+    String dauVet = '',
+  }) {
+    final vanTay = '$nenTang|$man|${loi.length > 120 ? loi.substring(0, 120) : loi}';
+    final cu = _db.select(
+        'SELECT id FROM client_errors WHERE van_tay = ? LIMIT 1', [vanTay]);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (cu.isNotEmpty) {
+      _db.execute(
+          'UPDATE client_errors SET so_lan = so_lan + 1, luc = ? WHERE id = ?',
+          [now, cu.first['id']]);
+      return;
+    }
+    _db.execute(
+        'INSERT INTO client_errors (luc, user_id, nen_tang, phien_ban, man, '
+        'loi, dau_vet, van_tay) VALUES (?,?,?,?,?,?,?,?)',
+        [
+          now, userId, nenTang, phienBan, man,
+          loi.length > 400 ? loi.substring(0, 400) : loi,
+          dauVet.length > 2000 ? dauVet.substring(0, 2000) : dauVet,
+          vanTay,
+        ]);
+  }
+
+  List<Map<String, dynamic>> loiApp({int gioiHan = 100}) => [
+        for (final r in _db.select(
+            'SELECT * FROM client_errors ORDER BY so_lan DESC, luc DESC, '
+            'id DESC LIMIT ?',
+            [gioiHan]))
+          Map<String, dynamic>.from(r)
+      ];
+
   Map<String, dynamic> learnStats() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final active7 = _db.select(

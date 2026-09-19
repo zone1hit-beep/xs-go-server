@@ -2782,6 +2782,22 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   Response? adminGuard(Request req) =>
       adminUser(req) == null ? bad('Chỉ dành cho admin', code: 403) : null;
 
+  /// Ghi vào nhật ký thao tác, kèm AI làm.
+  ///
+  /// Từ lúc có hơn một admin, "video này ai xoá" là câu hỏi sẽ được hỏi — và
+  /// tốt nhất là trả lời được TRƯỚC khi ai đó hỏi. Chỉ gắn vào việc KHÔNG lùi
+  /// lại được hoặc đổi quyền; gắn vào mọi thao tác thì nhật ký thành tiếng ồn
+  /// và không ai đọc nữa.
+  void nhatKy(Request req, String hanhDong,
+      {String doiTuong = '', String chiTiet = ''}) {
+    final u = adminUser(req);
+    db.ghiNhatKy(hanhDong,
+        adminId: u?['id'] as int?,
+        email: '${u?['email'] ?? ''}',
+        doiTuong: doiTuong,
+        chiTiet: chiTiet);
+  }
+
   r.get('/admin/stats', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;
@@ -3015,12 +3031,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       if (uid == me['id'] && b['role'] != 'admin') {
         return bad('Không thể tự bỏ quyền admin của chính mình');
       }
+      // Đổi quyền là việc phải truy ngược được. Ghi TRƯỚC khi đổi, để dù
+      // thao tác sau đó hỏng thì vẫn còn dấu vết ai đã thử.
+      nhatKy(req, 'doi_quyen',
+          doiTuong: 'user/$uid', chiTiet: 'role → ${b['role']}');
       db.setRole(uid, b['role'] as String);
     }
     if (b['disabled'] != null) {
       if (uid == me['id'] && b['disabled'] == true) {
         return bad('Không thể tự khoá tài khoản của mình');
       }
+      nhatKy(req, b['disabled'] == true ? 'khoa_tai_khoan' : 'mo_tai_khoan',
+          doiTuong: 'user/$uid');
       db.setUserDisabled(uid, b['disabled'] as bool);
     }
     return ok({'ok': true});
@@ -3038,10 +3060,15 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final b = await readJson(req);
     final course = (b['course'] as String?)?.trim();
     if (course == null || course.isEmpty) return bad('Thiếu course');
-    if (b['grant'] == false) {
-      db.revokeEntitlement(uid, course);
-    } else {
+    // Cấp/gỡ quyền là việc đụng tới thứ người ta TRẢ TIỀN để có. Phải truy
+    // ngược được ai cấp, cho ai, khoá nào.
+    final cap = b['grant'] != false;
+    nhatKy(req, cap ? 'cap_quyen' : 'go_quyen',
+        doiTuong: 'user/$uid', chiTiet: course);
+    if (cap) {
       db.grantEntitlement(uid, course);
+    } else {
+      db.revokeEntitlement(uid, course);
     }
     return ok({'owned': db.userEntitlements(uid)});
   });
@@ -3443,6 +3470,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     // Việc KHÔNG lùi lại được — đòi chứng minh lại gần thời điểm bấm.
     final ra = requireReauth(req);
     if (ra != null) return ra;
+    final v = db.video(int.parse(id));
+    nhatKy(req, 'xoa_video',
+        doiTuong: 'video/$id', chiTiet: '${v?['title'] ?? ''}');
     db.adminDeleteVideo(int.parse(id));
     return ok({'ok': true});
   });
@@ -3506,6 +3536,62 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   });
 
   // THỐNG KÊ HỌC TẬP: user hoạt động 7/30 ngày + video xem nhiều nhất.
+  // -------- Bảng điều hành: SỐ THEO THỜI GIAN --------
+  //
+  // `/admin/stats` trả con số ĐẾM. Những cửa dưới đây trả con số THEO THỜI
+  // GIAN — thứ trả lời "đang tốt lên hay xấu đi" thay vì "hiện có bao nhiêu".
+  r.get('/admin/hoat-dong', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok({
+      ...db.hoatDong(),
+      'giuChan': db.giuChan(
+          soNhom: int.tryParse(req.url.queryParameters['nhom'] ?? '') ?? 14),
+    });
+  });
+
+  r.get('/admin/doanh-thu', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok(db.doanhThu(
+        soNgay: int.tryParse(req.url.queryParameters['ngay'] ?? '') ?? 30));
+  });
+
+  r.get('/admin/nhat-ky', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok({'muc': db.nhatKy()});
+  });
+
+  r.get('/admin/loi-app', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok({'loi': db.loiApp()});
+  });
+
+  /// App báo lỗi về. KHÔNG đòi admin — chính học viên gặp lỗi mới gửi được.
+  ///
+  /// Trước cửa này, không có đường nào để biết app sập ở đâu trên máy học
+  /// viên. Tài liệu vận hành app đều lấy "tỷ lệ phiên sập dưới 1%" làm mốc —
+  /// mà mình không đo được con số đó.
+  ///
+  /// Không đòi đăng nhập: lỗi hay xảy ra ĐÚNG LÚC chưa đăng nhập được, và đó
+  /// lại là loại lỗi nặng nhất. `userId` có thì ghi, không có thì thôi.
+  r.post('/client-errors', (Request req) async {
+    final b = await readJson(req);
+    final loi = (b['loi'] as String?)?.trim() ?? '';
+    if (loi.isEmpty) return bad('Thiếu "loi"');
+    db.ghiLoiApp(
+      userId: b['userId'] as int?,
+      nenTang: (b['nenTang'] as String?) ?? '',
+      phienBan: (b['phienBan'] as String?) ?? '',
+      man: (b['man'] as String?) ?? '',
+      loi: loi,
+      dauVet: (b['dauVet'] as String?) ?? '',
+    );
+    return ok({'ok': true});
+  });
+
   r.get('/admin/learn-stats', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;
