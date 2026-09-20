@@ -52,10 +52,6 @@ Future<YtInfo> _youtubeInfo(String id) async {
   }
 }
 
-/// Giữ API cũ: chỉ cần biết nhúng được hay không.
-Future<bool?> _youtubeEmbeddable(String id) async =>
-    (await _youtubeInfo(id)).ok;
-
 /// Liệt kê videoId trong 1 playlist YouTube qua Data API v3 (cần biến môi
 /// trường YOUTUBE_API_KEY). Trả null nếu thiếu key; ném String nếu API lỗi
 /// (key sai, playlist private...).
@@ -1106,7 +1102,16 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     /// của tiến trình đang chạy — nên bộ test toàn phần sẽ trượt trong khi
     /// chạy riêng tệp đó lại đạt. Test phụ thuộc môi trường là test không tin
     /// được. Production KHÔNG truyền tham số này.
-    bool Function()? qaRequeueOverride}) {
+    bool Function()? qaRequeueOverride,
+
+    /// Thay phép dò oEmbed YouTube trong TEST.
+    ///
+    /// Route đăng video hỏi YouTube xem video có cho nhúng không. Hỏi thật
+    /// thì test phụ thuộc mạng VÀ phụ thuộc một video cụ thể còn sống trên
+    /// YouTube — hai thứ đều ngoài tầm với của bộ test. Production KHÔNG
+    /// truyền tham số này.
+    Future<YtInfo> Function(String)? ytInfoOverride}) {
+  final ytInfo = ytInfoOverride ?? _youtubeInfo;
   final operations = operationalTelemetry ??
       OperationalTelemetry(
         workerId: 'backend-subtitle-worker',
@@ -3301,7 +3306,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final title = ((b['title'] as String?) ?? '').trim();
     if (title.isEmpty) return bad('Thiếu tiêu đề');
     final level = ((b['level'] as String?) ?? 'N5').trim();
-    final embeddable = await _youtubeEmbeddable(ytId);
+    final embeddable = (await ytInfo(ytId)).ok;
     if (embeddable == false) {
       return bad(
           'Video này không cho phép nhúng (private hoặc chủ kênh tắt nhúng). '
@@ -3318,6 +3323,19 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       ownerUserId: null,
       official: true,
     );
+    // Cờ mục Trang chủ gửi kèm lúc đăng.
+    //
+    // Sếp báo 20/9: "khi a đăng thì có mục đăng vào anime nữa". Trước đây ba
+    // cờ này chỉ bật được ở route SỬA, nên đăng một tập anime là hai việc —
+    // đăng, rồi đi tìm lại video vừa đăng để bật cờ. Dùng đúng `datMucTrangChu`
+    // của route sửa chứ không viết lối ghi thứ hai: hai lối ghi cho một cột
+    // là hai chỗ để lệch nhau.
+    if (b['featured'] != null || b['anime'] != null || b['discovery'] != null) {
+      db.datMucTrangChu(id,
+          featured: b['featured'] as bool?,
+          anime: b['anime'] as bool?,
+          discovery: b['discovery'] as bool?);
+    }
     // Gắn vào playlist nếu có chỉ định.
     final pid = b['playlistId'];
     if (pid is int && db.playlistExists(pid)) {
@@ -3339,6 +3357,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (text.isEmpty) return bad('Dán ít nhất 1 link YouTube');
     if (text.length > 20000) return bad('Nội dung dán quá dài');
     final level = ((b['level'] as String?) ?? 'N5').trim();
+    final coCo =
+        b['featured'] != null || b['anime'] != null || b['discovery'] != null;
     final pid = b['playlistId'];
 
     final videoRe = RegExp(
@@ -3406,7 +3426,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           skipped.add({'youtubeId': ytId, 'reason': 'Đã có trong thư viện'});
           return;
         }
-        final info = await _youtubeInfo(ytId);
+        final info = await ytInfo(ytId);
         if (info.ok == false) {
           skipped.add({
             'youtubeId': ytId,
@@ -3423,6 +3443,17 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           ownerUserId: null,
           official: true,
         );
+        // Cờ mục Trang chủ áp cho CẢ LÔ.
+        //
+        // Một bộ anime là một loạt tập, và đăng loạt là đường tự nhiên để
+        // thêm chúng. Không có cờ ở đây thì đăng 24 tập là 24 lượt đi tìm
+        // lại video vừa đăng để bật cờ từng cái.
+        if (coCo) {
+          db.datMucTrangChu(id,
+              featured: b['featured'] as bool?,
+              anime: b['anime'] as bool?,
+              discovery: b['discovery'] as bool?);
+        }
         if (pid is int && db.playlistExists(pid)) {
           db.addVideoToPlaylist(pid, id);
         }
