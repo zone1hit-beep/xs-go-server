@@ -358,7 +358,17 @@ def khong_bia_fact(jp: str, vi: str, locale: str) -> tuple[bool, str]:
         # thêm một tên Latinh ở đó thì lọt. Bắt đúng cần so chuyển tự
         # katakana↔Latinh, không phải regex. Ghi thành việc còn thiếu.
         if not re.search(r'[゠-ヿ]{2,}', jp):
-            moi = [t for t in set(TEN_LATINH.findall(vi)) if t not in jp]
+            # So KHÔNG phân biệt hoa/thường.
+            #
+            # Đo 20/9 trên 1.206 ô đang treo: 113 ô — nguyên nhân ĐỨNG ĐẦU —
+            # bị loại vì "bịa JLPT" trong khi câu gốc CÓ `jlpt`, chỉ khác
+            # hoa/thường. ASR viết thường, bản dịch viết hoa theo cách gọi phổ
+            # biến, và phép so từng ký tự kết luận là bịa. Cổng loại đúng bản
+            # dịch tốt thì tệ hơn cổng bỏ sót: ô đó treo 7 ngày, và học viên
+            # thấy tiếng Việt ở đúng chỗ đó.
+            jp_thuong = jp.lower()
+            moi = [t for t in set(TEN_LATINH.findall(vi))
+                   if t.lower() not in jp_thuong]
             if moi:
                 return False, f'tên Latinh không có trong câu gốc: {moi[:4]}'
     return True, ''
@@ -425,8 +435,27 @@ CONG = [
 ]
 
 
+def co_chu(s: str) -> bool:
+    """Câu nguồn có ký tự MANG NGHĨA (chữ hoặc số) nào không.
+
+    Dấu câu, khoảng trắng, ký hiệu không tính.
+    """
+    return any(unicodedata.category(c)[0] in 'LN' for c in s)
+
+
 def kiem(jp: str, vi: str, locale: str) -> tuple[bool, list[str]]:
     """Chạy hết mọi cổng. Trả (đạt, danh sách lý do trượt)."""
+    # Nguồn không có chữ nào thì không có gì để dịch.
+    #
+    # Đo 20/9: 12 ô đang treo có câu gốc là đúng một dấu `。`. Model trả rỗng
+    # (đúng), cổng `rỗng` loại, ô vào sổ đen, 7 ngày sau thử lại — một ô trong
+    # số đó đã bị gọi 932 lần. Vòng lặp đó không bao giờ có kết cục khác, và
+    # mỗi lượt là một lượt tải lên máy chủ dùng chung.
+    #
+    # Chỉ nới cho NGUỒN trơ, không nới cho bản dịch rỗng: câu có chữ mà dịch
+    # ra rỗng vẫn phải trượt.
+    if not co_chu(jp):
+        return True, []
     loi = []
     for ten, f in CONG:
         ok, vi_sao = f(jp, vi, locale)

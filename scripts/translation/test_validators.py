@@ -78,6 +78,35 @@ kt('クールハーク → "Coolhark" (Kool Herc) là ĐÚNG',
 kt('tên Latinh bịa khi nguồn KHÔNG có katakana vẫn bị bắt',
    '昨日は雨でした。', 'গতকাল Tokyo তে বৃষ্টি হয়েছিল।', 'bn', TRUOT)
 
+print('--- NGUỒN KHÔNG CÓ CHỮ: dấu câu trơ không dịch được ---')
+# Đo 20/9: 12 ô đang treo có câu gốc là đúng một dấu `。`. Không có gì để dịch
+# nên model trả rỗng, cổng `rỗng` loại, ô vào sổ đen, rồi 7 ngày sau thử lại —
+# một ô trong số đó đã bị gọi 932 lần. Vòng lặp đó không bao giờ có kết cục
+# khác, và mỗi lượt là một lượt tải lên máy chủ dùng chung.
+kt('nguồn chỉ là dấu câu, dịch rỗng → ĐẠT', '。', '', 'si', DAT,
+   'không có chữ nào để dịch thì rỗng là câu trả lời đúng')
+kt('nguồn chỉ là dấu câu, dịch giữ dấu → ĐẠT', '。', '.', 'bn', DAT)
+kt('nguồn CÓ chữ mà dịch rỗng → vẫn TRƯỢT', '今日は寒いです。', '', 'ne', TRUOT,
+   'nới cho dấu câu không được nới thành nới mọi câu rỗng')
+
+print('--- TÊN LATINH: so KHÔNG phân biệt hoa/thường ---')
+# Đo 20/9 trên 1.206 ô đang treo: 113 ô bị loại vì "bịa JLPT" trong khi câu
+# gốc CÓ chữ `jlpt` — chỉ khác hoa/thường. ASR viết thường, bản dịch viết hoa
+# đúng theo cách gọi phổ biến, và cổng so từng ký tự nên kết luận là bịa.
+# Đây là cổng LOẠI ĐÚNG BẢN DỊCH TỐT, và nó đứng đầu danh sách nguyên nhân
+# làm ô treo.
+kt('gốc viết jlpt thường, dịch viết JLPT hoa → ĐÚNG',
+   '皆さんはいjlptに出るかもしれません',
+   'सम्भवतः यो JLPT मा देखा पर्न सक्छ।', 'ne', DAT,
+   'khác hoa/thường không phải bịa fact')
+kt('gốc viết JLPT hoa, dịch viết jlpt thường → ĐÚNG',
+   'JLPTに出るかもしれません',
+   'সম্ভবত এটি jlpt তে আসতে পারে।', 'bn', DAT)
+kt('gốc KHÔNG có jlpt dạng nào → vẫn BẮT là bịa',
+   'えー、独会問題ですね。',
+   'အို၊ JLPT မေးခွန်းများ ဖြစ်ပါတယ်။', 'my', TRUOT,
+   'nới hoa/thường không được nới thành nới hẳn')
+
 print('--- KATAKANA: chuyển tự phải theo NGUỒN, không nới toàn cục ---')
 kt('nguồn CÓ katakana → tên Latinh được chấp nhận',
    'そのDJの名前がクールハークという名前',
