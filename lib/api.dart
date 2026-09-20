@@ -1101,6 +1101,26 @@ bool blockAdminSocial({
 ///             danh sách gọn như hai khu kia.
 const kKhuDanhSach = ['home', 'explore', 'anime'];
 
+/// Ba mục app đang BÁN cho học viên — mỗi mục một công tắc riêng.
+///
+/// Sếp 21/9: "admin có thể mở hoặc khoá các mục bán". Trước đây chỉ có
+/// `selling_enabled_*` bật/tắt TOÀN BỘ; muốn tạm ngừng bán BJT mà vẫn bán
+/// Tokutei thì không có đường nào.
+///
+/// Công tắc này nằm DƯỚI `selling_enabled_*`: cổng tổng tắt thì không mục
+/// nào bán được, bật rồi mới xét từng mục.
+const kMucBan = ['ban_bjt', 'ban_tokutei', 'ban_premium'];
+
+/// Mục [khoa] còn đang bán không.
+///
+/// MẶC ĐỊNH MỞ — chỉ khoá khi admin chủ động đặt '0'. Nếu mặc định là đóng
+/// thì lần deploy đầu tiên sau thay đổi này sẽ tắt sạch doanh thu của mọi mục
+/// cho tới khi có người nhớ ra phải đi bật.
+bool mucDangBan(Map<String, String> cauHinh, String khoa) =>
+    cauHinh[khoa] != '0';
+
+
+
 Router buildRouter(Db db, Ai ai, Asr asr,
     {AppleVerifier? appleVerifier,
     ManagementRuntime? managementRuntime,
@@ -2747,6 +2767,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     'premium_enabled',
     'selling_enabled', // công tắc bán hàng server (đồng bộ kSellingEnabled app)
     'selling_enabled_ios', // công tắc bán hàng StoreKit 2 cho iOS Build 9
+    ...kMucBan, // công tắc riêng từng mục bán — xem `mucDangBan`
     ...khoaCauHinhCongKhai,
     ...khoaXemThuCongKhai,
   };
