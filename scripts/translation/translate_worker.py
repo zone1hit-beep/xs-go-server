@@ -659,13 +659,18 @@ def _so_den() -> dict:
                     luc = moc          # bản ghi cũ chưa có mốc
                 if luc < han:
                     continue
-                out = d.get('output')
-                if out:
-                    try:
-                        if kiem(d.get('jp') or '', out, loc)[0]:
-                            continue
-                    except Exception:                          # noqa: BLE001
-                        pass
+                # Chấm lại KỂ CẢ khi bản dịch rỗng.
+                #
+                # `if out:` cũ bỏ qua mọi lần trượt có output rỗng, nên những
+                # ô mà bộ kiểm hôm nay cho qua với bản dịch rỗng — câu nguồn
+                # chỉ là dấu `。` — không bao giờ được xoá án. Chúng treo
+                # vĩnh viễn vì một cái guard, không vì nội dung.
+                out = d.get('output') or ''
+                try:
+                    if kiem(d.get('jp') or '', out, loc)[0]:
+                        continue
+                except Exception:                              # noqa: BLE001
+                    pass
                 k = (sid, loc)
                 dem[k] = dem.get(k, 0) + 1
     except FileNotFoundError:
