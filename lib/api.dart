@@ -1092,6 +1092,15 @@ bool blockAdminSocial({
   return !emailVerified || !adminAccountExists;
 }
 
+/// Ba khu mà một danh sách phát có thể hiện ra trong app.
+///
+/// 'home'    → mục "Danh sách phát" trên Trang chủ
+/// 'explore' → khu Khám phá
+/// 'anime'   → khu Anime. Thêm 20/9 theo yêu cầu của sếp: một bộ anime trước
+///             đây là 24 video rời gắn cờ `is_anime`, giờ gom được thành MỘT
+///             danh sách gọn như hai khu kia.
+const kKhuDanhSach = ['home', 'explore', 'anime'];
+
 Router buildRouter(Db db, Ai ai, Asr asr,
     {AppleVerifier? appleVerifier,
     ManagementRuntime? managementRuntime,
@@ -4787,6 +4796,18 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final b = await readJson(req);
     final title = ((b['title'] as String?) ?? '').trim();
     final idRaw = b['id'];
+    // Khu hiển thị phải là một trong ba khu CÓ THẬT.
+    //
+    // Trước 20/9 cột này nhận mọi chuỗi. Gõ sai một chữ — 'aminе' thay vì
+    // 'anime' — thì không khu nào nhận danh sách phát đó, mà máy chủ vẫn trả
+    // 200. Danh sách biến mất khỏi app và không có gì để lần ra vì sao. Một
+    // thông báo 400 rẻ hơn nhiều so với một mục im lặng không hiện.
+    final khu = b['section'] as String?;
+    if (khu != null && !kKhuDanhSach.contains(khu)) {
+      return bad(
+          'Khu hiển thị không hợp lệ: "$khu". '
+          'Chỉ nhận: ${kKhuDanhSach.join(", ")}.');
+    }
     if (idRaw is int) {
       if (!db.playlistExists(idRaw))
         return bad('Không tìm thấy playlist', code: 404);
