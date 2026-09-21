@@ -26,8 +26,94 @@ class YtInfo {
   final bool? ok;
   final String? title;
   final String? author;
-  const YtInfo(this.ok, [this.title, this.author]);
+
+  /// Mã nước YouTube CHO PHÉP xem video này. `null` = không đo được.
+  ///
+  /// oEmbed không nói gì về vùng: video khoá vùng vẫn trả 200, nên cổng cũ
+  /// cho qua. Sếp đăng ba tập 墓場鬼太郎 của TOEI — đo được ngày 21/9 là chúng
+  /// chỉ phát ở ĐÚNG MỘT nước (JP), trong khi video thường cho 249 nước. Học
+  /// viên ở VN mở ra thì màn học lên đủ, phụ đề nạp xong, nút hiện ⏸ — và
+  /// hình đứng im.
+  final List<String>? nuoc;
+
+  const YtInfo(this.ok, [this.title, this.author, this.nuoc]);
 }
+
+/// Bảy nước XS GO đang phục vụ học viên.
+///
+/// Dùng để nói CỤ THỂ ai xem được ai không, thay vì một câu chung chung.
+const kNuocHocVien = ['VN', 'ID', 'MM', 'NP', 'LK', 'BD', 'PH', 'JP'];
+
+/// Câu cảnh báo nếu video bị khoá vùng — `null` khi không có gì phải nói.
+///
+/// CẢNH BÁO chứ không CHẶN: XS GO dạy tiếng Nhật cho người đi làm ở Nhật, nên
+/// một phần học viên ĐANG Ở NHẬT và xem được bình thường. Chặn là tự bỏ nội
+/// dung dùng được.
+///
+/// Ngưỡng 200 nước: YouTube phát toàn cầu liệt kê ~249 nước. Một danh sách
+/// ngắn hơn nhiều là khoá vùng thật, không phải vài nước lẻ bị cấm vận.
+String? canhBaoVung(List<String>? nuoc) {
+  if (nuoc == null || nuoc.length >= 200) return null;
+  final thieu =
+      kNuocHocVien.where((n) => !nuoc.contains(n)).toList();
+  final co = kNuocHocVien.where(nuoc.contains).toList();
+  return 'Video này chỉ xem được ở ${nuoc.length} nước '
+      '(${nuoc.take(6).join(", ")}${nuoc.length > 6 ? "…" : ""}). '
+      '${co.isEmpty ? "KHÔNG học viên nào của mình xem được." : "Học viên ở ${co.join(", ")} xem được"}'
+      '${thieu.isEmpty ? "" : "; ở ${thieu.join(", ")} sẽ thấy hình đứng im."}';
+}
+
+/// Bóc danh sách nước cho phép từ HTML trang xem YouTube.
+///
+/// `null` = trang không có trường đó (KHÔNG phải danh sách rỗng — rỗng nghĩa
+/// là "không nước nào xem được", sai hẳn nghĩa và sẽ cảnh báo nhầm cho mọi
+/// video).
+///
+/// Đọc thẳng HTML thay vì gọi Data API: không tốn khoá, không dính hạn mức
+/// quota, và `availableCountries` là dữ liệu tĩnh của video chứ không đổi
+/// theo người hỏi.
+List<String>? docNuocTuTrang(String html) {
+  final m = RegExp(r'"availableCountries":\[([^\]]*)\]').firstMatch(html);
+  if (m == null) return null;
+  final ra = RegExp(r'"([A-Z]{2})"')
+      .allMatches(m.group(1) ?? '')
+      .map((x) => x.group(1)!)
+      .toList();
+  return ra;
+}
+
+/// Hỏi YouTube video này phát được ở những nước nào.
+///
+/// Mọi lỗi → `null` (không đo được), KHÔNG phải danh sách rỗng: mạng hỏng
+/// không được biến thành "video này chẳng ai xem được".
+Future<List<String>?> _nuocChoPhep(String id) async {
+  HttpClient? client;
+  try {
+    client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final req = await client
+        .getUrl(Uri.parse('https://www.youtube.com/watch?v=$id'));
+    req.headers.set('accept-language', 'en');
+    final resp = await req.close();
+    if (resp.statusCode != 200) {
+      await resp.drain<void>();
+      return null;
+    }
+    // Trang xem YouTube rất lớn; chỉ cần phần đầu chứa `microformat`.
+    final buf = StringBuffer();
+    await for (final chunk in resp.transform(utf8.decoder)) {
+      buf.write(chunk);
+      if (buf.length > 900000) break;
+    }
+    return docNuocTuTrang(buf.toString());
+  } catch (_) {
+    return null;
+  } finally {
+    client?.close(force: true);
+  }
+}
+
+/// Lối vào để kiểm tay phép dò thật (không dùng trong luồng chạy).
+Future<YtInfo> ytInfoChoThu(String id) => _youtubeInfo(id);
 
 Future<YtInfo> _youtubeInfo(String id) async {
   HttpClient? client;
@@ -43,8 +129,11 @@ Future<YtInfo> _youtubeInfo(String id) async {
     }
     final body = await resp.transform(utf8.decoder).join();
     final j = jsonDecode(body) as Map<String, dynamic>;
+    // Hỏi vùng SAU khi biết video hợp lệ — một lượt tải trang nữa, nhưng chỉ
+    // xảy ra lúc đăng video chứ không phải mỗi lần học viên mở app.
+    final nuoc = await _nuocChoPhep(id);
     return YtInfo(true, (j['title'] as String?)?.trim(),
-        (j['author_name'] as String?)?.trim());
+        (j['author_name'] as String?)?.trim(), nuoc);
   } catch (_) {
     return const YtInfo(null); // mạng lỗi — không chặn
   } finally {
@@ -3349,7 +3438,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final title = ((b['title'] as String?) ?? '').trim();
     if (title.isEmpty) return bad('Thiếu tiêu đề');
     final level = ((b['level'] as String?) ?? 'N5').trim();
-    final embeddable = (await ytInfo(ytId)).ok;
+    final tinYt = await ytInfo(ytId);
+    final embeddable = tinYt.ok;
     if (embeddable == false) {
       return bad(
           'Video này không cho phép nhúng (private hoặc chủ kênh tắt nhúng). '
@@ -3384,7 +3474,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     if (pid is int && db.playlistExists(pid)) {
       db.addVideoToPlaylist(pid, id);
     }
-    return ok(videoJson(db.video(id)!));
+    // Kèm cảnh báo khoá vùng để Admin nói được NGAY, lúc sếp còn nhớ mình
+    // vừa dán link nào. Biết sau ba ngày thì phải đi tìm lại video.
+    final canh = canhBaoVung(tinYt.nuoc);
+    return ok({
+      ...videoJson(db.video(id)!),
+      if (canh != null) 'canhBaoVung': canh,
+    });
   });
 
   // THÊM NHANH hàng loạt: dán 1 đoạn text chứa nhiều link video YouTube
@@ -3500,7 +3596,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         if (pid is int && db.playlistExists(pid)) {
           db.addVideoToPlaylist(pid, id);
         }
-        added.add({'id': id, 'youtubeId': ytId, 'title': title});
+        final canh = canhBaoVung(info.nuoc);
+        added.add({
+          'id': id,
+          'youtubeId': ytId,
+          'title': title,
+          if (canh != null) 'canhBaoVung': canh,
+        });
       }));
     }
     return ok({'added': added, 'skipped': skipped});
