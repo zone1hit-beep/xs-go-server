@@ -2761,6 +2761,19 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     'announce_my', // thông báo riêng cho từng ngôn ngữ (rỗng → dùng 'announce')
     'announce_id',
     'announce_ne',
+    // Bản iOS của bốn khoá trên.
+    //
+    // Thiếu chúng ở đây là lỗi IM LẶNG tệ nhất loại: Admin trên iOS GHI
+    // `announce_ios`, app trên iOS ĐỌC `announce_ios`, cả hai đầu đều đúng —
+    // nhưng `/config` lọc theo danh sách này nên giá trị nằm yên trong DB mãi
+    // mãi. Sếp viết thông báo, thấy "Đã lưu ✓", không học viên nào nhận được.
+    //
+    // Android thoát vì nó ghi KÈM khoá không hậu tố và app có đường lùi về
+    // đó; iOS chỉ đọc đúng một khoá, không có đường lùi, nên chết hẳn.
+    'announce_ios',
+    'announce_my_ios',
+    'announce_id_ios',
+    'announce_ne_ios',
     'bjtPrice',
     'tokuteiPrice', // giá khóa Tokutei hiển thị ở màn mua (rỗng → mặc định)
     'saleBadge', // nhãn khuyến mãi ở màn mua, vd "🔥 Sale 8/8 · giảm 50%"
