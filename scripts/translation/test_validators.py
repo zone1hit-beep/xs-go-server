@@ -89,6 +89,34 @@ kt('nguồn chỉ là dấu câu, dịch giữ dấu → ĐẠT', '。', '.', 'b
 kt('nguồn CÓ chữ mà dịch rỗng → vẫn TRƯỢT', '今日は寒いです。', '', 'ne', TRUOT,
    'nới cho dấu câu không được nới thành nới mọi câu rỗng')
 
+print('--- SỐ GHÉP: đơn vị + số TRẦN (1万2000 = 12000) ---')
+# Đo 24/9: 251/382 ô đang treo là vì đúng lỗi này. Câu
+# 「5000円から1万2000円程度」 — `1万2000` là 12.000 yên, và MỌI thứ tiếng đích
+# đều viết "12000" hoặc "12.000", cách viết đúng và tự nhiên nhất. Cổng tách
+# ra `10000` + `2000` rồi kêu vừa mất số vừa bịa số cùng lúc.
+#
+# Hàm cộng cụm đã có từ 30/8 nhưng chỉ ghép ĐƠN VỊ với ĐƠN VỊ (`1万2千`);
+# `2000` không mang đơn vị nên không bao giờ được cộng vào.
+kt('1万2000円 → "12000" là ĐÚNG', '5000円から1万2000円程度になると見られて',
+   'Được cho là sẽ ở mức khoảng 5000 yên đến 12.000 yên', 'vi', DAT,
+   'đơn vị 万 rồi số trần liền sau là một con số ghép')
+kt('1万2000円 → "12000" đúng ở tiếng Indonesia', '1万2000円です',
+   'Harganya 12.000 yen', 'id', DAT)
+kt('1万5000 → "15000"', '1万5000円かかります',
+   'Chi phí 15.000 yên', 'vi', DAT)
+kt('2万3000 → "23000"', '2万3000人が来ました',
+   '23.000 người đã đến', 'vi', DAT)
+kt('vẫn giữ được cách cũ: 1万2千 → "12000"', 'この商品は1万2千円です',
+   'Sản phẩm này giá 12.000 yên', 'vi', DAT)
+kt('số trần LỚN HƠN đơn vị thì KHÔNG ghép',
+   '1万円と20000円', '10.000 yên và 20.000 yên', 'vi', DAT,
+   'chỉ ghép khi phần sau nhỏ hơn đơn vị — hai con số rời phải giữ rời')
+kt('viết SAI tổng vẫn bị BẮT', '1万2000円です',
+   'Giá 13.000 yên', 'vi', TRUOT,
+   'nới cách viết không được nới thành nới số')
+kt('bỏ hẳn số vẫn bị BẮT', '1万2000円です',
+   'Giá vài nghìn yên', 'vi', TRUOT)
+
 print('--- TÊN LATINH: so KHÔNG phân biệt hoa/thường ---')
 # Đo 20/9 trên 1.206 ô đang treo: 113 ô bị loại vì "bịa JLPT" trong khi câu
 # gốc CÓ chữ `jlpt` — chỉ khác hoa/thường. ASR viết thường, bản dịch viết hoa

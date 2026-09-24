@@ -63,6 +63,12 @@ CAM = {
 # loạt vì model dịch đúng; nhóm "tiền" tụt xuống 0–62% một cách oan uổng.
 DON_VI_NHAT = [('億', 100_000_000), ('万', 10_000), ('千', 1_000), ('百', 100)]
 _CUM_DON_VI = re.compile(r'([0-9]+(?:[.][0-9]+)?)\s*([億万千百])')
+# Số trần đứng NGAY sau một đơn vị: phần cộng thêm của con số ghép kiểu
+# `1万2000`. Không cho khoảng trắng — `1万 2000` là hai con số rời.
+#
+# `(?![0-9]*[億万千百])`: số MANG đơn vị không phải số trần. Thiếu chặn này thì
+# `1万2千` ra `10002` — nuốt mất chữ số 2 của `2千` rồi cộng nhầm thành 2.
+_SO_TRAN_SAU = re.compile(r'([0-9]+)(?![0-9]*[億万千百])')
 
 
 def _no_don_vi(s: str) -> list[str]:
@@ -111,9 +117,53 @@ def _ghep_don_vi(s: str) -> list[str]:
                 ra.append(str(tong))
             tong = int(n * he)
         cuoi, truoc_he = m.end(), he
+        # Số TRẦN ngay sau đơn vị cũng là phần của con số ghép.
+        #
+        # `1万2000円` = 12.000 yên. Bản trước chỉ ghép ĐƠN VỊ với ĐƠN VỊ
+        # (`1万2千`), nên `2000` — không mang đơn vị — không bao giờ được cộng
+        # vào, và mọi bản dịch viết "12.000" (cách viết đúng và tự nhiên nhất
+        # ở mọi tiếng đích) bị báo VỪA mất số VỪA bịa số cùng lúc. Đo 24/9:
+        # 251 trong 382 ô đang treo là vì đúng lỗi này.
+        sau = _SO_TRAN_SAU.match(s, m.end())
+        if sau:
+            try:
+                phan = int(_ve_ascii(unicodedata.normalize('NFKC',
+                                                           sau.group(1))))
+            except ValueError:
+                phan = None
+            # Chỉ ghép khi phần sau NHỎ HƠN đơn vị: `1万 20000` là hai con số
+            # rời, không phải một con số ghép.
+            if phan is not None and 0 < phan < he:
+                tong += phan
+                cuoi, truoc_he = sau.end(), 1
     if tong:
         ra.append(str(tong))
     return [x for x in ra if x not in _no_don_vi(s)]
+
+
+def _so_tran_bi_nuot(s: str) -> list[str]:
+    """Số TRẦN đã bị nuốt vào một con số ghép: `2000` trong `1万2000`.
+
+    Cần riêng vì `_no_don_vi` chỉ biết những số CÓ đơn vị. Khi bản dịch viết
+    tổng (`12000`), cổng bỏ phần `10000` nhưng vẫn đòi `2000` — con số đã nằm
+    sẵn trong cái tổng đó. Đo 24/9: 251 trong 382 ô treo là vì đúng chỗ này.
+    """
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    ra = []
+    for m in _CUM_DON_VI.finditer(s):
+        he = next((h for k, h in DON_VI_NHAT if m.group(2) == k), None)
+        if he is None:
+            continue
+        sau = _SO_TRAN_SAU.match(s, m.end())
+        if not sau:
+            continue
+        try:
+            phan = int(sau.group(1))
+        except ValueError:
+            continue
+        if 0 < phan < he:
+            ra.append(sau.group(1))
+    return ra
 
 
 def _chuan_so(s: str) -> list[str]:
@@ -260,7 +310,10 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     ghep = set(_ghep_don_vi(jp))
     phan = set(_no_don_vi(jp))
     if ghep & dich:
-        goc = [s for s in goc if s not in phan]      # có tổng ⇒ khỏi đòi phần
+        # Có tổng ⇒ khỏi đòi phần. Kể cả phần TRẦN (`2000` trong `1万2000`):
+        # nó đã nằm sẵn trong cái tổng, đòi lại là phạt model vì viết đúng.
+        bo = phan | set(_so_tran_bi_nuot(jp))
+        goc = [s for s in goc if s not in bo]
     elif phan and phan <= dich:
         goc = [s for s in goc if s not in ghep]      # có đủ phần ⇒ khỏi đòi tổng
     # Chữ số THÁNG được phép vắng mặt — tiếng đích viết tháng bằng tên.
