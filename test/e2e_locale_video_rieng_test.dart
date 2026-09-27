@@ -96,22 +96,26 @@ void main() {
     expect(db.localeCuaNguoiDung(u.id), 'id');
   });
 
-  test('si/bn/fil: nhập video ĐƯỢC, và chốt đúng ngôn ngữ của mình', () async {
-    // 5/9/2026 — sếp mở video riêng cho đủ bảy tiếng sau khi tự kiểm.
+  test('si/bn/fil ĐÃ THU: từ chối ở cửa, và KHÔNG đổi ngôn ngữ hồ sơ', () async {
+    // Chính sách đã đảo hai lần: từ chối (trước 5/9) → nhận (5/9) → từ chối
+    // lại (27/9, sau khi thu chặng dịch về bốn tiếng).
     //
-    // Điều test này canh KHÔNG đổi: người dùng si/bn/fil phải nhận đúng ngôn
-    // ngữ CỦA HỌ, không bị lặng lẽ đổi sang tiếng khác. Trước đây cách giữ
-    // lời hứa đó là TỪ CHỐI ở cửa; nay là NHẬN và chốt đúng locale.
+    // Điều test này canh chưa lần nào đổi: người dùng si/bn/fil KHÔNG được bị
+    // lặng lẽ đổi sang tiếng khác. Khi bản dịch đang tới thì giữ lời hứa bằng
+    // cách NHẬN; khi chặng dịch đã dừng thì giữ lời hứa bằng cách TỪ CHỐI ở
+    // cửa — điều không bao giờ được phép là nhận rồi âm thầm dịch ra tiếng
+    // khác, hoặc sửa ngôn ngữ hồ sơ của người ta cho vừa hệ thống.
     for (final loc in ['si', 'bn', 'fil']) {
       final u = taoNguoiDung('$loc@x.app', loc);
       expect(db.localeCuaNguoiDung(u.id), loc);
       final r = await themVideo(u.jwt, 'dQw4w9WgXcQ');
-      expect(r.statusCode, 200, reason: '$loc nay đã mở cho video riêng');
-      final vids = db.raw(
-          'SELECT requested_locale FROM videos WHERE owner_user_id = ?', [u.id]);
-      expect(vids, hasLength(1));
-      expect(vids.first['requested_locale'], loc,
-          reason: 'chốt đúng tiếng của người dùng, KHÔNG lùi sang tiếng khác');
+      expect(r.statusCode, 422,
+          reason: '$loc đã thu — phải nói KHÔNG chứ không nhận rồi để chờ');
+      expect(db.raw(
+              'SELECT id FROM videos WHERE owner_user_id = ?', [u.id]),
+          isEmpty);
+      expect(db.localeCuaNguoiDung(u.id), loc,
+          reason: 'từ chối video KHÔNG được kéo theo việc đổi tiếng hồ sơ');
     }
   });
 

@@ -2457,6 +2457,12 @@ class Db {
   /// ngầm về tiếng Việt.
 
   /// (A) Locale SẢN PHẨM — ngôn ngữ UI/hồ sơ của người dùng. Bảy.
+  ///
+  /// CỐ Ý không thu theo lần 27/9. Đây là cửa NHẬN mã ngôn ngữ hồ sơ: thu nó
+  /// xuống bốn thì `locHopLe('si')` trả null, và người đã chọn සිංහල bị coi là
+  /// mã lạ — đúng lỗi đã đo 2/9 mà cả tệp test `locale_nguon_su_that_test`
+  /// dựng lên để chặn. Bảng chuỗi UI si/bn/fil vẫn phủ 100%, nên nhận rộng ở
+  /// đây không tốn gì, mà lại là thứ giữ cho việc MỞ LẠI chỉ là một dòng.
   static const kLocaleSanPham = [
     'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
   ];
@@ -2476,13 +2482,24 @@ class Db {
   /// nghĩa với "chặn xuất bản cho tới khi tiếng đó xong cả kho" — không ai muốn
   /// thế, và cũng không ai nhận ra cho tới lúc nhìn số.
   ///
-  /// si/bn/fil từng TẮT HOÀN TOÀN (§83). Sếp bật lại 4/9. Cảnh báo đã ghi rõ
-  /// lúc bật: trong tám nhà đang chạy, **không nhà nào** được chứng nhận cho ba
-  /// tiếng này — chỉ `openrouter/minimax-m3:free` có, và nó chưa có
-  /// `batch_policy`. Nên sản lượng si/bn/fil sẽ rất thấp cho tới khi có nhà
-  /// được chứng nhận + đo cỡ lô.
+  /// si/bn/fil TẮT HẲN lần hai — 27/9/2026, sếp: "7 ngôn ngữ lâu quá".
+  ///
+  /// Lần bật 4/9 có kèm cảnh báo ngay tại dòng này: "không nhà nào được chứng
+  /// nhận cho ba tiếng này, nên sản lượng sẽ rất thấp". Số đo 23 ngày sau
+  /// (bản sao KNOWN_GOOD 26/9, 91.570 câu) cho thấy cái giá thật:
+  ///
+  ///   còn thiếu 4 tiếng:  5.191 ô
+  ///   còn thiếu 7 tiếng: 38.035 ô   ⇒ si/bn/fil = **86%** phần còn lại
+  ///   139 video còn treo, trong đó **47** đã xong cả bốn tiếng chính và chỉ
+  ///   treo vì ba tiếng này
+  ///
+  /// Nên thu không phải là bỏ ba thị trường: là thôi bắt bốn thị trường ĐANG
+  /// MỞ trả giá cho ba thị trường CHƯA mở.
+  ///
+  /// `_kTiengPhatViec` trong `job_queue.dart` đi theo đây, nên đây là điểm duy
+  /// nhất quyết định hàng đợi phát ra tiếng nào. Mở lại = sửa đúng dòng này.
   static const kTiengDich = [
-    'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
+    'vi', 'my', 'ne', 'id',
   ];
 
   /// (D) Locale dịch video RIÊNG của Premium.
@@ -2491,12 +2508,15 @@ class Db {
   /// khác với mở video công khai, và người trả tiền cho Video Premium mà
   /// không nhập được video bằng tiếng mình là một lời hứa hụt.
   ///
-  /// 5/9/2026 — sếp mở đủ bảy tiếng, sau khi tự kiểm bản xem thử. Ba tiếng
-  /// mới hiện mới có ~6% bản dịch video, nên người dùng si/bn/fil nhập video
-  /// sẽ phải CHỜ lâu hơn — nhưng chờ một bản dịch đang tới thì khác hẳn với
-  /// bị chặn ở cửa và bảo "ngôn ngữ của bạn chưa dịch được".
+  /// 27/9/2026 — thu về BỐN, theo `kTiengDich`.
+  ///
+  /// Ngày 5/9 chỗ này mở bảy với lý do: "chờ một bản dịch ĐANG TỚI thì khác
+  /// hẳn với bị chặn ở cửa". Lý do đó đúng — nhưng chỉ khi bản dịch thật sự
+  /// đang tới. Sau khi `kTiengDich` về bốn thì với si/bn/fil nó KHÔNG còn tới,
+  /// nên nhận video vào là để người ta chờ một thứ đã dừng. Bị chặn ở cửa mà
+  /// biết lý do còn hơn chờ vô hạn mà không ai nói.
   static const kLocaleVideoRieng = [
-    'vi', 'my', 'ne', 'id', 'si', 'bn', 'fil',
+    'vi', 'my', 'ne', 'id',
   ];
 
   /// Locale hợp lệ thì trả về NGUYÊN, lạ thì trả `null`.
@@ -4350,8 +4370,10 @@ class Db {
     return dem;
   }
 
+  /// Mặc định theo BỐN tiếng đang dịch (thu 27/9). Trước đây là bảy, và đó
+  /// chính là chỗ 47 video đã xong cả bốn tiếng chính vẫn bị đếm là còn thiếu.
   List<String> thieuBanDich(int videoId,
-      {List<String> locales = const ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']}) {
+      {List<String> locales = const ['vi', 'my', 'ne', 'id']}) {
     // Lọc ở Dart chứ không nhét thêm điều kiện vào SQL: chỉ cần một câu CÓ CHỮ
     // mà thiếu bản dịch là đủ kết luận, và đọc thẳng dữ liệu thì rõ ràng hơn
     // một biểu thức GLOB dài trong chuỗi.

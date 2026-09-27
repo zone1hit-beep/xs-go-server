@@ -53,14 +53,24 @@ CHINH_SACH = '20x7'
 # Nghỉ ngắn thì ĐỢI; nghỉ dài (hết lượt ngày) thì hoãn việc cho lượt sau.
 CHO_TOI_DA_GIAY = 180
 BO_KIEM = 'v1'
-NGON_NGU = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
+NGON_NGU = ['vi', 'my', 'ne', 'id']
 
-# BẢY thứ tiếng production. Sếp BẬT LẠI si/bn/fil ngày 4/9/2026.
+# BỐN thứ tiếng production. Sếp THU si/bn/fil ngày 27/9/2026: "7 ngôn ngữ lâu
+# quá".
 #
-# Bản trước ghi: "BỐN thứ tiếng, KHÔNG có tiếng thứ năm... cố ý KHÔNG có cờ để
-# bật lại: muốn bật thì phải sửa file này, và lúc đó có diff để nhìn."
-# Đây chính là cái diff đó.
-LOC_CHINH = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
+# Ba lần đổi, và lần nào cũng sửa đúng dòng này thay vì bật/tắt bằng cờ lúc
+# chạy — để luôn có diff nhìn được:
+#
+#   30/8  bốn tiếng. "KHÔNG có cờ để bật lại: muốn bật thì phải sửa file này."
+#   4/9   bảy tiếng. Kèm cảnh báo: không nhà nào được chứng nhận cho ba tiếng
+#         mới, nên sản lượng sẽ rất thấp.
+#   27/9  bốn tiếng. Cảnh báo 4/9 đã thành số đo — trên bản sao KNOWN_GOOD
+#         26/9: còn thiếu 38.035 ô cho bảy tiếng, mà 32.844 (86%) là si/bn/fil,
+#         và 47/139 video còn treo đã xong cả bốn tiếng chính.
+#
+# Ô si/bn/fil đã dịch (80.665 ô) KHÔNG bị xoá. Cửa ghi phía máy chủ vẫn nhận cả
+# bảy, nên mở lại là sửa đúng dòng này rồi khởi động lại.
+LOC_CHINH = ['vi', 'my', 'ne', 'id']
 
 # Không còn tiếng nào bị tắt theo lệnh. GIỮ danh sách rỗng thay vì xoá biến:
 # `do_trang_thai.py` và test đang đọc nó, và một danh sách rỗng nói đúng sự
@@ -72,14 +82,16 @@ LOC_TAT_THEO_LENH: list[str] = []
 #   15×4 → 0 câu sót, 100% cả bốn tiếng, 2.989 token  ⇒ ĐẠT
 #   10×4 → 0 câu sót, 100%, 2.053 token               ⇒ ĐẠT
 #
-# BẢY tiếng thì CHƯA ĐO. Đơn vị dịch mỗi mẻ là câu × tiếng, nên 15×7 = 105 đơn
-# vị, gần gấp đôi mốc 60 đơn vị đã chứng nhận — đúng vùng mà 20×4 bắt đầu bỏ
-# sót câu. Lấy 9×7 = 63 đơn vị: sát mốc CÓ BẰNG CHỨNG SẠCH nhất, không suy diễn.
+# TRỞ LẠI 15 ngày 27/9 cùng lúc với việc thu về bốn tiếng.
 #
-# Đây là con số THẬN TRỌNG chờ đo, không phải con số đã chứng nhận. Bỏ sót câu
-# không làm hỏng dữ liệu (bộ kiểm loại từng ô, `/source` phát lại ô còn thiếu) —
-# nó chỉ làm chậm. Chậm mà đúng thì sửa được; nhanh mà sai thì không.
-CAU_MOI_LO_CHINH = 9
+# Con 9 là số THẬN TRỌNG đặt cho BẢY tiếng: đơn vị dịch mỗi mẻ là câu × tiếng,
+# nên 15×7 = 105 đơn vị, gần gấp đôi mốc 60 đã chứng nhận — đúng vùng mà 20×4
+# bắt đầu bỏ sót câu. 9×7 = 63 là mốc sát bằng chứng sạch nhất lúc ấy.
+#
+# Chạy bốn tiếng mà giữ 9 là tự bỏ 40% thông lượng không vì lý do nào: 15×4 =
+# 60 đơn vị, ĐÚNG mốc đã đo sạch ngày 30/8. Đây là con số CÓ BẰNG CHỨNG, không
+# phải con số lạc quan — và nó là phần thứ hai của việc sếp nói "lâu quá".
+CAU_MOI_LO_CHINH = 15
 
 
 # Nhịp tim: dấu thời gian + việc đang làm, ghi ra tệp cho bộ canh ngoài đọc.
@@ -893,15 +905,20 @@ def lam_mot_viec(worker_id: str, dieu_tiet: DieuTietToken, kho: bool,
         if not tat_ca:
             break
 
-        # Lọc theo `LOC_CHINH` — hiện là ĐỦ BẢY tiếng.
+        # Lọc theo `LOC_CHINH` — từ 27/9 là BỐN tiếng.
         #
-        # Chú thích cũ ở đây ghi "CHỈ bốn tiếng, si/bn/fil bị tắt". Sai từ lâu
-        # mà không ai sửa: `LOC_CHINH` có đủ bảy, và đo 13/9 thì si/bn/fil
-        # được ghi NHIỀU HƠN bốn tiếng kia (237K so với 205–216K) vì chúng bật
-        # sau nên còn nợ nhiều hơn.
+        # ⚠️ Phép lọc này chỉ ĐÚNG khi máy chủ cũng giao bốn tiếng. Máy chủ
+        # giao theo `Db.kTiengDich`; nếu bản trên Fly còn là BẢY mà worker lọc
+        # còn BỐN thì mọi việc đều TREO vĩnh viễn — máy chủ vẫn đếm si/bn/fil
+        # là còn thiếu nên không job nào về đích. Đúng ca đã xảy ra 5/9 theo
+        # chiều ngược lại, và là ca đang đo được suốt 20–27/9.
         #
-        # Một chú thích sai nguy hiểm hơn không có chú thích: nó khiến người
-        # đọc tin rằng ba tiếng đang tắt và đi tìm bệnh ở chỗ khác.
+        # Nên hai chỗ phải đi CÙNG NHAU: sửa `LOC_CHINH` thì phải deploy
+        # `kTiengDich`, không có ngoại lệ.
+        #
+        # Chú thích ở đây từng sai suốt nhiều ngày ("CHỈ bốn tiếng, si/bn/fil
+        # bị tắt" khi danh sách đã là bảy). Một chú thích sai nguy hiểm hơn
+        # không có chú thích: nó khiến người đọc đi tìm bệnh ở chỗ khác.
         cau = [{**c, 'missing': [l for l in c['missing'] if l in LOC_CHINH]}
                for c in tat_ca]
         cau, treo = bo_o_treo(cau)

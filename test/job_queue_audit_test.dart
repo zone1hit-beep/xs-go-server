@@ -28,6 +28,30 @@ void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
   ]);
 }
 
+/// Video CÒN VIỆC — thiếu một tiếng chính, nên cửa xếp hàng phải nhận.
+///
+/// Từ 27/9/2026 cửa `/jobs` bỏ qua video đã đủ BỐN tiếng. Trước đó nó vẫn nhận
+/// video như thế, vì "còn thiếu" khi ấy tính cả si/bn/fil — và đó chính là chỗ
+/// 47 video đã xong cả bốn tiếng chính vẫn bị xếp việc mãi không dứt.
+///
+/// Các test dùng hàm này nói về CỬA XẾP HÀNG, không nói về chính sách ngôn
+/// ngữ, nên phải dựng video còn việc THẬT thay vì nới cổng cho vừa test.
+int _videoConViec(Db db, String ytId) {
+  final v = db.createVideo(
+      title: 'còn việc', channel: 'c', level: 'N5', youtubeId: ytId,
+      official: true);
+  db.replaceVideoSentences(v, [
+    {
+      'ord': 0, 'startMs': 0, 'endMs': 900, 'textJp': '文0。',
+      'tokens': const <Map<String, dynamic>>[],
+      'words': const <Map<String, dynamic>>[],
+      // `id` để TRỐNG — đây là phần việc còn lại.
+      'translations': const {'vi': 'vi0', 'my': 'my0', 'ne': 'ne0'},
+    }
+  ]);
+  return v;
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -84,9 +108,12 @@ void main() {
   });
 
   test('xếp hàng để lại dấu vết', () async {
-    await post('/jobs', '{"videoId":$vid}');
+    // Video phải CÒN VIỆC, không thì cửa bỏ qua và chẳng có gì để ghi: `vid`
+    // trong `setUp` đủ bốn tiếng nên từ 27/9 nó không còn được xếp.
+    final v2 = _videoConViec(db, 'yt-audit-cv');
+    await post('/jobs', '{"videoId":$v2}');
     final v = nhatKy.firstWhere((e) => e['hanh_dong'] == 'enqueue');
-    expect(v['videoId'], vid);
+    expect(v['videoId'], v2);
   });
 
   test('việc BỊ TỪ CHỐI cũng được ghi — đó mới là thứ đáng ngờ', () async {

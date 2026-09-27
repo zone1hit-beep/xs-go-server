@@ -89,8 +89,8 @@ kt('trần lô đúng chính sách đã chứng nhận', w.CHINH_SACH == '20x7')
 # thay the — nhung cung khong xoa dau vet vi sao no tung khac.
 #
 # Chi tiet chinh sach nam o `test_locale_policy.py`; o day chi canh payload.
-kt('du bay thu tieng trong payload nop',
-   w.NGON_NGU == ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil'], w.NGON_NGU)
+kt('dung bon thu tieng trong payload nop (thu si/bn/fil 27/9)',
+   w.NGON_NGU == ['vi', 'my', 'ne', 'id'], w.NGON_NGU)
 kt('payload va LOC_CHINH khong duoc lech nhau', w.NGON_NGU == w.LOC_CHINH)
 
 

@@ -43,19 +43,22 @@ void main() {
     expect(chon([trong, co]), [co]);
   });
 
-  test('si/bn/fil CÓ tính vào điều kiện — sếp bật lại 4/9/2026', () {
-    // ĐẢO NGƯỢC chính sách §83. Trước 4/9 test này khẳng định điều NGƯỢC LẠI:
-    // video đủ 4 tiếng thì thôi xếp hàng, vì si/bn/fil "không ai dịch". Sếp bật
-    // lại ba tiếng đó, nên đủ 4 KHÔNG còn là xong.
+  test('đủ BỐN tiếng là XONG — thu hồi si/bn/fil 27/9/2026', () {
+    // Chính sách đã đảo hai lần, và lần này có số đo đứng sau: 4/9 bật si/bn/fil
+    // nên "đủ 4" không còn là xong; 27/9 thu lại vì ba tiếng ấy chiếm 86% khối
+    // lượng còn lại (32.844/38.035 ô) và giữ 47 video đã xong cả bốn tiếng
+    // chính ở lại trong hàng đợi.
     //
-    // Điều kiện xếp hàng đi theo `kTiengDich` (E, bảy) — KHÔNG theo
-    // `kTiengDangBat` (C, bốn) là thứ cổng xuất bản đòi. Dùng (C) ở đây thì ba
-    // tiếng mới vĩnh viễn không có ai dịch.
+    // Điều kiện xếp hàng đi theo `kTiengDich` (E) — KHÔNG theo `kTiengDangBat`
+    // (C). Hai cái nay trùng nội dung, nhưng phải vẫn đọc từ (E): lần sau bật
+    // một tiếng để DỊCH không được kéo theo việc chặn XUẤT BẢN.
     final v = video('du4', cau: 3, dich: ['vi', 'my', 'ne', 'id']);
-    expect(chon([v]), [v], reason: 'còn thiếu si/bn/fil ⇒ vẫn là việc');
+    expect(chon([v]), isEmpty, reason: 'đủ bốn tiếng ⇒ hết việc');
   });
 
-  test('đủ CẢ BẢY tiếng thì mới thôi xếp hàng', () {
+  test('có dịch sẵn si/bn/fil cũng không làm video thành CÒN VIỆC', () {
+    // Ô si/bn/fil đã dịch vẫn nằm nguyên trong dữ liệu sau khi thu. Chúng
+    // không được làm điều kiện xếp hàng lệch theo chiều nào.
     final v = video('du7', cau: 3,
         dich: ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']);
     expect(chon([v]), isEmpty);

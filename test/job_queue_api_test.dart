@@ -30,6 +30,30 @@ void _seedDuBonNgonNgu(Db db, int videoId, {int n = 3}) {
   ]);
 }
 
+/// Video CÒN VIỆC — thiếu một tiếng chính, nên cửa xếp hàng phải nhận.
+///
+/// Từ 27/9/2026 cửa `/jobs` bỏ qua video đã đủ BỐN tiếng. Trước đó nó vẫn nhận
+/// video như thế, vì "còn thiếu" khi ấy tính cả si/bn/fil — và đó chính là chỗ
+/// 47 video đã xong cả bốn tiếng chính vẫn bị xếp việc mãi không dứt.
+///
+/// Các test dùng hàm này nói về CỬA XẾP HÀNG, không nói về chính sách ngôn
+/// ngữ, nên phải dựng video còn việc THẬT thay vì nới cổng cho vừa test.
+int _videoConViec(Db db, String ytId) {
+  final v = db.createVideo(
+      title: 'còn việc', channel: 'c', level: 'N5', youtubeId: ytId,
+      official: true);
+  db.replaceVideoSentences(v, [
+    {
+      'ord': 0, 'startMs': 0, 'endMs': 900, 'textJp': '文0。',
+      'tokens': const <Map<String, dynamic>>[],
+      'words': const <Map<String, dynamic>>[],
+      // `id` để TRỐNG — đây là phần việc còn lại.
+      'translations': const {'vi': 'vi0', 'my': 'my0', 'ne': 'ne0'},
+    }
+  ]);
+  return v;
+}
+
 void main() {
   late Db db;
   late int vid;
@@ -160,21 +184,30 @@ void main() {
     });
 
     test('xếp hàng một video', () async {
-      final r = await call(admin, 'POST', '/jobs', {'videoId': vid});
+      final r = await call(
+          admin, 'POST', '/jobs', {'videoId': _videoConViec(db, 'yt-cv1')});
       expect(r.statusCode, 200);
       expect((await json_(r))['status'], 'PENDING');
     });
 
+    test('video đã ĐỦ BỐN TIẾNG thì KHÔNG xếp nữa', () async {
+      // `vid` đủ bốn tiếng từ `setUp`. Trước 27/9 nó vẫn bị xếp việc vì "còn
+      // thiếu" tính cả si/bn/fil; nay hết việc thật thì cửa phải nói thế.
+      final b = await json_(await call(admin, 'POST', '/jobs', {
+        'videoIds': [vid]
+      }));
+      expect(b['queued'], 0);
+      expect((b['skipped'] as List), hasLength(1));
+    });
+
     test('xếp hàng NHIỀU video một lượt', () async {
-      final v2 = db.createVideo(
-          title: 'b', channel: 'c', level: 'N5', youtubeId: 'yt2',
-          official: true);
-      // Từ 30/8: phải nạp phụ đề THẬT cho v2. `createVideo` chỉ chèn câu giữ
-      // chỗ 「字幕はまだありません」, và cửa xếp hàng nay bỏ qua video như vậy —
-      // xếp việc cho nó thì worker nhận rồi trả về tay trắng, tiêu mất một lượt
-      // hạn mức miễn phí.
-      _seedDuBonNgonNgu(db, v2);
-      final r = await call(admin, 'POST', '/jobs', {'videoIds': [vid, v2]});
+      // Từ 30/8: phải nạp phụ đề THẬT. `createVideo` chỉ chèn câu giữ chỗ
+      // 「字幕はまだありません」, và cửa xếp hàng bỏ qua video như vậy — xếp việc
+      // cho nó thì worker nhận rồi trả về tay trắng, tiêu mất một lượt hạn
+      // mức miễn phí.
+      final r = await call(admin, 'POST', '/jobs', {
+        'videoIds': [_videoConViec(db, 'yt-cv2'), _videoConViec(db, 'yt-cv3')]
+      });
       expect(r.statusCode, 200);
       expect((await json_(r))['queued'], 2);
     });
@@ -183,7 +216,9 @@ void main() {
       final trong = db.createVideo(
           title: 'trống', channel: 'c', level: 'N5', youtubeId: 'yt9',
           official: true);
-      final r = await call(admin, 'POST', '/jobs', {'videoIds': [vid, trong]});
+      final r = await call(admin, 'POST', '/jobs', {
+        'videoIds': [_videoConViec(db, 'yt-cv4'), trong]
+      });
       final b = await json_(r);
       expect(b['queued'], 1);
       expect((b['skipped'] as List).first['reason'], 'NO_SUBTITLES');

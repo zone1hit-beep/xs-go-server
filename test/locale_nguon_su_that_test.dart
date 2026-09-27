@@ -34,10 +34,13 @@ void main() {
   test('bốn khái niệm là bốn danh sách khác nhau', () {
     expect(Db.kLocaleSanPham.length, 7);
     expect(Db.kTiengDangBat.length, 4);
-    // 5/9/2026: sếp mở video RIÊNG cho đủ bảy tiếng sau khi tự kiểm bản xem
-    // thử. Vẫn là danh sách RIÊNG với `kTiengDangBat` — đó mới là điều test
-    // này canh: bốn khái niệm không được gộp thành một.
-    expect(Db.kLocaleVideoRieng.length, 7);
+    // 27/9/2026: thu video RIÊNG về bốn theo `kTiengDich` — nhận video bằng
+    // một tiếng mà chặng dịch đã dừng là để người ta chờ vô hạn.
+    //
+    // `kLocaleSanPham` KHÔNG thu theo, và đó là điều test này canh nhất: nó là
+    // cửa nhận mã ngôn ngữ HỒ SƠ, thu nó thì người đã chọn සිංහල bị coi là mã
+    // lạ — đúng lỗi đã đo 2/9.
+    expect(Db.kLocaleVideoRieng.length, 4);
     expect(identical(Db.kLocaleSanPham, Db.kTiengDangBat), isFalse);
   });
 
@@ -96,11 +99,12 @@ void main() {
     });
 
     test('locale NGOÀI danh sách sản phẩm thì KHÔNG xếp hàng bừa', () {
-      // si/bn/fil nay đã mở (sếp quyết 5/9). Điều phải canh vẫn còn nguyên:
-      // một mã lạ KHÔNG được lặng lẽ dịch sang tiếng khác — đó mới là lừa
-      // người dùng, chứ không phải việc mở thêm tiếng.
+      // si/bn/fil đã THU HỒI (27/9). Điều phải canh vẫn còn nguyên và không
+      // phụ thuộc con số: một mã KHÔNG dịch được thì phải bị TỪ CHỐI ở cửa,
+      // không được lặng lẽ dịch sang tiếng khác.
       nguoiDung('si');
-      expect(Db.videoRiengDichDuoc('si'), isTrue);
+      expect(Db.videoRiengDichDuoc('si'), isFalse,
+          reason: 'chặng dịch đã dừng si — từ chối ở cửa còn hơn chờ vô hạn');
       expect(Db.videoRiengDichDuoc('th'), isFalse,
           reason: 'mã ngoài danh sách sản phẩm thì phải từ chối, không đoán');
       expect(Db.videoRiengDichDuoc(null), isFalse);

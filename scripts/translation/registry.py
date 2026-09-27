@@ -19,16 +19,19 @@ THU_MUC = os.path.expanduser('~/.xsgo_worker')
 DUONG_SO = os.path.join(THU_MUC, 'provider_registry.json')
 DUONG_VET = os.path.join(THU_MUC, 'registry_audit.jsonl')
 
-LOCALES = ['vi', 'my', 'ne', 'id', 'si', 'bn', 'fil']
+# BỐN tiếng đang chạy. Sếp THU si/bn/fil ngày 27/9/2026 ("7 ngôn ngữ lâu quá")
+# — ba tiếng ấy chiếm 86% khối lượng dịch còn lại và giữ 47 video đã xong cả
+# bốn tiếng chính ở lại trong hàng đợi.
+LOCALES = ['vi', 'my', 'ne', 'id']
 
-# Tiếng ĐANG BẬT theo lệnh sếp. `si`/`bn`/`fil` bị TẮT HẲN từ 30/8: không chạy
-# nền, không dùng hạn mức dư, không bật lại bằng cờ lúc chạy. Chỉ sếp mới mở.
-# Bốn tiếng phòng thử canary ĐÃ ĐO — dùng cho việc CHỨNG NHẬN nhà cung cấp,
-# KHÔNG phải danh sách tiếng đang chạy. Tiếng đang chạy là `LOCALES` (đủ bảy),
-# và worker xin theo `LOC_CHINH` (cũng đủ bảy).
+# Bốn tiếng phòng thử canary ĐÃ ĐO — dùng cho việc CHỨNG NHẬN nhà cung cấp.
 #
-# Đặt tên "đang bật" là chỗ dễ hiểu nhầm nhất trong tệp này: đọc lướt sẽ tưởng
-# si/bn/fil bị tắt. Chúng không tắt — chúng chỉ chưa có số đo canary.
+# Từ 27/9 danh sách này TRÙNG `LOCALES`. Trước đó chúng khác nhau, và chỗ đó
+# từng là điểm dễ hiểu nhầm nhất trong tệp: đọc lướt "đang bật" thì tưởng
+# si/bn/fil bị tắt, trong khi thật ra chúng chỉ chưa có số đo canary. Nay trùng
+# thì hết hiểu nhầm, nhưng GIỮ hai tên riêng: chúng trả lời hai câu hỏi khác
+# nhau ("nhà nào được chứng nhận" vs "worker xin tiếng nào"), và lần sau mở
+# thêm một tiếng thì tiếng đó có `LOCALES` trước khi có số đo canary.
 TIENG_DANG_BAT = ['vi', 'my', 'ne', 'id']
 
 LOAI_CAU = ['binh_thuong', 'tien', 'so_luong', 'ngay_gio', 'manh_cut',
