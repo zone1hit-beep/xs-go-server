@@ -2541,6 +2541,27 @@ class Db {
   String khoaCacheDich(String sourceHash, String locale) =>
       '$sourceHash::$locale';
 
+  /// Bao nhiêu lượt KHÔNG TIẾN thì một việc bị coi là CHẾT và mất ưu tiên.
+  ///
+  /// Chọn từ SỐ ĐO, không phải từ cảm giác. Phân bố trên production 27/9 là
+  /// hai cực rõ rệt, không có vùng giữa:
+  ///
+  ///   việc còn dịch được : luot_khong_tien = 0
+  ///   việc đã chết       : luot_khong_tien = 863–864
+  ///
+  /// Nên giá trị chính xác không nhạy — bất cứ số nào trong khoảng rộng đó đều
+  /// phân loại đúng. Lấy 50 vì hai ràng buộc ngược chiều:
+  ///
+  ///   • đủ CAO để một đợt hết hạn mức miễn phí hay dính 429 không hạ oan một
+  ///     việc đang lành (bộ đếm cũng tăng trong những lượt đó)
+  ///   • đủ THẤP để việc chết nhường chỗ trong vòng khoảng một giờ chạy, chứ
+  ///     không phải sau 864 lượt như đã xảy ra
+  ///
+  /// Hạ oan cũng không gây hại lâu: trong lúc hết hạn mức thì KHÔNG việc nào
+  /// tiến được, nên thứ tự lúc đó không quyết định gì; và lượt tiến đầu tiên
+  /// sau đó đưa bộ đếm về 0, ưu tiên trở lại ngay.
+  static const kNguongViecChet = 50;
+
   /// Video đủ điều kiện xếp hàng dịch, GẦN XONG đứng trước.
   ///
   /// Ba điều kiện, giống hệt cửa admin — bộ xếp lịch tự động không được lỏng
@@ -5271,16 +5292,38 @@ class Db {
     try {
       final r = _db.select(
           "SELECT id FROM video_jobs WHERE status = 'PENDING' "
-          // `attempt` trước `id`: một việc THỬ MÃI KHÔNG XONG chỉ được chiếm
-          // MỘT suất trong vòng quay, không giữ đầu hàng vĩnh viễn.
+          // `luot_khong_tien` trước `id`: một việc THỬ MÃI KHÔNG XONG chỉ được
+          // chiếm MỘT suất trong vòng quay, không giữ đầu hàng vĩnh viễn.
           //
           // Sự cố 31/8: video 225 còn đúng một ô mà ô đó không bao giờ qua bộ
           // kiểm (bản dịch giữ nguyên chữ Hán 爆笑). Bộ xếp lịch xếp "gần xong
           // đứng trước", cửa nhận việc xếp theo id tăng dần ⇒ nó thắng MỌI
-          // lượt, và video sếp vừa thêm không bao giờ tới lượt. Việc kẹt vẫn
-          // nằm trong hàng đợi và cổng xuất bản vẫn chặn nó — chỉ là nó không
-          // được phép chặn cả những video khác.
-          'ORDER BY priority DESC, luot_khong_tien ASC, id ASC LIMIT 1');
+          // lượt, và video sếp vừa thêm không bao giờ tới lượt.
+          //
+          // CON BUG ĐÓ QUAY LẠI 27/9 qua khe hở bản vá 31/8 để lại: đặt
+          // `luot_khong_tien` SAU `priority DESC` chỉ gỡ được bỏ đói TRONG
+          // CÙNG một bậc ưu tiên. Giữa hai bậc thì không, và đo được trên
+          // production:
+          //
+          //   ưu tiên 10 · 32 việc · luot_khong_tien 863–864 · chết hẳn
+          //   ưu tiên  0 ·  2 việc · luot_khong_tien 0 · giữ 564 ô nguồn SẠCH
+          //
+          // 32 việc kia mỗi việc đã được xin lại ~864 lần và chưa lần nào tiến
+          // được một ô (mọi ô đều trượt bộ kiểm ≥6 lần nên bị treo). Chúng
+          // khoá cửa cho hai việc còn dịch được, và bộ đếm đã hô 864 suốt bấy
+          // lâu mà không chỗ nào đọc để hành động. Một con số không ai đọc thì
+          // bằng không có.
+          //
+          // Nên việc đã CHỨNG MINH là không tiến được thì MẤT ưu tiên. Không
+          // phải bị xoá, không phải bị treo: chỉ xuống cuối hàng, vì ô của nó
+          // vẫn cứu được nếu bộ kiểm được vá hoặc sếp hạ ngưỡng treo.
+          //
+          // Tự đảo lại, không cần ai gỡ tay: `luot_khong_tien` về 0 ngay khi có
+          // tiến triển thật, nên ưu tiên trở lại cùng lúc. Không có trạng thái
+          // riêng nào phải dọn.
+          'ORDER BY (CASE WHEN luot_khong_tien >= $kNguongViecChet THEN -1 '
+          '          ELSE priority END) DESC, luot_khong_tien ASC, id ASC '
+          'LIMIT 1');
       if (r.isNotEmpty) {
         final id = r.first['id'] as int;
         final now = _now();
