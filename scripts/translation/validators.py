@@ -178,6 +178,26 @@ def _chuan_so(s: str) -> list[str]:
     # tức là phạt model vì viết giờ đúng quy ước của tiếng đích.
     s = re.sub(r'\b(\d{1,2}):00\b', r'\1', s)
     s = re.sub(r'\b(\d{1,2}):(\d{2})\b', r'\1 \2', s)
+    # Tiếng Indonesia viết giờ bằng DẤU CHẤM: "pukul 11.30" = 11 giờ 30.
+    #
+    # Ca thật trong dữ liệu bị loại 12/10: `11時半` → "sekitar pukul 11.30".
+    # Không tách thì `11.30` bị đọc là MỘT số thập phân, nên vừa báo mất `30`
+    # vừa báo bịa `11.30`.
+    #
+    # `[0-5]\d` chặn ở phút hợp lệ, nên `1.75` hay `3.99` vẫn là số thập phân.
+    # Vẫn còn một vùng mờ thật: `1.50` có thể là "một rưỡi" mà cũng có thể là
+    # một giờ rưỡi. Chọn đọc thành giờ vì ca giờ đo được trên production, còn
+    # ca thập phân `.50` thì chưa gặp lần nào — và test dưới canh để nếu nó
+    # xuất hiện thì vỡ ngay chứ không âm thầm.
+    s = re.sub(r'\b(\d{1,2})\.([0-5]\d)\b', r'\1 \2', s)
+    # `N時半` = N giờ 30 phút. Mọi tiếng đích viết ra chữ số 30, nên không nở
+    # `半` ở đây là phạt model vì nó quy đổi ĐÚNG.
+    #
+    # Đo 12/10/2026: 111 ô "bịa số" vì `11時半` dịch thành "11 giờ 30" —
+    # cổng không thấy `30` trong câu gốc nên gọi nó là số bịa.
+    s = re.sub(r'(?<![0-9])([0-9]{1,2})\s*時半', r'\1 30', s)
+    # `N時間半` = N tiếng rưỡi — cũng ra "30 phút" ở nhiều bản dịch.
+    s = re.sub(r'(?<![0-9])([0-9]{1,2})\s*時間半', r'\1 30', s)
     ra = _so_tho(s)
     # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`,
     # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
@@ -194,6 +214,17 @@ def _so_tho(s: str) -> list[str]:
     for m in CUM_SO.findall(s):
         t = unicodedata.normalize('NFKC', m)
         t = re.sub(r'[,，.．](?=\d{3}\b)', '', t)   # bỏ dấu phân cách hàng nghìn
+        # Dấu PHẨY thập phân = dấu CHẤM thập phân.
+        #
+        # Đo production 12/10/2026: 159 ô bị báo "mất số" + 111 ô "bịa số" vì
+        # `1.5tから2tの間` dịch thành "1,5t dan 2t" (Indo) / "1,5t và 2t" (Việt)
+        # — cả hai ĐÚNG, vì hai tiếng đó dùng dấu phẩy làm dấu thập phân. Cổng
+        # so mặt chữ nên thấy `1.5` ở gốc, `1,5` ở dịch rồi phạt HAI lần cùng
+        # một cách viết đúng.
+        #
+        # Chạy SAU bước bỏ phân cách hàng nghìn, nên `1,500` đã thành `1500`
+        # trước khi tới đây — không có đường nào biến hàng nghìn thành thập phân.
+        t = re.sub(r'(?<=\d)[,，](?=\d)', '.', t)
         t = t.rstrip('.,，．')
         if t:
             ra.append(t)
@@ -349,7 +380,14 @@ def khong_bia_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     return True, ''
 
 
-GIO_NHAT = re.compile(r'([0-9]{1,2})\s*時')
+# `時` là GIỜ ĐỒNG HỒ, nhưng `時間` là KHOẢNG thời gian — hai thứ khác nhau.
+#
+# Đo 12/10/2026: 20 ô bị báo "sai giờ" vì `1時間あたり23件` ("khoảng 23 ca mỗi
+# giờ") bị đọc thành "1 giờ", rồi cổng thấy bản dịch có `23` và kết luận dịch
+# sai giờ. Bản dịch "Tapi rata-rata sekitar 23 kasus per jam." hoàn toàn đúng.
+#
+# `(?!間)` là cả bản vá: `11時半` vẫn là giờ, `1時間` thì không.
+GIO_NHAT = re.compile(r'([0-9]{1,2})\s*時(?!間)')
 
 
 def gio_dung(jp: str, vi: str, locale: str) -> tuple[bool, str]:
