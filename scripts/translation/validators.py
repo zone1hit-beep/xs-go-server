@@ -419,6 +419,91 @@ def gio_dung(jp: str, vi: str, locale: str) -> tuple[bool, str]:
 
 PHAN_TRAM = re.compile(r'[0-9]+\s*[%％]')
 # Chữ Latinh viết hoa giữa câu — dấu hiệu tên riêng ở bản dịch chữ phi-Latinh.
+# --- PHIÊN ÂM KANA → CHỮ LATINH -------------------------------------------
+#
+# Vì sao cần: 369 ô bị loại "bịa fact" trong 7 ngày (đo 12/10/2026), và 43 ô
+# trong đó có câu gốc CHỈ HIRAGANA — tức phiên âm kiểm được CHẮC CHẮN:
+#
+#     こんにちは、さおりです。 → "Saori"   phiên âm ĐÚNG
+#     おーこー               → "Oko"     phiên âm ĐÚNG
+#
+# Với my/ne/si/bn (chữ không Latinh), tên người Nhật BUỘC PHẢI phiên âm — để
+# nguyên chữ Nhật còn tệ hơn. Cổng đang phạt đúng việc làm đúng.
+#
+# 335 ô còn lại có CHỮ HÁN và KHÔNG kiểm được bằng cách này — cố ý không nới,
+# vì trong đó có lỗi THẬT: `千冬` → "Chidori" (đọc đúng là Chifuyu). Nới theo
+# chữ Hán là thả lọt lỗi thật.
+_ROMAJI = {
+    'きゃ': 'kya', 'きゅ': 'kyu', 'きょ': 'kyo', 'しゃ': 'sha', 'しゅ': 'shu',
+    'しょ': 'sho', 'ちゃ': 'cha', 'ちゅ': 'chu', 'ちょ': 'cho', 'にゃ': 'nya',
+    'にゅ': 'nyu', 'にょ': 'nyo', 'ひゃ': 'hya', 'ひゅ': 'hyu', 'ひょ': 'hyo',
+    'みゃ': 'mya', 'みゅ': 'myu', 'みょ': 'myo', 'りゃ': 'rya', 'りゅ': 'ryu',
+    'りょ': 'ryo', 'ぎゃ': 'gya', 'ぎゅ': 'gyu', 'ぎょ': 'gyo', 'じゃ': 'ja',
+    'じゅ': 'ju', 'じょ': 'jo', 'びゃ': 'bya', 'びゅ': 'byu', 'びょ': 'byo',
+    'ぴゃ': 'pya', 'ぴゅ': 'pyu', 'ぴょ': 'pyo',
+    'あ': 'a', 'い': 'i', 'う': 'u', 'え': 'e', 'お': 'o',
+    'か': 'ka', 'き': 'ki', 'く': 'ku', 'け': 'ke', 'こ': 'ko',
+    'さ': 'sa', 'し': 'shi', 'す': 'su', 'せ': 'se', 'そ': 'so',
+    'た': 'ta', 'ち': 'chi', 'つ': 'tsu', 'て': 'te', 'と': 'to',
+    'な': 'na', 'に': 'ni', 'ぬ': 'nu', 'ね': 'ne', 'の': 'no',
+    'は': 'ha', 'ひ': 'hi', 'ふ': 'fu', 'へ': 'he', 'ほ': 'ho',
+    'ま': 'ma', 'み': 'mi', 'む': 'mu', 'め': 'me', 'も': 'mo',
+    'や': 'ya', 'ゆ': 'yu', 'よ': 'yo',
+    'ら': 'ra', 'り': 'ri', 'る': 'ru', 'れ': 're', 'ろ': 'ro',
+    'わ': 'wa', 'ゐ': 'i', 'ゑ': 'e', 'を': 'o', 'ん': 'n',
+    'が': 'ga', 'ぎ': 'gi', 'ぐ': 'gu', 'げ': 'ge', 'ご': 'go',
+    'ざ': 'za', 'じ': 'ji', 'ず': 'zu', 'ぜ': 'ze', 'ぞ': 'zo',
+    'だ': 'da', 'ぢ': 'ji', 'づ': 'zu', 'で': 'de', 'ど': 'do',
+    'ば': 'ba', 'び': 'bi', 'ぶ': 'bu', 'べ': 'be', 'ぼ': 'bo',
+    'ぱ': 'pa', 'ぴ': 'pi', 'ぷ': 'pu', 'ぺ': 'pe', 'ぽ': 'po',
+    'ぁ': 'a', 'ぃ': 'i', 'ぅ': 'u', 'ぇ': 'e', 'ぉ': 'o',
+    'ゃ': 'ya', 'ゅ': 'yu', 'ょ': 'yo', 'ー': '-', '・': '',
+}
+_CUM_KANA = re.compile(r'[ぁ-ゟ゠-ヿー]{2,}')
+
+
+def _kata_sang_hira(s: str) -> str:
+    return ''.join(chr(ord(c) - 0x60) if '\u30a1' <= c <= '\u30f6' else c
+                   for c in s)
+
+
+def romaji_kana(kana: str) -> set[str]:
+    """Mọi cách viết Latinh HỢP LÝ của một đoạn kana.
+
+    Trả về một TẬP vì nguyên âm dài có nhiều quy ước cùng đúng: `おーこー` viết
+    được là "oko", "ooko", "okoo", "ōkō"… Không chọn một quy ước rồi bắt model
+    theo — đó chính là kiểu khắt khe đã loại oan bốn lần trước.
+    """
+    h = _kata_sang_hira(kana)
+    ra, i = [], 0
+    while i < len(h):
+        hai = h[i:i + 2]
+        if hai in _ROMAJI:
+            ra.append(_ROMAJI[hai]); i += 2; continue
+        c = h[i]
+        if c == 'っ':                      # phụ âm đôi
+            nxt = h[i + 1:i + 3]
+            am = _ROMAJI.get(nxt) or _ROMAJI.get(h[i + 1:i + 2]) or ''
+            if am:
+                ra.append(am[0])
+            i += 1; continue
+        ra.append(_ROMAJI.get(c, ''))
+        i += 1
+    tho = ''.join(ra)
+    bien = {tho, tho.replace('-', ''), re.sub(r'(.)-', r'\1\1', tho),
+            tho.replace('-', 'u'), tho.replace('-', 'h')}
+    # Nguyên âm dài viết bằng kana (`ろう`, `ゅう`) thường RÚT khi sang chữ
+    # Latinh: 万次郎 = まんじろう → "Manjiro", 新一郎 → "Shinichiro". Không nhận
+    # cả hai dạng thì chính cách viết phổ biến nhất bị gọi là bịa.
+    bien |= {re.sub(r'ou\b', 'o', b) for b in list(bien)}
+    bien |= {b.replace('ou', 'o') for b in list(bien)}
+    bien |= {b.replace('uu', 'u') for b in list(bien)}
+    # `ん` trước phụ âm hay được viết `m`; `shinichiro`/`shin'ichiro` đều gặp.
+    bien |= {b.replace("'", '') for b in bien}
+    bien |= {b.replace('n', 'm', 1) for b in bien if 'n' in b}
+    return {b for b in bien if b}
+
+
 TEN_LATINH = re.compile(r'\b[A-Z][a-zA-Z]{2,}\b')
 LATINH_DICH = {'my', 'ne', 'si', 'bn'}   # locale KHÔNG dùng chữ Latinh
 
@@ -458,8 +543,20 @@ def khong_bia_fact(jp: str, vi: str, locale: str) -> tuple[bool, str]:
             # dịch tốt thì tệ hơn cổng bỏ sót: ô đó treo 7 ngày, và học viên
             # thấy tiếng Việt ở đúng chỗ đó.
             jp_thuong = jp.lower()
+            # Thêm MỘT đường tha: token nào PHIÊN ÂM ĐÚNG một đoạn kana CÓ
+            # THẬT trong câu gốc thì không phải bịa. Chỉ nới một chiều — không
+            # thêm phép loại nào — nên không thể sinh ra loại oan mới.
+            am = set()
+            for cum in _CUM_KANA.findall(jp):
+                am |= romaji_kana(cum)
+                # Tên thường là một PHẦN của đoạn kana: `こんにちは、さおりです`
+                # cho đoạn `さおりです`, mà tên chỉ là `さおり`.
+                h = _kata_sang_hira(cum)
+                for a in range(len(h)):
+                    for b in range(a + 2, min(a + 9, len(h)) + 1):
+                        am |= romaji_kana(h[a:b])
             moi = [t for t in set(TEN_LATINH.findall(vi))
-                   if t.lower() not in jp_thuong]
+                   if t.lower() not in jp_thuong and t.lower() not in am]
             if moi:
                 return False, f'tên Latinh không có trong câu gốc: {moi[:4]}'
     return True, ''
