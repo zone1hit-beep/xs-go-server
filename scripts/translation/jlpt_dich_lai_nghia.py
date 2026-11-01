@@ -52,7 +52,8 @@ MAY_SINH = ('generated_local_ollama', 'proposed_from_wiktionary')
 TU_MOI_LO = 12
 NGHI_GIUA_LO = int(os.environ.get('XSGO_NGHI_LO', '45'))
 NGHI_HET_NHA = int(os.environ.get('XSGO_NGHI_HET', '180'))
-RA = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_moi.jsonl')
+RA = os.path.expanduser(os.environ.get('XSGO_JLPT_RA',
+                        '~/.xsgo_worker/jlpt_nghia_moi.jsonl'))
 
 
 def can_dich() -> list[dict]:
@@ -100,13 +101,28 @@ def main() -> int:
     so = R.So()
     dt = DieuTietToken(TranQuota())
     xong = {}
-    if os.path.exists(RA):
-        for line in open(RA, encoding='utf-8'):
+    # Bỏ qua cả những từ đã thử ở LƯỢT TRƯỚC, không chỉ lượt này.
+    #
+    # Thiếu vế này thì lượt 3 dịch lại cả 1.007 từ để tìm 24 từ chưa thử —
+    # tốn hàng giờ công suất cho việc đã làm rồi.
+    nguon = [RA] + [os.path.expanduser(x) for x in
+                    (os.environ.get('XSGO_JLPT_DA_THU') or '').split(':') if x]
+    for p_ in nguon:
+        if not os.path.exists(p_):
+            continue
+        for line in open(p_, encoding='utf-8'):
             try:
                 d = json.loads(line)
-                xong[d['ja']] = d
             except Exception:
-                pass
+                continue
+            # CHỈ bỏ qua từ đã lấy được nghĩa DÙNG ĐƯỢC.
+            #
+            # Đo 1/11: trong 1.872 từ đã thử, 1.092 (58%) KHÔNG lấy được nghĩa
+            # nào — nhà cung cấp lỗi, hết hạn mức, hoặc bản dịch trượt bộ kiểm.
+            # Bỏ qua cả nhóm đó thì lượt sau không bao giờ thử lại chúng, và
+            # con số "chưa duyệt" đứng im mãi mà nhìn vào tưởng đã làm hết.
+            if (d.get('moi') or {}).get('vi'):
+                xong[d['ja']] = d
     print(f'đã có trong tệp nháp: {len(xong):,} từ (bỏ qua)')
     con = [x for x in ds if x['ja'] not in xong]
 

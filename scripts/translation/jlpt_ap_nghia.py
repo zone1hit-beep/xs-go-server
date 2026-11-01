@@ -45,12 +45,14 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from jlpt_cham_dong_y import dong_y  # noqa: E402
+CHAM = os.path.expanduser(os.environ.get('XSGO_JLPT_AB',
+                        '~/.xsgo_worker/jlpt_cham_ab.jsonl'))
 
 ASSET = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      '..', '..', '..', 'xs_go', '.worktrees',
                      'build18-sweep', 'assets', 'jlpt')
-CHOT = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_chot.jsonl')
+CHOT = os.path.expanduser(os.environ.get('XSGO_JLPT_CHOT',
+                        '~/.xsgo_worker/jlpt_nghia_chot.jsonl'))
 MAY_SINH = ('generated_local_ollama', 'proposed_from_wiktionary')
 NHAN_MOI = 'retranslated_from_ja_20261014'
 LOC = ['vi', 'my', 'ne', 'id']
@@ -73,11 +75,37 @@ def main() -> int:
     ap.add_argument('--ghi', action='store_true')
     a = ap.parse_args()
 
+    cham = {}
+    if os.path.exists(CHAM):
+        for line in open(CHAM, encoding='utf-8'):
+            try:
+                d = json.loads(line)
+                # Đọc PHIẾU THÔ, không đọc kết luận đã gộp.
+                #
+                # Luật cũ đòi hai phiếu GIỐNG HỆT, nên ['B','BOTH'] bị gọi là
+                # "lệch" và bị vứt — trong khi CẢ HAI NHÀ đều xác nhận B đúng,
+                # chỉ khác nhau ở chỗ A có đúng nữa không. `幹` là thân cây,
+                # nghĩa cũ "cốp" sai, mà luật cũ giữ "cốp".
+                #
+                # Đo lại: lượt 1 từ 245 → 426 từ áp được, tức luật cũ bỏ sót
+                # 181 bản sửa. Lần thứ ba tôi mắc đúng kiểu này (hai lần trước
+                # ở bộ kiểm dịch).
+                cham[d['vocab_id']] = set(d.get('tho') or [])
+                cham.setdefault(f"ja:{d.get('ja','')}", set(d.get('tho') or []))
+            except Exception:
+                pass
+    print(f'kết quả chấm A/B đọc được: {len(cham):,} từ')
+
     moi_theo_id = {}
+    moi_theo_ja = {}
     for line in open(CHOT, encoding='utf-8'):
         d = json.loads(line)
         if d.get('moi'):
             moi_theo_id[d['vocab_id']] = d
+            # Khớp dự phòng theo CHỮ: cùng một từ xuất hiện ở nhiều bài/bậc
+            # với `vocab_id` khác nhau, nên 24 mục bị coi là "chưa thử" thật
+            # ra là bản TRÙNG của từ đã dịch. Nghĩa đã có, chỉ thiếu đường nối.
+            moi_theo_ja.setdefault(d['ja'], d)
 
     ap_so = giu_so = bo_qua = 0
     xung_dot = []
@@ -90,7 +118,8 @@ def main() -> int:
                 if v.get('meaning_status') not in MAY_SINH:
                     bo_qua += 1
                     continue
-                m = moi_theo_id.get(v.get('vocab_id'))
+                m = (moi_theo_id.get(v.get('vocab_id'))
+                     or moi_theo_ja.get((v.get('ja') or '').strip()))
                 if not m:
                     continue
                 cu_vi = (v.get('vi') or '').strip()
@@ -98,10 +127,24 @@ def main() -> int:
                 if not mo_vi:
                     continue
                 # Quyết định dựa trên TIẾNG VIỆT (ô gốc), rồi áp cho mọi tiếng.
+                # Quyết theo KẾT QUẢ CHẤM A/B, không theo phép so chuỗi.
+                #
+                # Luật "nghĩa mới phải chung từ với nghĩa cũ" mà tôi viết hôm
+                # 14/10 SAI NGƯỢC: nghĩa cũ sai nặng nhất (主婦 "người yêu",
+                # 範囲 "mặt cầu") lại không chung từ nào với nghĩa đúng, nên
+                # luật đó chặn đúng 614 bản sửa quý nhất.
                 if cu_vi and mo_vi.strip() != cu_vi.strip():
-                    if not (dong_y(cu_vi, mo_vi) or hong_ro(cu_vi, 'vi')):
+                    phieu = (cham.get(v.get('vocab_id'))
+                             or cham.get(f"ja:{(v.get('ja') or '').strip()}")
+                             or set())
+                    # ÁP khi: có phiếu, không nhà nào chọn A hay NEITHER, và
+                    # ít nhất một nhà chọn B. {BOTH} thuần ⇒ giữ cũ, không churn.
+                    nhan = bool(phieu) and 'A' not in phieu \
+                        and 'NEITHER' not in phieu and 'B' in phieu
+                    kl = '/'.join(sorted(phieu)) or '—'
+                    if not nhan and not hong_ro(cu_vi, 'vi'):
                         xung_dot.append((bac, v['ja'], v.get('reading', ''),
-                                         cu_vi, mo_vi))
+                                         cu_vi, mo_vi, kl or '—'))
                         giu_so += 1
                         continue
                 if not a.ghi:
@@ -130,10 +173,13 @@ def main() -> int:
     if xung_dot:
         bang = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_xungdot.md')
         with open(bang, 'w', encoding='utf-8') as f:
-            f.write('# Từ GIỮ NGHĨA CŨ — hai nghĩa xung đột, cần người đọc\n\n')
-            f.write('| bậc | từ | đọc | nghĩa CŨ (giữ) | nghĩa MỚI (bỏ) |\n|---|---|---|---|---|\n')
-            for bac, ja, rd, cu, mo in xung_dot:
-                f.write(f'| {bac} | {ja} | {rd} | **{cu}** | {mo} |\n')
+            f.write('# Từ GIỮ NGHĨA CŨ — theo kết quả chấm A/B\n\n'
+                    '`A` = nghĩa cũ đúng, nghĩa mới SAI · '
+                    '`BOTH` = cả hai đúng (chỉ khác cách nói) · '
+                    '`lech` = hai nhà chấm không khớp\n\n')
+            f.write('| bậc | từ | đọc | chấm | nghĩa CŨ (giữ) | nghĩa MỚI (bỏ) |\n|---|---|---|---|---|---|\n')
+            for bac, ja, rd, cu, mo, kl in xung_dot:
+                f.write(f'| {bac} | {ja} | {rd} | {kl} | **{cu}** | {mo} |\n')
             f.write(f'\n{len(xung_dot)} từ.\n')
         print(f'bảng xung đột: {bang}')
     print('  (xem trước — chưa ghi)' if not a.ghi else '  ĐÃ GHI')

@@ -30,8 +30,10 @@ import json
 import os
 import re
 
-NHAP = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_moi.jsonl')
-RA = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_chot.jsonl')
+NHAP = os.path.expanduser(os.environ.get('XSGO_JLPT_NHAP',
+                        '~/.xsgo_worker/jlpt_nghia_moi.jsonl'))
+RA = os.path.expanduser(os.environ.get('XSGO_JLPT_CHOT',
+                      '~/.xsgo_worker/jlpt_nghia_chot.jsonl'))
 LOC = ['vi', 'my', 'ne', 'id']
 
 

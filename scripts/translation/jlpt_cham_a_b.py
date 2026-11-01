@@ -39,8 +39,10 @@ import canary                                  # noqa: E402
 import providers as P                          # noqa: E402
 import registry as R                           # noqa: E402
 
-CHOT = os.path.expanduser('~/.xsgo_worker/jlpt_nghia_chot.jsonl')
-RA = os.path.expanduser('~/.xsgo_worker/jlpt_cham_ab.jsonl')
+CHOT = os.path.expanduser(os.environ.get('XSGO_JLPT_CHOT',
+                        '~/.xsgo_worker/jlpt_nghia_chot.jsonl'))
+RA = os.path.expanduser(os.environ.get('XSGO_JLPT_AB',
+                      '~/.xsgo_worker/jlpt_cham_ab.jsonl'))
 MOI_LO = 10
 NGHI_LO = int(os.environ.get('XSGO_NGHI_LO', '45'))
 
