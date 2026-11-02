@@ -120,14 +120,16 @@ def soan(so, bac: str, mau: str) -> dict | None:
          'Write a lesson in VIETNAMESE. Output ONLY this JSON:\n'
          '{"mau":"...","doc":"...","nghia":"...","giai_thich":"...",'
          '"vi_du":[{"ja":"...","vi":"..."}],'
-         '"cau_hoi":{"de":"...","dap_an":["...","...","...","..."],'
-         '"dung":0,"giai_thich":"..."}}\n'
+         '"cau_hoi":[{"de":"...","dap_an":["...","...","...","..."],'
+         '"dung":0,"giai_thich":"..."}]}\n'
          'doc: romaji of the pattern ONLY, e.g. "te kara" — not a sentence.\n'
          'giai_thich: 3-4 COMPLETE sentences, when to use it and how it '
          'differs from similar patterns. Finish every sentence.\n'
-         'vi_du: 3 pairs. Japanese stays Japanese.')
+         'vi_du: SIX pairs, from simple to longer, covering different '
+         'common situations. Japanese stays Japanese.\n'
+         'cau_hoi: TWO questions, each with 4 options.')
     for pid, mid in hai_nha(so):
-        d = goi_json(so, pid, mid, p, 3000)
+        d = goi_json(so, pid, mid, p, 4200)
         if isinstance(d, list) and d:
             d = d[0]
         # BỎ bài bị cắt giữa câu. Lần thử đầu cả 3 bài đều đứt ở giữa
@@ -141,6 +143,15 @@ def soan(so, bac: str, mau: str) -> dict | None:
                 continue
             if len(str(d.get('doc', ''))) > 40:
                 d['doc'] = ''        # nhà nhét cả đoạn mô tả vào ô cách đọc
+            # Sếp chốt 2/11: "đầy đủ nhiều ví dụ". Dưới 4 ví dụ thì bỏ, thử
+            # nhà khác — giao bài thiếu ví dụ là giao thứ sếp vừa bảo đừng.
+            vd = [v for v in (d.get('vi_du') or [])
+                  if isinstance(v, dict) and v.get('ja') and v.get('vi')]
+            if len(vd) < 4:
+                print(f'  (bỏ: chỉ {len(vd)} ví dụ)')
+                time.sleep(2)
+                continue
+            d['vi_du'] = vd
             d['nha'] = f'{pid}/{mid}'
             d['mau'] = d.get('mau') or mau
             return d
