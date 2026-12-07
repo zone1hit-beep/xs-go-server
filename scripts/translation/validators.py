@@ -166,7 +166,7 @@ def _so_tran_bi_nuot(s: str) -> list[str]:
     return ra
 
 
-def _chuan_so(s: str) -> list[str]:
+def _chuan_so(s: str, nhat: bool = False) -> list[str]:
     """Rút các con số, bỏ dấu phân cách và đưa chữ số toàn rộng về ASCII.
 
     `25,000` và `25000` là một. `２５` và `25` cũng vậy. Không chuẩn hoá thì
@@ -198,7 +198,7 @@ def _chuan_so(s: str) -> list[str]:
     s = re.sub(r'(?<![0-9])([0-9]{1,2})\s*時半', r'\1 30', s)
     # `N時間半` = N tiếng rưỡi — cũng ra "30 phút" ở nhiều bản dịch.
     s = re.sub(r'(?<![0-9])([0-9]{1,2})\s*時間半', r'\1 30', s)
-    ra = _so_tho(s)
+    ra = _so_tho(s, nhat=nhat)
     # Cộng thêm giá trị đã nở đơn vị, để `5万` khớp được với `50000`,
     # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
     ra.extend(_no_don_vi(s))
@@ -206,7 +206,7 @@ def _chuan_so(s: str) -> list[str]:
     return ra
 
 
-def _so_tho(s: str) -> list[str]:
+def _so_tho(s: str, nhat: bool = False) -> list[str]:
     """Các cụm chữ số VIẾT THẲNG trong câu, chưa nở đơn vị. Giữ cả trùng lặp:
     `20人が20万円` có HAI lần "20", và đếm được mới phân biệt được lần nào bị
     đơn vị nuốt."""
@@ -224,10 +224,24 @@ def _so_tho(s: str) -> list[str]:
         #
         # Chạy SAU bước bỏ phân cách hàng nghìn, nên `1,500` đã thành `1500`
         # trước khi tới đây — không có đường nào biến hàng nghìn thành thập phân.
-        t = re.sub(r'(?<=\d)[,，](?=\d)', '.', t)
-        t = t.rstrip('.,，．')
-        if t:
-            ra.append(t)
+        #
+        # …nhưng CHỈ ở phía BẢN DỊCH. Tiếng Nhật không dùng phẩy làm dấu thập
+        # phân (nó dùng dấu chấm), nên `２，３か月` là "hai, ba tháng" — phẩy
+        # toàn phần ở đó là dấu LIỆT KÊ.
+        #
+        # Đo production 7/12/2026 (job #1684, ô v592-s97-ad0210da97): câu
+        # `２，３か月ぐらい前` làm cổng đòi bản dịch phải có "2.3". Cả ba bản
+        # vi/my/ne đều viết "2, 3" — ĐÚNG — và đều bị loại. Ô trượt ≥6 lần nên
+        # bị TREO; worker quay vòng hàng giờ mà không giảm được ô nào, nhìn log
+        # thì vẫn "đang chạy".
+        if nhat:
+            phan = [x for x in re.split(r'[,，、]', t) if x]
+        else:
+            phan = [re.sub(r'(?<=\d)[,，](?=\d)', '.', t)]
+        for x in phan:
+            x = x.rstrip('.,，．')
+            if x:
+                ra.append(x)
     return ra
 
 
@@ -318,7 +332,7 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     Chỉ xét số từ 2 chữ số: số nhỏ được viết thành chữ ("một", "hai") là bình
     thường ở mọi ngôn ngữ đích.
     """
-    goc = [s for s in _chuan_so(jp) if len(s) >= 2]
+    goc = [s for s in _chuan_so(jp, nhat=True) if len(s) >= 2]
     if not goc:
         return True, ''
     dich = set(_chuan_so(vi))
@@ -330,7 +344,7 @@ def giu_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     # Chỉ bỏ khi MỌI lần xuất hiện của con số đó đều gắn đơn vị: ở `20人が20万円`
     # thì "20" của "20人" vẫn phải còn trong bản dịch. Giá trị đã nở
     # (`200000`) vẫn nằm trong `goc`, nên cổng không hề lỏng đi.
-    tho = Counter(_so_tho(_ve_ascii(unicodedata.normalize('NFKC', jp))))
+    tho = Counter(_so_tho(_ve_ascii(unicodedata.normalize('NFKC', jp)), nhat=True))
     gan = Counter(_so_gan_don_vi(jp))
     nuot = {t for t, n in tho.items() if gan.get(t, 0) >= n}
     goc = [s for s in goc if s not in nuot]
@@ -368,7 +382,7 @@ def khong_bia_so(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     nào) ra thành `මුළු 123 ක් …` — model bịa "123". Với app học, một con số bịa
     còn nguy hơn một câu dịch vụng: học viên không có cách nào biết nó sai.
     """
-    goc = set(_chuan_so(jp))
+    goc = set(_chuan_so(jp, nhat=True))
     # Cổng này phải nới ĐỐI XỨNG với `giu_so`, nếu không thì vá một bên là
     # bên kia chặn: `15万人` → "150 ribu" vừa bị báo mất `150000` vừa bị báo
     # bịa `150`. Cùng một cách viết đúng, hai cổng cùng phạt.

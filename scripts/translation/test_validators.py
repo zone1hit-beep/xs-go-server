@@ -291,6 +291,33 @@ kt('tieng Bengali that van DAT', 'ありがとうございます。',
 kt('tieng Nepal that van DAT', 'ありがとうございます।'.replace('।','。'),
    'धन्यवाद।', 'ne', DAT)
 
+print('\n--- LỖI: dấu PHẨY TOÀN PHẦN trong câu Nhật là dấu LIỆT KÊ, không phải thập phân ---')
+# Ca thật, production 7/12/2026 (~/.xsgo_worker/rejected.jsonl, job #1684,
+# stableId v592-s97-ad0210da97): `２，３か月` = "hai, ba tháng". Bộ kiểm NFKC ra
+# `2，3` rồi đổi phẩy-giữa-chữ-số thành dấu thập phân → đòi bản dịch phải có
+# "2.3". Cả ba bản dịch vi/my/ne đều ĐÚNG và đều bị loại; ô trượt ≥6 lần nên
+# bị TREO, và worker quay vòng không giảm được ô nào.
+#
+# Tiếng Nhật KHÔNG dùng phẩy làm dấu thập phân (nó dùng dấu chấm), nên phép
+# đổi đó chỉ đúng cho PHÍA BẢN DỊCH (Việt/Indo dùng phẩy thập phân thật).
+_JP_2_3 = '最近って言っても、２，３か月ぐらい前なんだけどね、買ったの。'
+kt('２，３か月 → "2, 3 tháng" là ĐÚNG', _JP_2_3,
+   'Nói là gần đây, nhưng thực ra là khoảng 2, 3 tháng trước, tôi đã mua nó.',
+   'vi', DAT, 'phẩy toàn phần giữa hai chữ số Nhật = liệt kê, không phải 2.3')
+kt('cùng câu, tiếng Nepal', _JP_2_3,
+   'भन्ने हो भने, २, ३ महिना अगाडिको कुरा हो, तर मैले किनेको हो।',
+   'ne', DAT)
+kt('cùng câu, tiếng Miến', _JP_2_3,
+   'နောက်ဆုံးဆိုရင်လည်း ၂၊ ၃ လခန့်အကြာက ဖြစ်ပေမယ့် ဝယ်ခဲ့တာပါ။',
+   'my', DAT)
+# Và cổng KHÔNG được lỏng đi: phẩy thập phân thật ở PHÍA DỊCH vẫn phải khớp.
+kt('1.5t ở gốc, "1,5t" ở bản dịch vẫn ĐẠT', '1.5tから2tの間です。',
+   'Khoảng giữa 1,5t và 2t.', 'vi', DAT,
+   'phía dịch vẫn được coi phẩy là dấu thập phân')
+kt('mất số thật thì vẫn TRƯỢT', '25,000円払いました。',
+   'Tôi đã trả 2.500 yên.', 'vi', TRUOT,
+   'không được nới cổng tới mức bỏ lọt sai tiền')
+
 if so_loi:
     print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
     raise SystemExit(1)
