@@ -71,6 +71,27 @@ _CUM_DON_VI = re.compile(r'([0-9]+(?:[.][0-9]+)?)\s*([億万千百])')
 _SO_TRAN_SAU = re.compile(r'([0-9]+)(?![0-9]*[億万千百])')
 
 
+# `割` = MỘT PHẦN MƯỜI. `9割` = 90%, `3割引` = giảm 30%. Đây là đơn vị đếm
+# thật của tiếng Nhật, và mọi tiếng đích viết nó ra thành phần trăm.
+#
+# Để RIÊNG, không nhét vào `_CUM_DON_VI`: hàm đó nuôi phép "số bị đơn vị nuốt"
+# trong `giu_so`, và `9割` thì chữ số 9 vẫn có quyền xuất hiện nguyên vẹn
+# ("chín phần mười"). Gộp vào sẽ nới cổng tiền — chỗ đắt nhất của bộ kiểm.
+_PHAN_MUOI = re.compile(r'([0-9]+)\s*割')
+
+
+def _no_phan_muoi(s: str) -> list[str]:
+    """`9割` → `90`. Chỉ dùng cho câu NGUỒN tiếng Nhật."""
+    s = _ve_ascii(unicodedata.normalize('NFKC', s))
+    ra = []
+    for m in _PHAN_MUOI.finditer(s):
+        try:
+            ra.append(str(int(m.group(1)) * 10))
+        except ValueError:
+            continue
+    return ra
+
+
 def _no_don_vi(s: str) -> list[str]:
     """Trả các giá trị đã nhân đơn vị: `5万` → `50000`, `1億` → `100000000`."""
     s = _ve_ascii(unicodedata.normalize('NFKC', s))
@@ -203,6 +224,8 @@ def _chuan_so(s: str, nhat: bool = False) -> list[str]:
     # và tổng của các cụm liền nhau, để `1万2千` khớp được với `12000`.
     ra.extend(_no_don_vi(s))
     ra.extend(_ghep_don_vi(s))
+    if nhat:
+        ra.extend(_no_phan_muoi(s))
     return ra
 
 
@@ -541,7 +564,11 @@ def khong_bia_fact(jp: str, vi: str, locale: str) -> tuple[bool, str]:
     Diễn giải lại câu (paraphrase) KHÔNG bị coi là vi phạm: cổng chỉ xét dữ
     kiện đo được, không xét cách diễn đạt.
     """
-    if len(PHAN_TRAM.findall(_ve_ascii(vi))) > len(PHAN_TRAM.findall(_ve_ascii(jp))):
+    # `9割` là phần trăm viết bằng đơn vị đếm Nhật — bản dịch ghi "90%" không
+    # bịa thêm dữ kiện nào, nó chỉ đổi cách viết.
+    goc_pt = (len(PHAN_TRAM.findall(_ve_ascii(jp)))
+              + len(_PHAN_MUOI.findall(_ve_ascii(jp))))
+    if len(PHAN_TRAM.findall(_ve_ascii(vi))) > goc_pt:
         return False, 'bịa thêm phần trăm không có trong câu gốc'
     if locale in LATINH_DICH:
         # Katakana là hệ chữ tiếng Nhật dùng cho tên riêng/từ nước ngoài.

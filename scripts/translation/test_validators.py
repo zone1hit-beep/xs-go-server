@@ -336,6 +336,27 @@ kt('２，３ vẫn là liệt kê, không phải nhóm số',
 kt('5,000 ba chữ số vẫn chạy như cũ', '5,000円です。',
    'Là 5.000 yên.', 'vi', DAT)
 
+print('\n--- LỖI: 割 là MỘT PHẦN MƯỜI, nên `9割` = 90% ---')
+# Ca thật, production 7/12/2026 (video 515 ord 142, ô v515-s142-fc74819538):
+# `もう9割は潰れんだからね。` = "chín phần mười đã dẹp rồi". Mọi tiếng đích
+# viết thành "90%" — ĐÚNG — nhưng câu gốc chỉ có chữ số 9, nên cổng gọi "90"
+# là số bịa VÀ gọi dấu % là fact bịa, phạt hai lần cùng một cách dịch đúng.
+# Cả bốn tiếng vi/my/ne/id cùng trượt, ô kẹt đủ 6 lần nên bị treo.
+_JP_WARI = 'もう9割は潰れんだからね。'
+kt('9割 → "90%" là ĐÚNG', _JP_WARI,
+   'Chín phần mười, tức 90%, đã dẹp tiệm rồi.', 'vi', DAT,
+   '割 = 1/10; cổng phải nở đơn vị này như 万/千')
+kt('9割 → "90 phần trăm" (không dấu %) cũng ĐÚNG', _JP_WARI,
+   'Khoảng 90 phần trăm đã đóng cửa rồi.', 'vi', DAT)
+kt('cùng câu, tiếng Indonesia', _JP_WARI,
+   'Sekitar 90% sudah bangkrut.', 'id', DAT)
+kt('3割引 → "giảm 30%" là ĐÚNG', '3割引で買いました。',
+   'Tôi mua được giảm 30%.', 'vi', DAT)
+# Cổng KHÔNG được lỏng: phần trăm bịa thật vẫn phải trượt.
+kt('phần trăm BỊA thật vẫn TRƯỢT', '多くの店が潰れました。',
+   'Có tới 90% cửa hàng đã đóng cửa.', 'vi', TRUOT,
+   'câu gốc không hề có con số nào — không được nới cổng tới mức bỏ lọt')
+
 if so_loi:
     print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
     raise SystemExit(1)
