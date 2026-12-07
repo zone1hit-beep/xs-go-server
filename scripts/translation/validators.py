@@ -235,6 +235,11 @@ def _so_tho(s: str, nhat: bool = False) -> list[str]:
         # bị TREO; worker quay vòng hàng giờ mà không giảm được ô nào, nhìn log
         # thì vẫn "đang chạy".
         if nhat:
+            # Tiếng Nhật nhóm chữ số theo BỐN (hàng 万), không chỉ theo ba:
+            # `1,0000円` = 10.000 yên. Đo production 7/12/2026 (video 379 ord
+            # 65): luật bỏ phân cách chỉ nhận `\d{3}` nên con số đó không bao
+            # giờ ghép lại được, và ô kẹt đủ 6 lần để bị treo.
+            t = re.sub(r'[,，](?=\d{4}\b)', '', t)
             phan = [x for x in re.split(r'[,，、]', t) if x]
         else:
             phan = [re.sub(r'(?<=\d)[,，](?=\d)', '.', t)]

@@ -318,6 +318,24 @@ kt('mất số thật thì vẫn TRƯỢT', '25,000円払いました。',
    'Tôi đã trả 2.500 yên.', 'vi', TRUOT,
    'không được nới cổng tới mức bỏ lọt sai tiền')
 
+print('\n--- LỖI: tiếng Nhật nhóm chữ số theo 4 (vạn), không chỉ theo 3 ---')
+# Ca thật, production 7/12/2026 (video 379 ord 65, ô v379-s65-d5d56a98b6):
+# `1,0000円` = 10.000 yên — tiếng Nhật nhóm theo 万 nên dấu phẩy đứng trước
+# BỐN chữ số. Luật bỏ phân cách chỉ nhận đúng ba chữ số, nên bản cũ đọc ra
+# "1.0000" và bản vá liệt-kê đọc ra "0000"; cả hai cùng trượt một bản dịch
+# ĐÚNG, và ô này đã kẹt đủ 6 lần để bị treo.
+_JP_VAN = 'お金ですそれが大体、5,000円とか1,0000円ぐらいですね'
+kt('1,0000円 → 10.000 là ĐÚNG', _JP_VAN,
+   'Là tiền, khoảng 5.000 yên hoặc 10.000 yên.', 'vi', DAT,
+   'phẩy trước BỐN chữ số = phân cách hàng vạn, không phải liệt kê')
+kt('cùng câu, tiếng Indonesia', _JP_VAN,
+   'Uang, sekitar 5.000 yen atau 10.000 yen.', 'id', DAT)
+# Vẫn phải phân biệt được với dấu liệt kê thật (một chữ số bên phải).
+kt('２，３ vẫn là liệt kê, không phải nhóm số',
+   '２，３か月前です。', 'Khoảng 2, 3 tháng trước.', 'vi', DAT)
+kt('5,000 ba chữ số vẫn chạy như cũ', '5,000円です。',
+   'Là 5.000 yên.', 'vi', DAT)
+
 if so_loi:
     print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
     raise SystemExit(1)
