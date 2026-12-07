@@ -357,6 +357,26 @@ kt('phần trăm BỊA thật vẫn TRƯỢT', '多くの店が潰れました�
    'Có tới 90% cửa hàng đã đóng cửa.', 'vi', TRUOT,
    'câu gốc không hề có con số nào — không được nới cổng tới mức bỏ lọt')
 
+print('\n--- LỖI: định trị THẬP PHÂN — `514万` = "5,14 triệu" ---')
+# Ca thật, production 7/12/2026 (video 308 ord 828/842, ô v308-s828-ce06a08a64):
+# `514万人` = 5.140.000 người. Tiếng Việt và Indonesia viết "5,14 triệu" —
+# cách viết TỰ NHIÊN NHẤT — nhưng `_dinh_tri` chỉ nhận khi phép chia CHIA HẾT,
+# nên 5.140.000 ÷ 10⁶ = 5,14 bị bỏ. Ô bị phạt hai lần: vừa "mất 5140000" vừa
+# "bịa 5.14".
+kt('514万人 → "5,14 triệu" là ĐÚNG', '514万人、大体514万人いると去年ね。',
+   'Có khoảng 5,14 triệu người, năm ngoái đấy.', 'vi', DAT,
+   'định trị có phần thập phân vẫn là định trị')
+kt('196万人 → "1,96 triệu" là ĐÚNG', 'これ196万人です。',
+   'Cái này là 1,96 triệu người.', 'vi', DAT)
+kt('cùng câu, tiếng Indonesia', 'これ196万人です。',
+   'Ini 1,96 juta orang.', 'id', DAT)
+kt('nguyên vẫn chạy như cũ: 800万 → "8 triệu"', '800万円です。',
+   'Là 8 triệu yên.', 'vi', DAT)
+# Cổng KHÔNG được lỏng: bỏ mất chữ số thang vẫn phải trượt.
+kt('viết trụi "514" mà bỏ mất thang thì vẫn TRƯỢT',
+   'これ196万人です。', 'Cái này là 196 người.', 'vi', TRUOT,
+   '196 người ≠ 1,96 triệu người — đúng kiểu sai mà mắt thường không bắt được')
+
 if so_loi:
     print(f'\n  {so_loi} test hồi quy TRƯỢT\n')
     raise SystemExit(1)

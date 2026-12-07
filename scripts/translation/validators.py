@@ -301,6 +301,20 @@ def _dinh_tri(gia_tri: str, dich: set[str]) -> bool:
     for t in THANG_DICH:
         if v % t == 0 and str(v // t) in dich:
             return True
+        # Định trị có PHẦN THẬP PHÂN cũng là định trị: `514万人` = 5.140.000,
+        # và "5,14 triệu" là cách viết tự nhiên nhất ở tiếng Việt lẫn Indo.
+        #
+        # Đo production 7/12/2026 (video 308 ord 828/842): phép chia hết bỏ
+        # mất đúng những con số có phần lẻ, nên ô bị phạt HAI lần — vừa "mất
+        # 5140000" vừa "bịa 5.14" — cho cùng một cách dịch đúng.
+        #
+        # Chặn ở `>= 1`: dưới mức đó định trị không còn là số người ta đọc
+        # thành lời, và mở ra thì mỗi con số sẽ khớp được với hàng loạt chuỗi
+        # lẻ khác. Giữ `196人` ≠ `196万人`: 1.960.000 không sinh ra được "196".
+        thuong = v / t
+        if thuong >= 1:
+            if f'{thuong:.6f}'.rstrip('0').rstrip('.') in dich:
+                return True
     return False
 
 
