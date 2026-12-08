@@ -1,0 +1,159 @@
+{
+ "provider": "cloudflare",
+ "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788091932,
+ "bac_lo": [
+  {
+   "cau": 1,
+   "tieng": 4,
+   "o_yeu_cau": 4,
+   "dat": 4,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 3392,
+   "ty_le": 1.0,
+   "don_vi_dat": 4
+  },
+  {
+   "cau": 5,
+   "tieng": 4,
+   "o_yeu_cau": 20,
+   "dat": 20,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 24187,
+   "ty_le": 1.0,
+   "don_vi_dat": 20
+  },
+  {
+   "cau": 10,
+   "tieng": 4,
+   "o_yeu_cau": 40,
+   "dat": 40,
+   "truot": 0,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 45170,
+   "ty_le": 1.0,
+   "don_vi_dat": 40
+  },
+  {
+   "cau": 20,
+   "tieng": 4,
+   "o_yeu_cau": 80,
+   "dat": 79,
+   "truot": 1,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 71575,
+   "ty_le": 0.9875,
+   "don_vi_dat": 79
+  },
+  {
+   "cau": 30,
+   "tieng": 4,
+   "o_yeu_cau": 120,
+   "dat": 118,
+   "truot": 2,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 116109,
+   "ty_le": 0.9833333333333333,
+   "don_vi_dat": 118
+  }
+ ],
+ "lo_tot_nhat": {
+  "cau": 30,
+  "tieng": 4,
+  "don_vi_moi_luot": 118
+ },
+ "canary": {
+  "provider": "cloudflare",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "seed": 20260829,
+  "co_mau_yeu_cau": 20,
+  "cau_da_cham": 20,
+  "lo": 30,
+  "goi": 1,
+  "lo_dat": 1,
+  "lo_thu": 1,
+  "max_tokens": 6000,
+  "theo_locale": {
+   "vi": {
+    "dat": 20,
+    "truot": 0
+   },
+   "my": {
+    "dat": 19,
+    "truot": 1
+   },
+   "ne": {
+    "dat": 20,
+    "truot": 0
+   },
+   "id": {
+    "dat": 20,
+    "truot": 0
+   }
+  },
+  "ty_le": {
+   "vi": 1.0,
+   "my": 0.95,
+   "ne": 1.0,
+   "id": 1.0
+  },
+  "thieu_cau": 0,
+  "su_co": [],
+  "do_tre_tb": 61712,
+  "token": 3995
+ },
+ "truot_mau": [
+  [
+   "v222-s48-4111a6dc1b",
+   "my",
+   "mất số: mất/sai số: ['50000'] (bản dịch có ['5', '5000'])",
+   "5000円じゃない、5万円だ！",
+   "၅၀၀၀ ယန်း မဟုတ်၊ ၅ သောင်း ယန်း"
+  ]
+ ],
+ "trang_thai": "CERTIFIED_FREE",
+ "locale_dat": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "goi": 7,
+ "ty_le": {
+  "vi": 1.0,
+  "my": 0.95,
+  "ne": 1.0,
+  "id": 1.0
+ },
+ "thieu_cau": 0,
+ "su_co": [],
+ "do_tre_tb": 61712,
+ "cau_da_cham": 20,
+ "on_dinh": "1/1 lô",
+ "giay": 351.0,
+ "co_mau": 20,
+ "han_muc": {},
+ "thong_luong": {
+  "don_vi_ngay": null,
+  "video_ngay": null,
+  "ghi_chu": "nhà không trả header hạn mức — không đo được"
+ }
+}

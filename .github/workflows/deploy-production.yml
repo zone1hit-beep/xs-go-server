@@ -1,0 +1,97 @@
+# ============================================================
+#  DEPLOY PRODUCTION (Fly.io) — THỦ CÔNG + PHẢI DUYỆT
+# ============================================================
+#
+# Ba lớp chặn, cố ý làm cho khó bấm nhầm:
+#   1. Chỉ chạy khi có người vào Actions bấm "Run workflow" (không có trigger
+#      tự động nào).
+#   2. Phải gõ đúng chuỗi xác nhận `deploy-production`.
+#   3. Chạy trong GitHub Environment `production` — chủ sở hữu NÊN bật
+#      "Required reviewers" ở Settings → Environments → production để cần thêm
+#      một người bấm duyệt.
+#
+# Toàn bộ test phải xanh trước khi tới bước deploy.
+
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Gõ đúng "deploy-production" để xác nhận'
+        required: true
+        default: ''
+      reason:
+        description: 'Lý do deploy (ghi vào log để truy vết)'
+        required: true
+        default: ''
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Xác nhận
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kiểm tra chuỗi xác nhận
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "deploy-production" ]; then
+            echo "::error::Sai chuỗi xác nhận — huỷ."
+            exit 1
+          fi
+          echo "Người bấm: ${{ github.actor }}"
+          echo "Lý do: ${{ github.event.inputs.reason }}"
+
+  test:
+    name: Toàn bộ test phải xanh
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.12.2'
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: dart test test/apple_catalog_parity_test.dart
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: apple_verifier
+      - run: node --test
+        working-directory: apple_verifier
+      - run: bash scripts/ci/scan_secrets.sh
+
+  deploy:
+    name: Deploy lên Fly production
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --app xs-go-server
+
+      - name: Kiểm tra sau deploy
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 20 https://xs-go-server.fly.dev/config >/dev/null; then
+              echo "✅ /config trả 200"
+              exit 0
+            fi
+            echo "chờ production thức dậy ($i/6)…"; sleep 10
+          done
+          echo "::error::production không trả lời sau khi deploy"
+          exit 1

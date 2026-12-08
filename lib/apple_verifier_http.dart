@@ -25,8 +25,11 @@ AppleVerifier appleVerifierFromEnvironment(
       .every((key) => (environment[key] ?? '').trim().isNotEmpty);
   final target = (environment['APPLE_ENVIRONMENT'] ?? '').trim();
   final token = (environment['XSGO_APPLE_VERIFIER_TOKEN'] ?? '').trim();
+  // 'AUTO' = sidecar xác minh được cả Sandbox lẫn Production (bắt buộc khi app
+  // đã lên store: Apple App Review dùng Sandbox, khách thật dùng Production).
+  const allowedEnvironments = {'SANDBOX', 'PRODUCTION', 'AUTO'};
   if (!complete ||
-      (target != 'SANDBOX' && target != 'PRODUCTION') ||
+      !allowedEnvironments.contains(target) ||
       token.length < 32) {
     return UnconfiguredAppleVerifier();
   }
@@ -121,7 +124,14 @@ class HttpAppleVerifier implements AppleVerifier {
           response.statusCode == 404 ||
           response.statusCode == 413 ||
           response.statusCode == 422) {
-        throw const AppleEvidenceRejected('Apple evidence bị từ chối');
+        String msg = 'Apple evidence bị từ chối';
+        try {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map && decoded['reason'] != null) {
+            msg = 'Apple evidence bị từ chối: ${decoded['reason']}';
+          }
+        } catch (_) {}
+        throw AppleEvidenceRejected(msg);
       }
       if (response.statusCode != 200) {
         throw const AppleVerificationUnavailable();

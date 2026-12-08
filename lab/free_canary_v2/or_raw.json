@@ -1,0 +1,180 @@
+{
+ "openrouter": {
+  "van_tay_khoa": "len=73 sha256[:8]=2270e8d7",
+  "http": 200,
+  "tong_model": 396,
+  "so_free": 21,
+  "free": [
+   {
+    "id": "cohere/north-mini-code:free",
+    "ten": "Cohere: North Mini Code (free)",
+    "ctx": 256000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 64000
+   },
+   {
+    "id": "dots-studio/dots-3-note-preview:free",
+    "ten": "Dots Studio: Dots3-Note Preview (free)",
+    "ctx": 512000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 460800
+   },
+   {
+    "id": "google/gemma-4-26b-a4b-it:free",
+    "ten": "Google: Gemma 4 26B A4B  (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 32768
+   },
+   {
+    "id": "google/gemma-4-31b-it:free",
+    "ten": "Google: Gemma 4 31B (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 32768
+   },
+   {
+    "id": "google/lyria-3-clip-preview",
+    "ten": "Google: Lyria 3 Clip Preview",
+    "ctx": 1048576,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 65536
+   },
+   {
+    "id": "google/lyria-3-pro-preview",
+    "ten": "Google: Lyria 3 Pro Preview",
+    "ctx": 1048576,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 65536
+   },
+   {
+    "id": "inclusionai/ling-3.0-flash-fin:free",
+    "ten": "Ling 3.0 Flash Fin (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 32768
+   },
+   {
+    "id": "liquid/lfm-2.5-2.6b:free",
+    "ten": "LiquidAI: LFM2.5-2.6B (free)",
+    "ctx": 65536,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 8192
+   },
+   {
+    "id": "minimax/minimax-m2.7:free",
+    "ten": "MiniMax: MiniMax M2.7 (free)",
+    "ctx": 196608,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 176947
+   },
+   {
+    "id": "minimax/minimax-m3:free",
+    "ten": "MiniMax: MiniMax M3 (free)",
+    "ctx": 1048576,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 943718
+   },
+   {
+    "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "ten": "NVIDIA: Nemotron 3 Nano Omni (free)",
+    "ctx": 256000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 65536
+   },
+   {
+    "id": "nvidia/nemotron-3-super-120b-a12b:free",
+    "ten": "NVIDIA: Nemotron 3 Super (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 235929
+   },
+   {
+    "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "ten": "NVIDIA: Nemotron 3 Ultra (free)",
+    "ctx": 1000000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 65536
+   },
+   {
+    "id": "nvidia/nemotron-3.5-content-safety:free",
+    "ten": "NVIDIA: Nemotron 3.5 Content Safety (free)",
+    "ctx": 128000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 8192
+   },
+   {
+    "id": "nvidia/nemotron-3.5-lightning:free",
+    "ten": "NVIDIA: Nemotron 3.5 Lightning (free)",
+    "ctx": 1000000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 65536
+   },
+   {
+    "id": "openrouter/free",
+    "ten": "Free Models Router",
+    "ctx": 200000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": null
+   },
+   {
+    "id": "poolside/laguna-s-2.1:free",
+    "ten": "Poolside: Laguna S 2.1 (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 32768
+   },
+   {
+    "id": "poolside/laguna-xs-2.1:free",
+    "ten": "Poolside: Laguna XS 2.1 (free)",
+    "ctx": 262144,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 32768
+   },
+   {
+    "id": "thinkingmachines/inkling-small:free",
+    "ten": "Thinking Machines: Inkling Small (free)",
+    "ctx": 1048576,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 262144
+   },
+   {
+    "id": "thinkingmachines/inkling:free",
+    "ten": "Thinking Machines: Inkling (free)",
+    "ctx": 1048576,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 262144
+   },
+   {
+    "id": "z-ai/glm-5.2:free",
+    "ten": "Z.ai: GLM 5.2 (free)",
+    "ctx": 256000,
+    "gia_vao": "0",
+    "gia_ra": "0",
+    "max_ra": 230400
+   }
+  ],
+  "khoa_http": 200,
+  "khoa_info": "{\"data\":{\"label\":\"<đã che>\",\"is_management_key\":false,\"is_provisioning_key\":false,\"limit\":5,\"limit_reset\":null,\"limit_remaining\":5,\"include_byok_in_limit\":false,\"usage\":0,\"usage_daily\":0,\"usage_weekly\":0,\"usage_monthly\":0,\"byok_usage\":0,\"byok_usage_daily\":0,\"byok_usage_weekly\":0,\"byok_usage_monthly\":0,\"is_free_tier\":true,\"expires_at\":null,\"creator_user_id\":\"user_3I9XnXyOqNqQnopA7LWS5oKOuCr\",\"rate_limit\":{\"requests\":-1,\"interval\":\"10s\",\"note\":\"This field is deprecated and safe to ignore.\"}}}"
+ }
+}

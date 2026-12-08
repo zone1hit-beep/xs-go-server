@@ -1,0 +1,115 @@
+# ============================================================
+#  DEPLOY STAGING (Fly.io) — THỦ CÔNG
+# ============================================================
+#
+# Chạy bằng tay (Actions → Run workflow). KHÔNG tự chạy khi push.
+#
+# ⚠️ ĐIỀU KIỆN TRƯỚC KHI DÙNG ĐƯỢC: hiện tại Fly.io mới chỉ có MỘT app
+# `xs-go-server` (chính là PRODUCTION). Chủ sở hữu phải tạo app staging trước:
+#
+#     flyctl apps create xs-go-server-staging
+#     flyctl volumes create data --app xs-go-server-staging --size 1 --region sjc
+#     # nạp secret cho staging (dùng khoá Apple/Google RIÊNG, không dùng chung
+#     # với production), và đặt APPLE_ENVIRONMENT=AUTO
+#     flyctl secrets set --app xs-go-server-staging APPLE_ENVIRONMENT=AUTO ...
+#
+# Chưa tạo app staging thì workflow này sẽ dừng với thông báo rõ ràng thay vì
+# lỡ tay deploy vào production.
+
+name: Deploy staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Gõ đúng "deploy-staging" để xác nhận'
+        required: true
+        default: ''
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+env:
+  FLY_STAGING_APP: xs-go-server-staging
+
+jobs:
+  guard:
+    name: Xác nhận
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kiểm tra chuỗi xác nhận
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "deploy-staging" ]; then
+            echo "Sai chuỗi xác nhận — huỷ."
+            exit 1
+          fi
+
+  test:
+    name: Chạy lại toàn bộ test trước khi deploy
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.12.2'
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: apple_verifier
+      - run: node --test
+        working-directory: apple_verifier
+
+  deploy:
+    name: Deploy lên Fly staging
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # GitHub Environment "staging" — chủ sở hữu có thể bật required reviewers
+    # trong Settings → Environments để thêm một lớp duyệt nữa.
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Kiểm tra app staging đã tồn tại chưa
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          if [ -z "${FLY_API_TOKEN:-}" ]; then
+            echo "::error::Chưa có secret FLY_API_TOKEN_STAGING."
+            exit 1
+          fi
+          if ! flyctl status --app "$FLY_STAGING_APP" >/dev/null 2>&1; then
+            echo "::error::Chưa tạo app $FLY_STAGING_APP trên Fly.io."
+            echo "Xem hướng dẫn ở đầu file workflow này."
+            exit 1
+          fi
+
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+        run: flyctl deploy --remote-only --app "$FLY_STAGING_APP"
+
+      - name: Kiểm tra sau deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
+        run: |
+          set -euo pipefail
+          url="https://$FLY_STAGING_APP.fly.dev"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 20 "$url/config" >/dev/null; then
+              echo "✅ $url/config trả 200"
+              exit 0
+            fi
+            echo "chờ staging thức dậy ($i/6)…"; sleep 10
+          done
+          echo "::error::staging không trả lời sau khi deploy"
+          exit 1

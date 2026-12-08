@@ -1,0 +1,37 @@
+{
+ "luc": 1788098679,
+ "ket_qua": [
+  {
+   "p": "cohere",
+   "m": "command-a-translate-08-2025",
+   "ly_do": "model DỊCH chuyên dụng của Cohere — v1 không hề thử",
+   "nhom": "dich_chuyen_dung",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[     {         \"id\": \"t1\",         \"t\": {             \"vi\": \"Xin chào mọi người.\",             \"id\": \"Halo semuanya.\"         }     } ]",
+   "ms": 1248,
+   "han_muc": {
+    "x-endpoint-monthly-call-limit": "1000",
+    "x-trial-endpoint-call-limit": "20",
+    "x-trial-endpoint-call-remaining": "19"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "cohere",
+   "m": "c4ai-aya-expanse-32b",
+   "ly_do": "Aya là dòng ĐA NGỮ của Cohere, làm ra để phủ tiếng ít tài nguyên — my và ne đúng là chỗ đó",
+   "nhom": "da_ngu",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "```json [   {     \"id\": \"t1\",     \"t\": {       \"vi\": \"Vâng, mọi người, xin chào.\",       \"id\": \"Ya, semuanya, halo.\"     }   } ] ```",
+   "ms": 1759,
+   "han_muc": {
+    "x-endpoint-monthly-call-limit": "1000",
+    "x-trial-endpoint-call-limit": "20",
+    "x-trial-endpoint-call-remaining": "18"
+   },
+   "tran_token_da_ha": null
+  }
+ ]
+}

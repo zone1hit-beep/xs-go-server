@@ -200,6 +200,131 @@ void main() {
       expect(out[1]['text'], isNot(contains('ございます')));
     });
 
+    // 🐞 QA pilot 5 video (23/08/2026): 16/913 câu chồng lấn ĐÚNG 1200ms, tất cả
+    // cùng một dạng — caption gộp `「それだ！」と思って…` vào MỘT từ, bản cũ cắt
+    // ngay sau `！` nên mảnh `」と思って…` tách ra thành câu riêng và thừa hưởng
+    // mốc cũ. Dấu ĐÓNG ngoặc ngay sau dấu kết câu = câu CHƯA hết.
+    test('KHÔNG cắt sau ！ khi ký tự kế tiếp là dấu đóng ngoặc 」', () {
+      final data = {
+        'events': [
+          {
+            'tStartMs': 0,
+            'segs': [
+              {'utf8': '店員さんが「こちらへどうぞ！」と案内してくれました。', 'tOffsetMs': 0},
+            ],
+          },
+          {
+            'tStartMs': 6000,
+            'segs': [
+              {'utf8': 'とても便利でした。', 'tOffsetMs': 0},
+            ],
+          },
+        ],
+      };
+      final out = parseJson3Captions(data);
+      expect(out.length, 2,
+          reason: 'câu trong ngoặc kép không được cắt làm đôi ở `！」`');
+      expect(out.first['text'], '店員さんが「こちらへどうぞ！」と案内してくれました。');
+      expect(out[1]['text'], 'とても便利でした。');
+      // Không câu nào được bắt đầu bằng dấu đóng ngoặc (mảnh rác).
+      expect(out.any((s) => (s['text'] as String).startsWith('」')), isFalse);
+    });
+
+    test('CÁC câu liên tiếp không chồng lấn thời gian', () {
+      // Chồng lấn = phụ đề trước vẫn sáng đè khi câu sau đã bắt đầu → karaoke lệch.
+      final data = {
+        'events': [
+          {
+            'tStartMs': 0,
+            'segs': [
+              {'utf8': '店員さんが「こちらへどうぞ！」と案内してくれました。', 'tOffsetMs': 0},
+            ],
+          },
+          {
+            'tStartMs': 4000,
+            'segs': [
+              {'utf8': 'それから席に座りました。', 'tOffsetMs': 0},
+            ],
+          },
+        ],
+      };
+      final out = parseJson3Captions(data);
+      for (var i = 0; i + 1 < out.length; i++) {
+        expect((out[i]['endMs'] as int) <= (out[i + 1]['startMs'] as int), isTrue,
+            reason: 'câu $i kết thúc ${out[i]['endMs']} > câu ${i + 1} bắt đầu '
+                '${out[i + 1]['startMs']}');
+      }
+    });
+
+    // Nguyên nhân THỨ HAI của cùng triệu chứng chồng lấn 1200ms (QA 23/08/2026,
+    // dữ liệu thật #225/#226): caption đặt `dDurationMs` ở EVENT, không ở seg.
+    // Bản cũ chỉ đọc `seg['dDurationMs']` → totalDur = 0 → MỌI mảnh tách ra
+    // nhận CÙNG một mốc → câu sau bắt đầu đúng lúc câu trước bắt đầu → bước 3
+    // rơi vào nhánh phòng lỗi `start + 1200`.
+    test('mảnh tách ra phải có mốc RIÊNG, lấy độ dài từ event khi seg thiếu', () {
+      final data = {
+        'events': [
+          {
+            'tStartMs': 240140,
+            'dDurationMs': 5360,
+            'segs': [
+              {'utf8': 'プラグ変換…？何て言うのかな？あれわかる？'}
+            ],
+          },
+          {
+            'tStartMs': 250000,
+            'dDurationMs': 2000,
+            'segs': [
+              {'utf8': 'それは便利ですね。'}
+            ],
+          },
+        ],
+      };
+      final out = parseJson3Captions(data);
+      expect(out.length, greaterThanOrEqualTo(3));
+      for (var i = 0; i + 1 < out.length; i++) {
+        expect((out[i]['startMs'] as int) < (out[i + 1]['startMs'] as int), isTrue,
+            reason: 'mảnh $i và ${i + 1} dùng chung mốc ${out[i]['startMs']}');
+        expect((out[i]['endMs'] as int) <= (out[i + 1]['startMs'] as int), isTrue,
+            reason: 'câu $i chồng lấn câu ${i + 1}');
+      }
+      // Mốc phải nằm TRONG khoảng event, không tràn sang event kế.
+      expect((out[2]['startMs'] as int) < 240140 + 5360, isTrue);
+    });
+
+    test('KHÔNG cắt giữa cặp dấu `!?` — đó là MỘT đơn vị', () {
+      final data = {
+        'events': [
+          {
+            'tStartMs': 0,
+            'dDurationMs': 4000,
+            'segs': [
+              {'utf8': '「え!?どういうこと!?」みたいな。'}
+            ],
+          },
+        ],
+      };
+      final out = parseJson3Captions(data);
+      expect(out.length, 1);
+      expect(out.first['text'], '「え!?どういうこと!?」みたいな。');
+    });
+
+    test('vẫn cắt bình thường khi sau dấu kết câu là chữ (không phải ngoặc)', () {
+      final data = {
+        'events': [
+          {
+            'tStartMs': 0,
+            'segs': [
+              {'utf8': 'そうですか！わかりました。', 'tOffsetMs': 0},
+            ],
+          },
+        ],
+      };
+      final out = parseJson3Captions(data);
+      expect(out.length, greaterThanOrEqualTo(2),
+          reason: 'không được vì bản vá mà thôi cắt câu ở chỗ đáng cắt');
+    });
+
     test('không có dấu câu ở giữa thì giữ nguyên từ', () {
       final data = {
         'events': [

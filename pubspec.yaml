@@ -11,6 +11,11 @@ dependencies:
   shelf_router: ^1.1.4
   sqlite3: ^2.4.0
   crypto: ^3.0.3
+  # Khai báo TƯỜNG MINH dù đã có sẵn gián tiếp qua dart_jsonwebtoken:
+  # dựa vào phụ thuộc gián tiếp nghĩa là một ngày nào đó gói cha bỏ nó thì
+  # mã hoá TOTP secret gãy mà không ai thấy trước.
+  pointycastle: ^3.9.1
+  meta: ^1.15.0
   http: ^1.2.0
   dart_jsonwebtoken: ^2.14.0
 

@@ -1,12 +1,13 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
 
 import 'package:xs_go_server/ai.dart';
+import 'package:xs_go_server/apple_verifier_http.dart';
 import 'package:xs_go_server/asr.dart';
 import 'package:xs_go_server/api.dart';
-import 'package:xs_go_server/apple_verifier_http.dart';
 import 'package:xs_go_server/db.dart';
 import 'package:xs_go_server/security.dart';
 
@@ -88,6 +89,29 @@ Middleware _gzip() => (Handler inner) => (Request req) async {
     };
 
 /// Bắt lỗi để không lộ stack trace và trả JSON gọn: JSON hỏng → 400, còn lại 500.
+/// Gắn LÝ DO vào mọi phản hồi 401.
+///
+/// Các route trả 401 rải rác khắp nơi bằng `bad('Cần đăng nhập', code: 401)`,
+/// nên thay vì sửa hàng trăm chỗ, làm một lần ở đây: nếu phản hồi là 401 và
+/// đây là lượt gọi CÓ token, bổ sung `reason` để app nói đúng chuyện gì xảy
+/// ra — "có người đăng nhập ở thiết bị khác" khác hẳn "hết hạn".
+///
+/// Chỉ THÊM một trường; thân JSON cũ giữ nguyên nên app cũ không vỡ.
+Middleware _lyDoPhien(Db db) => (Handler inner) => (Request req) async {
+      final res = await inner(req);
+      if (res.statusCode != 401) return res;
+      final than = await res.readAsString();
+      Map<String, dynamic> m;
+      try {
+        final d = jsonDecode(than);
+        m = d is Map<String, dynamic> ? d : {'error': than};
+      } catch (_) {
+        m = {'error': than};
+      }
+      if (m['reason'] == null) m['reason'] = maLyDoPhien(db, req);
+      return res.change(body: jsonEncode(m));
+    };
+
 Middleware _jsonErrors() => (Handler inner) => (Request req) async {
       const h = {'content-type': 'application/json; charset=utf-8'};
       try {
@@ -143,9 +167,66 @@ Future<void> main(List<String> args) async {
       .addMiddleware(_cors())
       .addMiddleware(_gzip()) // nén NGOÀI cùng (sau cache) — cache giữ bản thô
       .addMiddleware(_jsonErrors())
+      .addMiddleware(_lyDoPhien(db))
       .addMiddleware(logRequests())
       .addMiddleware(_publicCache())
       .addHandler(buildRouter(db, ai, asr, appleVerifier: appleVerifier).call);
+
+  // BỘ XẾP LỊCH TỰ ĐỘNG (§3, §12 zero-touch).
+  //
+  // Sếp chỉ thêm video; không phải bấm "Dịch" cho từng cái. Cứ vài phút, máy
+  // chủ tự xếp hàng những video CÓ PHỤ ĐỀ THẬT và còn thiếu tiếng đang bật,
+  // gần-xong-trước.
+  //
+  // Buộc phải sau cờ FREE_FIRST: cờ tắt nghĩa là đường dịch miễn phí chưa mở,
+  // và dựng việc cho một hàng đợi không ai xử lý chỉ tạo rác.
+  //
+  // Trần mỗi vòng cố ý nhỏ: hàng đợi dài không giúp gì (worker lấy từng việc),
+  // mà lại làm bảng job khó đọc.
+  if ((env['TRANSLATION_FREE_WORKER_ENABLED'] ?? '').trim() == '1') {
+    Timer.periodic(const Duration(minutes: 5), (_) {
+      try {
+        db.releaseStaleVideoJobs();
+        final n = db.tuXepHangDich(gioiHan: 20);
+        if (n > 0) {
+          stdout.writeln('AUTO_ENQUEUE {"them":$n,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
+      } catch (e) {
+        // Bộ xếp lịch hỏng KHÔNG được kéo sập máy chủ: học viên vẫn phải xem
+        // được bài. Ghi log rồi thử lại vòng sau.
+        stderr.writeln('[AUTO_ENQUEUE] lỗi: $e');
+      }
+    });
+    // TỰ XUẤT BẢN (§13) — chỉ khi cổng cứng ĐẠT.
+    //
+    // Đây là chỗ máy tự đưa bài ra trước mặt học viên, nên nó KHÔNG có chế độ
+    // "cứ publish đi": mọi lý do trượt đều chặn, kể cả "không đo được".
+    Timer.periodic(const Duration(minutes: 7), (_) {
+      try {
+        // Nối lại dòng cách ly MỒ CÔI. Chỉ đổi CON TRỎ về câu mang đúng bản
+        // dịch ấy — không xoá dòng nào, không chạm vào chữ của học viên, và
+        // bỏ qua mọi trường hợp mơ hồ. Mồ côi sinh ra mỗi khi một video bị
+        // thay câu (xoá rồi chèn lại, cấp id mới), nên dọn một lần là không
+        // đủ: nó phải chạy đều như quét nhà.
+        final noi = db.noiLaiCachLyMoCoi();
+        if (noi > 0) {
+          stdout.writeln('QUARANTINE_RELINK {"noi":$noi,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
+        final n = db.tuXuatBan(gioiHan: 5);
+        if (n > 0) {
+          stdout.writeln('AUTO_PUBLISH {"so":$n,'
+              '"luc":"${DateTime.now().toUtc().toIso8601String()}"}');
+        }
+      } catch (e) {
+        stderr.writeln('[AUTO_PUBLISH] lỗi: $e');
+      }
+    });
+
+    stdout.writeln('Bộ xếp lịch dịch tự động: BẬT (5 phút/vòng, tối đa 20 việc)');
+    stdout.writeln('Zero-touch: tự xuất bản (7 phút/vòng, cổng cứng)');
+  }
 
   final port = int.parse(env['PORT'] ?? '8091');
   final server = await io.serve(handler, '0.0.0.0', port);

@@ -1,0 +1,79 @@
+{
+ "luc": 1788098754,
+ "ket_qua": [
+  {
+   "p": "openrouter",
+   "m": "z-ai/glm-5.2:free",
+   "ly_do": "GLM đa ngữ, sếp nêu đích danh; v1 dừng ở COOLDOWN chưa đo được",
+   "nhom": "thu_lai_429",
+   "loai": "INFRA_QUOTA",
+   "http": 429,
+   "chi_tiet": "HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"z-ai/glm-5.2:free is temporarily rate-limited upstream. Please retry shortly, or add your own key to accumulate your rate limits: https://openro",
+   "ms": 624,
+   "han_muc": {
+    "retry-after": "5"
+   },
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "openrouter",
+   "m": "google/gemma-4-31b-it:free",
+   "ly_do": "v1 COOLDOWN chưa đo được; đối chứng với bản trên Gemini",
+   "nhom": "thu_lai_429",
+   "loai": "INFRA_QUOTA",
+   "http": 429,
+   "chi_tiet": "HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own key to accumulate your rate limits: https",
+   "ms": 274,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "openrouter",
+   "m": "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "ly_do": "v1 COOLDOWN; model lớn nhất trong bể free",
+   "nhom": "thu_lai_429",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Vâng, chào mọi người.\",\"id\":\"Ya, halo semuanya.\"}}]",
+   "ms": 39538,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "openrouter",
+   "m": "minimax/minimax-m2.7:free",
+   "ly_do": "MiniMax bản trước m3; v1 mới TESTING, chưa có số",
+   "nhom": "chua_do",
+   "loai": "OK",
+   "http": 200,
+   "chi_tiet": "[{\"id\":\"t1\",\"t\":{\"vi\":\"Xin chào mọi người.\",\"id\":\"Halo semuanya.\"}}]",
+   "ms": 11194,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "openrouter",
+   "m": "thinkingmachines/inkling:free",
+   "ly_do": "ngữ cảnh 1M, v1 chưa đo",
+   "nhom": "chua_do",
+   "loai": "POLICY_BLOCKED",
+   "http": 403,
+   "chi_tiet": "HTTP 403: {\"error\":{\"message\":\"thinkingmachines/inkling:free is only available on agentic harnesses. Try plugging it into a coding agent or productivity app listed on https://openrouter.ai/apps\",\"code\":403}}",
+   "ms": 182,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  },
+  {
+   "p": "openrouter",
+   "m": "nvidia/nemotron-3.5-lightning:free",
+   "ly_do": "Nemotron bản nhanh, v1 chưa đo",
+   "nhom": "chua_do",
+   "loai": "ECHO_TEMPLATE",
+   "http": 200,
+   "chi_tiet": "trả lại nguyên khuôn mẫu trong prompt, không dịch: Here's a thinking process:  1.  **Analyze the Input:**    - Input line: `t1\tはい皆さん、こんにちは。`    - Structure: `id\\tt Japanese text`    - Japanese text: `は",
+   "ms": 7404,
+   "han_muc": {},
+   "tran_token_da_ha": null
+  }
+ ]
+}

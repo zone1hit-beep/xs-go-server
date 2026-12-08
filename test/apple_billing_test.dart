@@ -140,10 +140,8 @@ void main() {
       expect(db.userEntitlements(uid), isEmpty);
     });
 
-    test('bundle environment product và appAccountToken đều fail closed',
-        () async {
+    test('bundle environment và product đều fail closed', () async {
       final cases = [
-        tx(accountToken: '00000000-0000-4000-8000-000000000099'),
         tx(accountToken: accountToken, productId: 'com.attacker.fake'),
         tx(accountToken: accountToken).copyWith(bundleId: 'com.attacker.app'),
         tx(accountToken: accountToken).copyWith(environment: 'Unknown'),
@@ -157,6 +155,30 @@ void main() {
       expect(db.userEntitlements(uid), isEmpty);
     });
 
+    test('Tokutei mới có appAccountToken -> PASS', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.tokutei.kaigo', accountToken: accountToken);
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('tokutei_kaigo'));
+    });
+
+    test('BJT cũ thiếu appAccountToken -> PASS nếu ownership hợp lệ', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.bjt.lifetime', accountToken: '');
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('bjt_lifetime'));
+    });
+
+    test('All Access cũ thiếu appAccountToken -> PASS nếu ownership hợp lệ', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.allaccess.lifetime', accountToken: '');
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('all_access_lifetime'));
+    });
+
     test('product type không được mâu thuẫn allowlist', () async {
       final evidence =
           tx(accountToken: accountToken).copyWith(kind: 'non_consumable');
@@ -166,6 +188,61 @@ void main() {
       expect(service.verifyPurchase(uid, 'signed'),
           throwsA(isA<AppleEvidenceRejected>()));
       expect(db.userEntitlements(uid), isEmpty);
+    });
+
+    test('Monthly active -> Premium PASS', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.monthly', status: 'active');
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('video_monthly'));
+    });
+
+    test('Yearly active -> Premium PASS', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.yearly', status: 'active');
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('video_yearly'));
+    });
+
+    test('Monthly expired -> Premium FAIL', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.monthly', status: 'expired', expiresAt: 100);
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'expired');
+      expect(result.owned, isNot(contains('video_monthly')));
+    });
+
+    test('Yearly revoked/refunded -> Premium FAIL', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.yearly', status: 'revoked', expiresAt: 999999999);
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'revoked');
+      expect(result.owned, isNot(contains('video_yearly')));
+    });
+
+    test('Monthly/Yearly restore đúng account -> PASS', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.monthly', accountToken: accountToken);
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      await service.verifyPurchase(uid, 'signed');
+      
+      // Restore
+      final result = await service.verifyPurchase(uid, 'signed');
+      expect(result.status, 'active');
+      expect(result.owned, contains('video_monthly'));
+    });
+
+    test('cùng originalTransactionId dùng ở account khác -> FAIL', () async {
+      final evidence = tx(productId: 'com.xsgo.xsGo.video.monthly', accountToken: accountToken);
+      final service = AppleBillingService(db, FakeAppleVerifier(transaction: evidence));
+      await service.verifyPurchase(uid, 'signed');
+
+      final uidB = db.createUser('b@xsgo.app', 'x', 'vi', 'N5');
+      final evidenceB = tx(productId: 'com.xsgo.xsGo.video.monthly', accountToken: ''); // Mismatch allowed, but originalTransactionId matches A
+      final serviceB = AppleBillingService(db, FakeAppleVerifier(transaction: evidenceB));
+      
+      expect(serviceB.verifyPurchase(uidB, 'signed'), throwsA(isA<AppleOwnershipConflict>()));
     });
 
     test('transaction đã bind account A bị account B từ chối', () async {

@@ -86,7 +86,7 @@ export function normalizeTransaction(transaction, config, {
       transaction.originalTransactionId,
       'originalTransactionId',
     ),
-    appAccountToken: requiredString(transaction.appAccountToken, 'appAccountToken'),
+    appAccountToken: typeof transaction.appAccountToken === 'string' ? transaction.appAccountToken.trim() : '',
     kind: kindOf(type),
     status: status ?? baseStatus(transaction, now),
     signedDate: requiredTimestamp(transaction.signedDate, 'signedDate'),

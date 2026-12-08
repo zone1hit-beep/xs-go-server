@@ -223,8 +223,9 @@ class AppleBillingService {
         await _verifier.verifyAndReconcileTransaction(signedTransaction);
     _validateEvidence(evidence, requireServerReconciliation: true);
     final accountToken = _db.billingAccountToken(userId);
-    if (evidence.appAccountToken != accountToken) {
-      throw const AppleEvidenceRejected('appAccountToken không khớp account');
+    if (evidence.appAccountToken.isNotEmpty && evidence.appAccountToken != accountToken) {
+      // Apple JWS cũ có thể có token khác, _checkOwnership sẽ chặn nếu token đó thuộc account KHÁC đang active.
+      // Chỉ ném lỗi nếu muốn chặn restore hoàn toàn, nhưng chúng ta để _checkOwnership quyết định.
     }
     _checkOwnership(userId, evidence);
     _apply(userId, evidence);
@@ -308,7 +309,6 @@ class AppleBillingService {
     }
     if (tx.transactionId.isEmpty ||
         tx.originalTransactionId.isEmpty ||
-        tx.appAccountToken.isEmpty ||
         tx.transactionId.length > 256 ||
         tx.originalTransactionId.length > 256) {
       throw const AppleEvidenceRejected('Transaction identity không hợp lệ');

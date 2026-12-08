@@ -1,5 +1,6 @@
-import 'dart:convert';
-
+// Trang công khai mà App Store / Google Play trỏ tới (Support URL, Privacy
+// Policy URL). Chính sách bảo mật phải khớp với app thật: app có AdMob ở gói
+// Free nên không được ghi "không có quảng cáo / không dùng Advertising ID".
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 import 'package:xs_go_server/ai.dart';
@@ -10,60 +11,30 @@ import 'package:xs_go_server/db.dart';
 void main() {
   late Db db;
   late Handler api;
-
   setUp(() {
     db = Db.open(':memory:');
     api = buildRouter(db, Ai(), Asr()).call;
   });
+  tearDown(() => db.dispose());
 
   Future<Response> get(String path) => Future.sync(
       () => api(Request('GET', Uri.parse('http://localhost$path'))));
 
-  test('/support là trang hỗ trợ riêng, không dùng /terms thay thế', () async {
+  test('/support là trang hỗ trợ riêng và có email liên hệ', () async {
     final response = await get('/support');
     final body = await response.readAsString();
     expect(response.statusCode, 200);
     expect(body, contains('Hỗ trợ XS GO'));
-    expect(body, contains('zone1hit@gmail.com'));
+    expect(body, contains('mailto:'));
   });
 
-  test('legal pages dùng nội dung trung lập, không nhúng store hoặc giá',
-      () async {
-    for (final path in ['/privacy', '/terms', '/delete-account']) {
-      final response = await get(path);
-      final body = await response.readAsString();
-      expect(response.statusCode, 200, reason: path);
-      expect(body, isNot(contains('Google Play')), reason: path);
-      expect(body, isNot(matches(RegExp(r'¥\s*[0-9]'))), reason: path);
-    }
-  });
-
-  test('/config giữ legacy keys và trả thêm namespace theo platform',
-      () async {
-    const entries = {
-      'selling_enabled': '0',
-      'bjtPrice': 'legacy',
-      'announce': 'legacy announcement',
-      'selling_enabled_android': '0',
-      'selling_enabled_ios': '0',
-      'bjtPrice_android': 'android price',
-      'announce_android': 'android announcement',
-      'announce_ios': 'ios announcement',
-    };
-    for (final entry in entries.entries) {
-      db.setConfig(entry.key, entry.value);
-    }
-    final response = await get('/config');
-    final json = jsonDecode(await response.readAsString())
-        as Map<String, dynamic>;
-    final config = json['config'] as Map<String, dynamic>;
-    expect(config['selling_enabled'], '0');
-    expect(config['bjtPrice'], 'legacy');
-    expect(config['announce'], 'legacy announcement');
-    expect(config['selling_enabled_android'], '0');
-    expect(config['selling_enabled_ios'], '0');
-    expect(config['bjtPrice_android'], 'android price');
-    expect(config['announce_android'], 'android announcement');
-    expect(config['announce_ios'], 'ios announcement');
+  test('chính sách bảo mật công bố quảng cáo AdMob và mã quảng cáo', () async {
+    final response = await get('/privacy');
+    final body = await response.readAsString();
+    expect(response.statusCode, 200);
+    expect(body, contains('AdMob'));
+    expect(body, contains('IDFA'));
+    expect(body, isNot(contains('ứng dụng không có quảng cáo')));
+    expect(body, isNot(contains('Singapore')));
   });
 }

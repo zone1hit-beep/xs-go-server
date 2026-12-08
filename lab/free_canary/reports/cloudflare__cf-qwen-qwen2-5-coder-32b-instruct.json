@@ -1,0 +1,39 @@
+{
+ "provider": "cloudflare",
+ "model": "@cf/qwen/qwen2.5-coder-32b-instruct",
+ "locales": [
+  "vi",
+  "my",
+  "ne",
+  "id"
+ ],
+ "luc": 1788092287,
+ "bac_lo": [
+  {
+   "cau": 1,
+   "tieng": 4,
+   "o_yeu_cau": 4,
+   "dat": 3,
+   "truot": 1,
+   "thieu_cau": 0,
+   "van_de": null,
+   "loi": null,
+   "latency_ms": 4624,
+   "ty_le": 0.75,
+   "don_vi_dat": 3,
+   "ghi_chu": "dừng: chất lượng tụt dưới 90%"
+  }
+ ],
+ "trang_thai": "REJECTED",
+ "chan_do": "CHAT_LUONG",
+ "locale_dat": [],
+ "goi": 2,
+ "ly_do": "không có bậc lô nào qua được — xem bac_lo · ",
+ "co_mau": 20,
+ "han_muc": {},
+ "thong_luong": {
+  "don_vi_ngay": null,
+  "video_ngay": null,
+  "ghi_chu": "nhà không trả header hạn mức — không đo được"
+ }
+}

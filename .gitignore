@@ -1,10 +1,11 @@
 .dart_tool/
 build/
-node_modules/
 *.db
 *.db-shm
 *.db-wal
 .env
-*.p8
-*private*key*
 .DS_Store
+node_modules/
+set_pwd.dart
+update_db.dart
+scripts/translation/__pycache__/
