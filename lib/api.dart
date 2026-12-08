@@ -1526,21 +1526,50 @@ Router buildRouter(Db db, Ai ai, Asr asr,
         headers: {'content-type': 'text/html; charset=utf-8'},
       );
 
+  r.get('/support', (Request req) => htmlPage('Hỗ trợ', '''
+    <h1>Hỗ trợ XS GO</h1><p>Cập nhật: 08/12/2026</p>
+    <p>Nếu bạn cần trợ giúp về tài khoản, nội dung học, đồng bộ tiến độ hoặc
+    giao dịch trong ứng dụng, hãy gửi email tới
+    <a href="mailto:$supportEmail">$supportEmail</a>.</p>
+    <h2>Thông tin nên gửi kèm</h2>
+    <ul>
+      <li>Email tài khoản XS GO (nếu có)</li>
+      <li>Thiết bị, phiên bản hệ điều hành và mô tả vấn đề</li>
+      <li>Ảnh chụp màn hình không chứa mật khẩu hoặc thông tin nhạy cảm</li>
+    </ul>
+    <h2>Câu hỏi thường gặp</h2>
+    <p><strong>Đổi thiết bị:</strong> đăng nhập cùng tài khoản để khôi phục dữ
+    liệu đã đồng bộ. Nếu giao dịch hợp lệ chưa xuất hiện, dùng chức năng khôi
+    phục mua hàng trong ứng dụng hoặc liên hệ hỗ trợ.</p>
+    <p><strong>Xoá tài khoản:</strong> xem hướng dẫn tại
+    <a href="/delete-account">Xoá tài khoản &amp; dữ liệu</a>.</p>
+    <p><a href="/privacy">Chính sách bảo mật</a> ·
+    <a href="/terms">Điều khoản sử dụng</a></p>'''));
+
   r.get('/privacy', (Request req) => htmlPage('Chính sách bảo mật', '''
-    <h1>Chính sách bảo mật</h1><p>Cập nhật: 11/08/2026</p>
+    <h1>Chính sách bảo mật</h1><p>Cập nhật: 08/12/2026</p>
     <p><strong>Nhà phát triển:</strong> XS GO. <strong>Liên hệ:</strong>
     <a href="mailto:$supportEmail">$supportEmail</a></p>
     <h2>1. Thông tin thu thập</h2><p>Email (khi đăng ký), ngôn ngữ mẹ đẻ, trình độ,
     tiến độ học (streak, số từ, bài đã học), kho từ vựng bạn lưu,
     <strong>lịch sử xem video</strong> (để tiếp tục xem và đo hạn mức gói Free),
     <strong>video YouTube bạn tự thêm</strong>, <strong>nội dung bạn nhập khi luyện
-    nói với AI</strong>, và <strong>lịch sử mua hàng</strong> (do Google Play xử lý).
+    nói với AI</strong>, và <strong>lịch sử mua hàng</strong> (do Google Play / App Store xử lý).
     Đăng nhập bằng Google/Apple: nhận email và mã định danh do nhà cung cấp cấp.</p>
-    <p>Chúng tôi <strong>KHÔNG</strong> thu thập vị trí, danh bạ, ảnh, và
-    <strong>KHÔNG</strong> dùng Advertising ID — ứng dụng không có quảng cáo.</p>
+    <p>Chúng tôi <strong>KHÔNG</strong> thu thập vị trí chính xác, danh bạ hay ảnh.</p>
+    <h2>Quảng cáo</h2><p>Gói Free có hiển thị quảng cáo do <strong>Google AdMob</strong>
+    cung cấp; gói Premium/All Access không có quảng cáo. AdMob có thể dùng mã
+    định danh quảng cáo của thiết bị (Advertising ID trên Android, IDFA trên iOS),
+    địa chỉ IP và thông tin tương tác với quảng cáo để hiển thị, đo lường và
+    chống gian lận quảng cáo. Trên iOS, ứng dụng chỉ dùng IDFA khi bạn cho phép
+    ở hộp thoại "Cho phép theo dõi"; bạn có thể đổi trong Cài đặt → Quyền riêng tư.
+    Trên Android, bạn có thể xoá hoặc đặt lại Advertising ID trong Cài đặt → Google
+    → Quảng cáo. Xem <a href="https://policies.google.com/technologies/ads">cách
+    Google sử dụng dữ liệu cho quảng cáo</a>.</p>
     <h2>2. Mục đích</h2><p>Đồng bộ tiến độ giữa các thiết bị, cá nhân hoá nội dung,
     dịch nội dung sang ngôn ngữ của bạn, áp dụng hạn mức gói, cải thiện khóa học.
-    Chúng tôi KHÔNG bán dữ liệu và KHÔNG dùng dữ liệu để quảng cáo.</p>
+    Chúng tôi KHÔNG bán dữ liệu học tập của bạn. Dữ liệu học tập (tiến độ, từ
+    vựng, video đã xem) không được chia sẻ cho mạng quảng cáo.</p>
     <h2>3. Nội dung bạn tạo</h2><p>Video YouTube bạn tự thêm có thể hiển thị ở mục
     Khám phá cộng đồng cho học viên dùng cùng ngôn ngữ (hiển thị theo tiêu đề gốc
     YouTube); video vi phạm hoặc bị báo cáo sẽ bị ẩn/gỡ.
@@ -1551,12 +1580,13 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       <li><strong>Anthropic</strong> (dịch, giải thích, luyện nói bằng AI)</li>
       <li><strong>Groq</strong> (nhận dạng giọng nói để tạo phụ đề)</li>
       <li><strong>Google / YouTube</strong> (phát video nhúng, đăng nhập Google)</li>
-      <li><strong>Apple</strong> (đăng nhập Apple, nếu bạn chọn)</li>
-      <li><strong>Google Play</strong> (thanh toán trong ứng dụng — chúng tôi không
-          nhận và không lưu thông tin thẻ của bạn)</li>
+      <li><strong>Apple</strong> (đăng nhập Apple, nếu bạn chọn; thanh toán App Store)</li>
+      <li><strong>Google AdMob</strong> (quảng cáo ở gói Free, xem mục Quảng cáo)</li>
+      <li><strong>Google Play / App Store</strong> (thanh toán trong ứng dụng —
+          chúng tôi không nhận và không lưu thông tin thẻ của bạn)</li>
     </ul>
     <h2>5. Lưu trữ &amp; bảo mật</h2><p>Dữ liệu lưu trên máy chủ XS GO (Fly.io,
-    khu vực Singapore); mật khẩu được băm; toàn bộ kết nối dùng HTTPS.
+    khu vực Hoa Kỳ); mật khẩu được băm; toàn bộ kết nối dùng HTTPS.
     Áp dụng biện pháp bảo vệ hợp lý nhưng không hệ thống nào an toàn tuyệt đối.</p>
     <h2>6. Quyền của bạn — xoá dữ liệu</h2><p>Bạn có thể XOÁ tài khoản và toàn bộ dữ liệu
     ngay trong app (Hồ sơ → Xoá tài khoản), hoặc gửi yêu cầu theo hướng dẫn ở trang
@@ -2119,11 +2149,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     final b = await readJson(req);
     final raw = ((b['youtube'] as String?) ?? '').trim();
-    final m = RegExp(
-            r'(?:youtu\.be/|watch\?v=|/embed/|/shorts/|^)([A-Za-z0-9_-]{11})(?:[?&#]|$)')
-        .firstMatch(raw);
-    if (m == null) return bad('Link/ID YouTube không hợp lệ');
-    final ytId = m.group(1)!;
+    final ytIdOrNull = youtubeIdFromUserInput(raw);
+    if (ytIdOrNull == null) return bad('Link/ID YouTube không hợp lệ');
+    final ytId = ytIdOrNull;
     final title = ((b['title'] as String?) ?? '').trim();
     if (title.isEmpty) return bad('Thiếu tiêu đề');
     final level = ((b['level'] as String?) ?? 'N5').trim();
@@ -5171,4 +5199,36 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
 
   return r;
+}
+/// Lấy ID YouTube (11 ký tự) từ thứ người dùng dán vào ô "nhập video".
+///
+/// Chỉ nhận: ID trơn, hoặc link http(s) mà HOST là YouTube thật
+/// (youtube.com và subdomain, youtu.be, youtube-nocookie.com). Link của host
+/// khác có `watch?v=...` (vd. `https://evil.example.com/watch?v=...`) bị từ
+/// chối. Server vốn chỉ gọi youtube.com với ID, nhưng nhận link lạ là để lọt
+/// link lừa đảo vào thư viện và làm đỏ test bảo mật SSRF.
+String? youtubeIdFromUserInput(String raw) {
+  final input = raw.trim();
+  final idRe = RegExp(r'^[A-Za-z0-9_-]{11}$');
+  if (idRe.hasMatch(input)) return input;
+  final uri = Uri.tryParse(input.contains('://') ? input : 'https://$input');
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    return null;
+  }
+  final host = uri.host.toLowerCase();
+  bool under(String domain) => host == domain || host.endsWith('.$domain');
+  String? candidate;
+  if (under('youtu.be')) {
+    candidate = uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+  } else if (under('youtube.com') || under('youtube-nocookie.com')) {
+    final segs = uri.pathSegments;
+    if (segs.length == 1 && segs.first == 'watch') {
+      candidate = uri.queryParameters['v'];
+    } else if (segs.length >= 2 &&
+        const {'embed', 'shorts', 'live', 'v'}.contains(segs.first)) {
+      candidate = segs[1];
+    }
+  }
+  if (candidate == null || !idRe.hasMatch(candidate)) return null;
+  return candidate;
 }

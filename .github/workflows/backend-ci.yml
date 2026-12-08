@@ -74,7 +74,8 @@ jobs:
       - name: Kiểm tra vân tay chứng chỉ gốc Apple
         run: |
           if [ -f certs/fingerprints.sha256 ]; then
-            shasum -a 256 -c certs/fingerprints.sha256
+            # Tên file trong fingerprints.sha256 là tương đối với certs/.
+            (cd certs && shasum -a 256 -c fingerprints.sha256)
           else
             echo "Thiếu certs/fingerprints.sha256"; exit 1
           fi
