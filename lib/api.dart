@@ -2119,11 +2119,9 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     }
     final b = await readJson(req);
     final raw = ((b['youtube'] as String?) ?? '').trim();
-    final m = RegExp(
-            r'(?:youtu\.be/|watch\?v=|/embed/|/shorts/|^)([A-Za-z0-9_-]{11})(?:[?&#]|$)')
-        .firstMatch(raw);
-    if (m == null) return bad('Link/ID YouTube không hợp lệ');
-    final ytId = m.group(1)!;
+    final ytIdOrNull = youtubeIdFromUserInput(raw);
+    if (ytIdOrNull == null) return bad('Link/ID YouTube không hợp lệ');
+    final ytId = ytIdOrNull;
     final title = ((b['title'] as String?) ?? '').trim();
     if (title.isEmpty) return bad('Thiếu tiêu đề');
     final level = ((b['level'] as String?) ?? 'N5').trim();
@@ -5073,4 +5071,36 @@ Router buildRouter(Db db, Ai ai, Asr asr,
 
 
   return r;
+}
+/// Lấy ID YouTube (11 ký tự) từ thứ người dùng dán vào ô "nhập video".
+///
+/// Chỉ nhận: ID trơn, hoặc link http(s) mà HOST là YouTube thật
+/// (youtube.com và subdomain, youtu.be, youtube-nocookie.com). Link của host
+/// khác có `watch?v=...` (vd. `https://evil.example.com/watch?v=...`) bị từ
+/// chối. Server vốn chỉ gọi youtube.com với ID, nhưng nhận link lạ là để lọt
+/// link lừa đảo vào thư viện và làm đỏ test bảo mật SSRF.
+String? youtubeIdFromUserInput(String raw) {
+  final input = raw.trim();
+  final idRe = RegExp(r'^[A-Za-z0-9_-]{11}$');
+  if (idRe.hasMatch(input)) return input;
+  final uri = Uri.tryParse(input.contains('://') ? input : 'https://$input');
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    return null;
+  }
+  final host = uri.host.toLowerCase();
+  bool under(String domain) => host == domain || host.endsWith('.$domain');
+  String? candidate;
+  if (under('youtu.be')) {
+    candidate = uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+  } else if (under('youtube.com') || under('youtube-nocookie.com')) {
+    final segs = uri.pathSegments;
+    if (segs.length == 1 && segs.first == 'watch') {
+      candidate = uri.queryParameters['v'];
+    } else if (segs.length >= 2 &&
+        const {'embed', 'shorts', 'live', 'v'}.contains(segs.first)) {
+      candidate = segs[1];
+    }
+  }
+  if (candidate == null || !idRe.hasMatch(candidate)) return null;
+  return candidate;
 }
