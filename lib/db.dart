@@ -3147,10 +3147,15 @@ class Db {
       nha[r['video_id'] as int] = Map<String, dynamic>.from(r);
     }
 
+    // Cùng điều kiện với cổng xuất bản (`videoCoViecHongThat`). Bản trước đọc
+    // trạng thái của MỘT việc trong `viec` — vừa bỏ sót việc hỏng cũ (Admin
+    // ghi "Hoàn thiện" cho video cổng thật đang chặn), vừa phụ thuộc thứ tự
+    // dòng trả về.
+    final hong = _videoCoViecHongThat();
     final now = _now();
     return [
       for (final r in rows)
-        _motDongOps(Map<String, dynamic>.from(r), viec, nha, now)
+        _motDongOps(Map<String, dynamic>.from(r), viec, nha, now, hong)
     ];
   }
 
@@ -3158,7 +3163,8 @@ class Db {
       Map<String, dynamic> r,
       Map<int, Map<String, dynamic>> viec,
       Map<int, Map<String, dynamic>> nha,
-      int now) {
+      int now,
+      Set<int> hong) {
     final id = r['id'] as int;
     final cauThat = (r['cauThat'] as int?) ?? 0;
     final canDich = (r['cauCanDich'] as int?) ?? 0;
@@ -3230,7 +3236,8 @@ class Db {
         if (oQa[l]! < canDich) chan.add('QA_THIEU:$l');
       }
     }
-    if (j != null && j['status'] == 'FAILED') chan.add('VIEC_HONG');
+    final hongThat = hong.contains(id);
+    if (hongThat) chan.add('VIEC_HONG');
 
     // --- nhóm lớn. Thứ tự xét = thứ tự sếp cần nhìn thấy ---
     final String nhom;
@@ -3255,7 +3262,7 @@ class Db {
       nhom = 'NHA_LOI_TAM';
     } else if (j != null && j['error_code'] == 'TRANSLATION_INCOMPLETE') {
       nhom = 'DANG_XU_LY';
-    } else if ((j != null && j['status'] == 'FAILED') ||
+    } else if (hongThat ||
         st == 'failed' ||
         chan.every((c) => c.startsWith('QA_THIEU'))) {
       nhom = 'CAN_XU_LY';
@@ -4330,17 +4337,43 @@ class Db {
     if (mocSai > 0) thieu.add('MOC_THOI_GIAN');
     if (chepNguyen > 0) thieu.add('CHEP_NGUYEN');
 
-    // Việc còn HỎNG hoặc còn đang chạy ⇒ chưa xong, chưa publish.
-    for (final j in _db.select(
-        'SELECT status FROM video_jobs WHERE video_id = ?', [videoId])) {
-      final st = j['status'] as String;
-      if (st == 'FAILED') {
-        thieu.add('VIEC_HONG');
-        break;
-      }
-    }
+    // Việc còn HỎNG ⇒ chưa xong, chưa publish. Chỉ tính việc hỏng CHƯA ĐƯỢC
+    // GIẢI QUYẾT — xem `videoCoViecHongThat`.
+    if (videoCoViecHongThat(videoId)) thieu.add('VIEC_HONG');
     return (ok: thieu.isEmpty, thieu: thieu);
   }
+
+  /// Điều kiện SQL: việc hỏng `f` CHƯA được một lần làm lại thành công nào
+  /// SAU nó giải quyết.
+  ///
+  /// Một lượt worker mất liên lạc (LEASE_EXPIRED) để lại dòng FAILED vĩnh
+  /// viễn, kể cả khi việc làm lại ngay sau đó đã XONG. Bản trước tính MỌI
+  /// dòng FAILED trong lịch sử, nên đo trên production 8/12: 16 video đủ phụ
+  /// đề, furigana, dịch và QA vẫn bị chặn mãi — video 495 mang 15 dòng hỏng
+  /// cũ. Không có lối ra: "chạy lại" việc hỏng bị chỉ mục một-việc-sống chặn
+  /// (việc đã xong đang CHỜ DUYỆT vẫn là việc sống), còn "từ chối" lại đẻ
+  /// thêm một dòng FAILED.
+  ///
+  /// Chỉ PUBLISHED / READY_FOR_REVIEW SAU (id lớn hơn) mới xoá được một lần
+  /// hỏng. PENDING/PROCESSING chưa chứng minh gì; việc hỏng MỚI NHẤT vẫn chặn.
+  static const _sqlHongChuaGiai = "f.status = 'FAILED' AND NOT EXISTS ("
+      'SELECT 1 FROM video_jobs k WHERE k.video_id = f.video_id '
+      "AND k.id > f.id AND k.status IN ('READY_FOR_REVIEW','PUBLISHED'))";
+
+  /// Video này còn việc hỏng CHƯA được giải quyết không. Cổng xuất bản và
+  /// bảng điều hành Admin cùng gọi điều kiện này — không chỗ nào tự tính.
+  bool videoCoViecHongThat(int videoId) => _db.select(
+      'SELECT 1 FROM video_jobs f WHERE f.video_id = ? AND $_sqlHongChuaGiai '
+      'LIMIT 1',
+      [videoId]).isNotEmpty;
+
+  /// Tập video còn việc hỏng chưa giải quyết — MỘT truy vấn cho cả bảng ops.
+  Set<int> _videoCoViecHongThat() => {
+        for (final r in _db.select(
+            'SELECT DISTINCT f.video_id FROM video_jobs f '
+            'WHERE $_sqlHongChuaGiai'))
+          r['video_id'] as int
+      };
 
   /// Việc còn SỐNG của video này (PENDING/PROCESSING/CHỜ DUYỆT), nếu có.
   ///

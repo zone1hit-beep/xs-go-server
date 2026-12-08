@@ -117,6 +117,63 @@ void main() {
     expect(db.congXuatBan(vid).thieu, contains('VIEC_HONG'));
   });
 
+  // Sự cố production 8/12: worker mất liên lạc để lại dòng FAILED vĩnh viễn
+  // dù việc làm lại SAU đó đã xong — 16 video đủ mọi thứ bị chặn mãi.
+  int viecHong() {
+    final j = db.enqueueVideoJob(vid);
+    db.claimVideoJob(worker: 'w', leaseSeconds: 60);
+    db.failVideoJob(j, worker: 'w', errorCode: 'LEASE_EXPIRED', retryable: false);
+    return j;
+  }
+
+  int viecXong() {
+    final j = db.enqueueVideoJob(vid);
+    db.claimVideoJob(worker: 'w', leaseSeconds: 600);
+    db.completeVideoJob(j, worker: 'w');
+    expect(db.videoJob(j)!['status'], 'READY_FOR_REVIEW');
+    return j;
+  }
+
+  Map<String, dynamic> ops(int v) =>
+      db.opsVideos().firstWhere((r) => r['id'] == v);
+
+  test('việc hỏng CŨ đã có lần làm lại XONG sau nó → KHÔNG chặn', () {
+    viecHong();
+    viecHong();
+    viecXong();
+    final r = db.congXuatBan(vid);
+    expect(r.thieu, isNot(contains('VIEC_HONG')));
+    expect(r.ok, isTrue, reason: r.thieu.join(' · '));
+    // Admin phải nói ĐÚNG điều cổng thật nói.
+    expect(ops(vid)['congXuatBan'], isNot(contains('VIEC_HONG')));
+    expect(ops(vid)['nhom'], 'HOAN_THIEN');
+  });
+
+  test('việc hỏng cũ, việc sau mới CHỜ CHẠY (chưa xong) → vẫn TRƯỢT', () {
+    viecHong();
+    db.enqueueVideoJob(vid); // PENDING chưa chứng minh gì
+    expect(db.congXuatBan(vid).thieu, contains('VIEC_HONG'));
+    expect(ops(vid)['congXuatBan'], contains('VIEC_HONG'));
+    expect(ops(vid)['nhom'], isNot('HOAN_THIEN'));
+  });
+
+  test('việc HỎNG MỚI NHẤT (sau một lần đã xong) → vẫn TRƯỢT', () {
+    final j1 = viecXong();
+    db.rejectVideoJob(j1, reason: 'admin chê');
+    viecHong();
+    expect(db.congXuatBan(vid).thieu, contains('VIEC_HONG'));
+    expect(ops(vid)['congXuatBan'], contains('VIEC_HONG'));
+  });
+
+  test('Admin thấy việc hỏng cũ dù có việc sống khác → giống cổng thật', () {
+    // Bản trước chỉ đọc MỘT việc/ video trong bảng ops nên ghi "Hoàn thiện"
+    // cho video cổng thật đang chặn.
+    viecHong();
+    db.enqueueVideoJob(vid);
+    final o = ops(vid);
+    expect(o['congXuatBan'], db.congXuatBan(vid).thieu);
+  });
+
   test('video trạng thái failed → TRƯỢT', () {
     db.updateVideoStatus(vid, status: 'failed', errorReason: 'gì đó');
     expect(db.congXuatBan(vid).thieu, contains('TRANG_THAI_VIDEO'));
