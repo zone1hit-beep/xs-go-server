@@ -663,6 +663,51 @@ class Db {
         'CREATE INDEX IF NOT EXISTS idx_reports_video ON video_reports(video_id)');
     _db.execute(
         'CREATE INDEX IF NOT EXISTS idx_videos_owner ON videos(owner_user_id)');
+    // ---- Mời bạn bè (1.0.4) ----
+    // Mỗi user một mã mời. Tài khoản MỚI nhập mã của bạn (1 lần / tài khoản,
+    // 1 lần / máy). Khi người được mời học xong bài đầu tiên, MỖI người nhận
+    // một mã ưu đãi của cửa hàng (Apple offer code / Google Play promo code)
+    // lấy từ kho mã admin tải lên — app KHÔNG tự mở Premium (App Store 3.1.1).
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS referral_codes (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        code TEXT NOT NULL UNIQUE,
+        platform TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+    ''');
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS referrals (
+        invitee_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        inviter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device_id TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        rewarded_at INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
+    _db.execute('CREATE INDEX IF NOT EXISTS idx_referrals_inviter '
+        'ON referrals(inviter_id)');
+    // Mỗi phần thưởng = 1 mã store cho 1 người. code rỗng = đang chờ kho mã.
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS referral_rewards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        invitee_id INTEGER NOT NULL,
+        role TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        code TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        UNIQUE (invitee_id, role)
+      );
+    ''');
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS reward_code_pool (
+        code TEXT PRIMARY KEY,
+        platform TEXT NOT NULL,
+        uploaded_at INTEGER NOT NULL,
+        reward_id INTEGER
+      );
+    ''');
   }
 
   /// Tổng mức dùng AI theo THÁNG (6 tháng gần nhất) + top người dùng tháng này.
@@ -5995,9 +6040,209 @@ class Db {
     return tuToken == tokenVersion(userId);
   }
 
+  // ---------------- Mời bạn bè ----------------
+
+  /// Mã mời của [userId]; tạo mới nếu chưa có. 8 ký tự, bỏ chữ dễ nhầm
+  /// (0/O, 1/I/L) để đọc qua điện thoại cũng không sai. [platform]
+  /// ('ios'|'android') ghi lại máy gần nhất — để biết phát mã store nào.
+  String referralCodeOf(int userId, {String platform = ''}) {
+    final r = _db.select(
+        'SELECT code FROM referral_codes WHERE user_id = ?', [userId]);
+    if (r.isNotEmpty) {
+      if (kNenTangThuong.contains(platform)) {
+        _db.execute('UPDATE referral_codes SET platform = ? WHERE user_id = ?',
+            [platform, userId]);
+      }
+      return r.first['code'] as String;
+    }
+    const chu = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    final rng = Random.secure();
+    while (true) {
+      final code =
+          List.generate(8, (_) => chu[rng.nextInt(chu.length)]).join();
+      try {
+        _db.execute(
+            'INSERT INTO referral_codes (user_id, code, platform, created_at) '
+            'VALUES (?,?,?,?)',
+            [
+              userId,
+              code,
+              kNenTangThuong.contains(platform) ? platform : '',
+              DateTime.now().millisecondsSinceEpoch
+            ]);
+        return code;
+      } on SqliteException {
+        // Trùng mã (gần như không xảy ra) → sinh lại.
+      }
+    }
+  }
+
+  int referralInvitedCount(int inviterId) => _db.select(
+          'SELECT COUNT(*) n FROM referrals WHERE inviter_id = ?', [inviterId])
+      .first['n'] as int;
+
+  int referralRewardedCount(int inviterId) => _db.select(
+          'SELECT COUNT(*) n FROM referrals '
+          'WHERE inviter_id = ? AND rewarded_at > 0',
+          [inviterId]).first['n'] as int;
+
+  bool referralClaimed(int userId) => _db
+      .select('SELECT 1 FROM referrals WHERE invitee_id = ?', [userId])
+      .isNotEmpty;
+
+  /// Phần thưởng của [userId]: [{platform, code (rỗng = đang chờ), role, created_at}].
+  List<Map<String, dynamic>> referralRewardsOf(int userId) => _db
+      .select(
+          'SELECT platform, code, role, created_at FROM referral_rewards '
+          'WHERE user_id = ? ORDER BY id DESC',
+          [userId])
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
+
+  /// Nhập mã mời. Trả `null` khi thành công, ngược lại là mã lỗi:
+  /// `invalid` · `self` · `already` · `device` · `too_old` · `inviter_full`.
+  String? claimReferral(int inviteeId, String rawCode, String deviceId,
+      String platform, int nowMs) {
+    final code = rawCode.trim().toUpperCase();
+    final r = _db.select(
+        'SELECT user_id FROM referral_codes WHERE code = ?', [code]);
+    if (r.isEmpty) return 'invalid';
+    final inviterId = r.first['user_id'] as int;
+    if (inviterId == inviteeId) return 'self';
+    if (referralClaimed(inviteeId)) return 'already';
+    if (_db.select('SELECT 1 FROM referrals WHERE device_id = ?', [deviceId])
+        .isNotEmpty) {
+      return 'device';
+    }
+    final u = userById(inviteeId);
+    if (u == null) return 'invalid';
+    // Chỉ tài khoản MỚI được nhập mã — chặn hai người cũ đổi mã cho nhau.
+    if (nowMs - (u['created_at'] as int) > kTuoiTaiKhoanMoiNgay * 86400000) {
+      return 'too_old';
+    }
+    if (referralInvitedCount(inviterId) >= kSoBanMoiToiDa) {
+      return 'inviter_full';
+    }
+    _db.execute(
+        'INSERT INTO referrals (invitee_id, inviter_id, device_id, created_at) '
+        'VALUES (?,?,?,?)',
+        [inviteeId, inviterId, deviceId, nowMs]);
+    referralCodeOf(inviteeId, platform: platform);
+    return null;
+  }
+
+  /// Người được mời học xong bài đầu: tạo 2 phần thưởng (mời + được mời) và
+  /// phát mã store nếu kho còn. Gọi nhiều lần vô hại. Trả true nếu vừa thưởng.
+  bool rewardReferralOnFirstLesson(int inviteeId, String platform, int nowMs) {
+    final r = _db.select(
+        'SELECT inviter_id, rewarded_at FROM referrals WHERE invitee_id = ?',
+        [inviteeId]);
+    if (r.isEmpty || (r.first['rewarded_at'] as int) > 0) return false;
+    final inviterId = r.first['inviter_id'] as int;
+    referralCodeOf(inviteeId, platform: platform);
+    String nenTang(int uid) {
+      final p = _db.select(
+          'SELECT platform FROM referral_codes WHERE user_id = ?', [uid]);
+      final v = p.isEmpty ? '' : p.first['platform'] as String;
+      return kNenTangThuong.contains(v) ? v : platform;
+    }
+
+    _db.execute('BEGIN');
+    try {
+      _db.execute('UPDATE referrals SET rewarded_at = ? WHERE invitee_id = ?',
+          [nowMs, inviteeId]);
+      for (final (uid, role) in [(inviteeId, 'invitee'), (inviterId, 'inviter')]) {
+        _db.execute(
+            'INSERT OR IGNORE INTO referral_rewards '
+            '(user_id, invitee_id, role, platform, created_at) VALUES (?,?,?,?,?)',
+            [uid, inviteeId, role, nenTang(uid), nowMs]);
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    assignPendingRewardCodes();
+    return true;
+  }
+
+  /// Nạp mã store vào kho. Trả số mã MỚI (trùng thì bỏ qua), rồi phát ngay
+  /// cho các phần thưởng đang chờ.
+  int addRewardCodes(String platform, Iterable<String> codes) {
+    if (!kNenTangThuong.contains(platform)) {
+      throw ArgumentError('platform phải là ios hoặc android');
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var them = 0;
+    for (final c in codes.map((e) => e.trim()).where((e) => e.isNotEmpty)) {
+      _db.execute(
+          'INSERT OR IGNORE INTO reward_code_pool (code, platform, uploaded_at) '
+          'VALUES (?,?,?)',
+          [c, platform, now]);
+      them += _db.updatedRows;
+    }
+    assignPendingRewardCodes();
+    return them;
+  }
+
+  /// Phát mã còn trong kho cho phần thưởng đang chờ, cũ trước.
+  void assignPendingRewardCodes() {
+    final cho = _db.select("SELECT id, platform FROM referral_rewards "
+        "WHERE code = '' ORDER BY id");
+    for (final w in cho) {
+      final c = _db.select(
+          'SELECT code FROM reward_code_pool WHERE platform = ? '
+          'AND reward_id IS NULL ORDER BY uploaded_at, code LIMIT 1',
+          [w['platform']]);
+      if (c.isEmpty) continue;
+      final code = c.first['code'] as String;
+      _db.execute('UPDATE reward_code_pool SET reward_id = ? WHERE code = ?',
+          [w['id'], code]);
+      _db.execute(
+          'UPDATE referral_rewards SET code = ? WHERE id = ?', [code, w['id']]);
+    }
+  }
+
+  /// Số liệu cho admin: mã còn trong kho + phần thưởng đang chờ, theo nền tảng.
+  Map<String, dynamic> referralAdminStats() {
+    int dem(String sql, [List<Object?> a = const []]) =>
+        _db.select(sql, a).first['n'] as int;
+    return {
+      for (final p in kNenTangThuong)
+        p: {
+          'pool': dem(
+              'SELECT COUNT(*) n FROM reward_code_pool '
+              'WHERE platform = ? AND reward_id IS NULL',
+              [p]),
+          'waiting': dem(
+              "SELECT COUNT(*) n FROM referral_rewards "
+              "WHERE platform = ? AND code = ''",
+              [p]),
+          'given': dem(
+              "SELECT COUNT(*) n FROM referral_rewards "
+              "WHERE platform = ? AND code != ''",
+              [p]),
+        },
+      'referrals': dem('SELECT COUNT(*) n FROM referrals'),
+      'rewarded': dem('SELECT COUNT(*) n FROM referrals WHERE rewarded_at > 0'),
+    };
+  }
+
   void dispose() => _db.dispose();
 }
 
+/// Nền tảng có kho mã thưởng (Apple offer code / Google Play promo code).
+const kNenTangThuong = {'ios', 'android'};
+
+/// Mỗi lần mời thành công: người mời và người được mời mỗi người 1 mã store
+/// 7 ngày Premium (thời hạn do mã cấu hình trên store quyết định).
+const kNgayThuongMoi = 7;
+
+/// Chỉ tài khoản tạo trong vòng 7 ngày được nhập mã.
+const kTuoiTaiKhoanMoiNgay = 7;
+
+/// Một người tối đa mời 5 bạn — chặn tự tạo nick ảo để vét kho mã.
+const kSoBanMoiToiDa = 5;
 // ---------------- Dữ liệu seed (khớp app Flutter) ----------------
 
 class _SeedSentence {

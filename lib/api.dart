@@ -2792,6 +2792,77 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     return ok({'owned': db.userEntitlements(uid)});
   });
 
+  // -------- mời bạn bè (1.0.4) --------
+  // Thưởng = MÃ ƯU ĐÃI CỦA STORE (Apple offer code / Google Play promo code),
+  // không mở Premium trong app — đúng App Store Guideline 3.1.1.
+  String nenTang(Object? v) {
+    final s = '${v ?? ''}'.toLowerCase();
+    return kNenTangThuong.contains(s) ? s : '';
+  }
+
+  Map<String, dynamic> referralView(int uid, String platform) {
+    final u = db.userById(uid);
+    final tuoi = DateTime.now().millisecondsSinceEpoch -
+        ((u?['created_at'] as int?) ?? 0);
+    final daNhap = db.referralClaimed(uid);
+    return {
+      'code': db.referralCodeOf(uid, platform: platform),
+      'invited': db.referralInvitedCount(uid),
+      'rewarded': db.referralRewardedCount(uid),
+      'maxInvites': kSoBanMoiToiDa,
+      'rewardDays': kNgayThuongMoi,
+      'claimed': daNhap,
+      'canClaim': !daNhap && tuoi <= kTuoiTaiKhoanMoiNgay * 86400000,
+      // code rỗng = đang chờ admin nạp thêm mã vào kho.
+      'rewards': db.referralRewardsOf(uid),
+    };
+  }
+
+  r.get('/referral/me', (Request req) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    return ok(referralView(
+        uid, nenTang(req.url.queryParameters['platform'])));
+  });
+
+  r.post('/referral/claim', (Request req) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    // Chặn dò mã: 10 lần / giờ / tài khoản.
+    if (_limited('refclaim:u$uid', 10, 60 * 60 * 1000)) {
+      return bad('Quá nhiều yêu cầu', code: 429, extra: {'code': 'rate'});
+    }
+    final b = await readJson(req);
+    final ma = (b['code'] ?? '').toString();
+    final may = (b['deviceId'] ?? '').toString().trim();
+    if (ma.trim().isEmpty || ma.length > 32) {
+      return bad('Mã không hợp lệ', extra: {'code': 'invalid'});
+    }
+    if (may.length < 8 || may.length > 128) {
+      return bad('Thiếu mã máy', extra: {'code': 'device'});
+    }
+    final p = nenTang(b['platform']);
+    final loi = db.claimReferral(
+        uid, ma, may, p, DateTime.now().millisecondsSinceEpoch);
+    if (loi != null) return bad('Không dùng được mã', extra: {'code': loi});
+    return ok(referralView(uid, p));
+  });
+
+  // App gọi mỗi khi học xong một bài; chỉ lần ĐẦU của người được mời mới
+  // sinh thưởng (gọi lại vô hại).
+  r.post('/referral/lesson-done', (Request req) async {
+    final uid = authUserId(req);
+    if (uid == null) return bad('Cần đăng nhập', code: 401);
+    if (_limited('reflesson:u$uid', 30, 60 * 60 * 1000)) {
+      return bad('Quá nhiều yêu cầu', code: 429);
+    }
+    final b = await readJson(req);
+    final p = nenTang(b['platform']);
+    final moi = db.rewardReferralOnFirstLesson(
+        uid, p, DateTime.now().millisecondsSinceEpoch);
+    return ok({...referralView(uid, p), 'justRewarded': moi});
+  });
+
   // -------- quota XEM video Free (3h/tháng) --------
   Map<String, dynamic> videoQuotaFor(int uid) {
     final owned = db.userEntitlements(uid);
@@ -2939,6 +3010,33 @@ Router buildRouter(Db db, Ai ai, Asr asr,
     final g = adminGuard(req);
     if (g != null) return g;
     return ok(db.adminStats());
+  });
+
+  // Admin nạp kho mã store: {platform: ios|android, codes: "mã1\nmã2" | [..]}.
+  // Chấp nhận dán thẳng nội dung CSV (cột đầu là mã, bỏ dòng tiêu đề).
+  r.post('/admin/referral/codes', (Request req) async {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    final b = await readJson(req, tranByte: 2 * 1024 * 1024);
+    final p = nenTang(b['platform']);
+    if (p.isEmpty) return bad('platform phải là ios hoặc android');
+    final raw = b['codes'];
+    final dong = raw is List
+        ? raw.map((e) => '$e')
+        : '${raw ?? ''}'.split(RegExp(r'[\r\n]+'));
+    final ma = dong
+        .map((l) => l.split(',').first.trim().replaceAll('"', ''))
+        .where((c) => RegExp(r'^[A-Za-z0-9]{6,40}$').hasMatch(c))
+        .toList();
+    final them = db.addRewardCodes(p, ma);
+    nhatKy(req, 'nap_ma_thuong', doiTuong: p, chiTiet: '$them mã');
+    return ok({'added': them, 'stats': db.referralAdminStats()});
+  });
+
+  r.get('/admin/referral/stats', (Request req) {
+    final g = adminGuard(req);
+    if (g != null) return g;
+    return ok(db.referralAdminStats());
   });
 
   // -------- Xác thực lại cho thao tác nhạy cảm --------
