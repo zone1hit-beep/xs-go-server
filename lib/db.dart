@@ -5,6 +5,9 @@ import 'package:sqlite3/sqlite3.dart';
 /// Lớp truy cập SQLite. File DB mặc định `xs_go.db` cạnh binary.
 class Db {
   final Database _db;
+
+  /// Kết nối SQLite thô cho module có bảng riêng (social_premium).
+  Database get raw => _db;
   Db(this._db);
 
   factory Db.open(String path) {

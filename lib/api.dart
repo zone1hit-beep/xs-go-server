@@ -11,6 +11,9 @@ import 'billing.dart';
 import 'apple_billing.dart';
 import 'db.dart';
 import 'security.dart';
+import 'social_chua_live.dart';
+import 'social_premium.dart';
+import 'social_seed.dart' show spFromAppleProduct;
 import 'social_auth.dart';
 
 /// oEmbed YouTube: vừa kiểm tra CHO PHÉP NHÚNG, vừa lấy TIÊU ĐỀ + KÊNH.
@@ -2919,6 +2922,59 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     }
     return ok({'ok': true});
   });
+
+  // ===== Phòng chat Premium + đền chùa + xu (module riêng, mount /sp/) =====
+  const spPremiumKeys = {'video_monthly', 'video_yearly', 'all_access_lifetime'};
+  final sp = SocialPremium(
+    db.raw,
+    isPremium: (uid) => db.userEntitlements(uid).any(spPremiumKeys.contains),
+    ai: ai,
+    asr: asr,
+    // Anh chọn Haiku 5.5 cho phòng chat và chùa (rẻ); đổi được bằng env.
+    aiModel: Platform.environment['XSGO_AI_MODEL_SP'] ?? 'claude-haiku-5-5',
+    isAdmin: (uid) => db.userById(uid)?['role'] == 'admin',
+    verifyPurchase: (uid, platform, productId, evidence) async {
+      try {
+        if (platform == 'android') {
+          if (!gplay.enabled) return null;
+          final v = await gplay.verifyProduct(productId, evidence);
+          if (v.needsAck) {
+            try {
+              await gplay.acknowledgeProduct(productId, evidence);
+            } catch (_) {}
+          }
+          return SpStoreReceipt(v.orderId ?? evidence, productId,
+              paid: v.state == 'active');
+        }
+        if (platform == 'ios' && appleVerifier != null) {
+          final tx =
+              await appleVerifier.verifyAndReconcileTransaction(evidence);
+          if (db.userIdByBillingAccountToken(tx.appAccountToken) != uid) {
+            return null;
+          }
+          return SpStoreReceipt(tx.transactionId, spFromAppleProduct(tx.productId),
+              paid: tx.revokedAt == 0);
+        }
+      } catch (e) {
+        stderr.writeln('[sp] verify $platform $productId: $e');
+      }
+      return null;
+    },
+  )..migrate();
+  // Khu chùa 2D nhiều người đi cùng: WebSocket, 100 người mỗi sân.
+  final chua = ChuaLive(sp);
+  r.get('/sp/chua/ws', chua.handler(authUserId));
+  r.get('/sp/chua/sans', (Request req) {
+    if (authUserId(req) == null) return bad('unauthorized', code: 401);
+    return ok(chua.status());
+  });
+  r.mount(
+      '/sp/',
+      sp
+          .router(
+              auth: authUserId,
+              isAdmin: (uid) => db.userById(uid)?['role'] == 'admin')
+          .call);
 
   return r;
 }
