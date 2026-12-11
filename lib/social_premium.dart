@@ -1086,8 +1086,10 @@ class SocialPremium {
       case 'incense':
         take(uid, 'incense');
         addMerit(uid, 'incense', 3);
-        final w = kSpOmikuji[_rnd.nextInt(kSpOmikuji.length)];
-        return {'merit': merit(uid), 'blessing': {'jp': w.$2, 'reading': w.$3, 'vi': w.$4}};
+        final i = _rnd.nextInt(kSpOmikuji.length);
+        final w = kSpOmikuji[i];
+        // 'i' để app tự dịch sang tiếng của người học (vi/id/my/ne).
+        return {'merit': merit(uid), 'blessing': {'i': i, 'jp': w.$2, 'reading': w.$3, 'vi': w.$4}};
       case 'bell':
         take(uid, 'bell');
         addMerit(uid, 'bell', 1);
@@ -1105,11 +1107,12 @@ class SocialPremium {
         return {'merit': merit(uid), 'phrase': {'jp': w.$1, 'reading': w.$2}};
       case 'omikuji':
         take(uid, 'omikuji');
-        final o = kSpOmikuji[_rnd.nextInt(kSpOmikuji.length)];
+        final i = _rnd.nextInt(kSpOmikuji.length);
+        final o = kSpOmikuji[i];
         addMerit(uid, 'omikuji', 1);
         return {
           'merit': merit(uid),
-          'fortune': {'rank': o.$1, 'jp': o.$2, 'reading': o.$3, 'vi': o.$4},
+          'fortune': {'i': i, 'rank': o.$1, 'jp': o.$2, 'reading': o.$3, 'vi': o.$4},
         };
       default:
         throw const SpError(422, 'bad_action');
