@@ -1188,7 +1188,23 @@ bool blockAdminSocial({
 /// 'anime'   → khu Anime. Thêm 20/9 theo yêu cầu của sếp: một bộ anime trước
 ///             đây là 24 video rời gắn cờ `is_anime`, giờ gom được thành MỘT
 ///             danh sách gọn như hai khu kia.
-const kKhuDanhSach = ['home', 'explore', 'anime'];
+/// 'anime_co_han' → khu "Đang chiếu miễn phí ở Nhật". Thêm 11/12 (1.0.6): kênh
+///             chính hãng Nhật (Conan, TMS, 日本アニメーション...) chỉ chiếu miễn
+///             phí vài tuần. Danh sách ở khu này BẮT BUỘC có hạn `expiresAt`,
+///             quá hạn thì tự rời app.
+const kKhuDanhSach = ['home', 'explore', 'anime', kKhuCoHan];
+const kKhuCoHan = 'anime_co_han';
+
+/// Đọc `expiresAt` từ body admin. Trả (giá trị, gỡHạn, lỗi).
+///
+/// Nhận số ms. `0` hoặc `null` tường minh = gỡ hạn. Không có khoá = không đổi.
+(int?, bool, String?) docHanChieu(Map<String, dynamic> b) {
+  if (!b.containsKey('expiresAt')) return (null, false, null);
+  final v = b['expiresAt'];
+  if (v == null || v == 0) return (null, true, null);
+  if (v is! int || v < 0) return (null, false, 'expiresAt phải là số ms');
+  return (v, false, null);
+}
 
 /// Ba mục app đang BÁN cho học viên — mỗi mục một công tắc riêng.
 ///
@@ -1933,6 +1949,8 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           'color': p['color'],
           // 'home' = mục Danh sách phát trên Home · 'explore' = mục Khám phá.
           'section': p['section'] ?? 'home',
+          // Hạn chiếu (ms) — chỉ khu anime_co_han có; app hiện "đến ngày …".
+          'expiresAt': p['expires_at'],
           'videos': (p['videos'] as List)
               .map((v) => {
                     'id': v['id'],
@@ -3576,6 +3594,26 @@ Router buildRouter(Db db, Ai ai, Asr asr,
       }
       skipped.add({'item': tok, 'reason': 'Không nhận diện được link/ID'});
     }
+    // Video ĐÃ CÓ trong thư viện: gắn thẳng vào danh sách đích (nếu có) và
+    // loại khỏi lô TRƯỚC khi cắt 200. Trước đây cắt trước: một playlist 234
+    // tập nhập lần hai vẫn cắt đúng 200 tập đầu (đều đã có) → 34 tập cuối
+    // không bao giờ vào được.
+    final daCo = <String>[];
+    ids.removeWhere((ytId) {
+      final cu = db.officialVideoId(ytId);
+      if (cu == null) return false;
+      daCo.add(ytId);
+      if (pid is int && db.playlistExists(pid)) db.addVideoToPlaylist(pid, cu);
+      return true;
+    });
+    for (final ytId in daCo) {
+      skipped.add({
+        'youtubeId': ytId,
+        'reason': pid is int
+            ? 'Đã có trong thư viện — đã gắn vào danh sách'
+            : 'Đã có trong thư viện'
+      });
+    }
     if (ids.length > 200) {
       skipped.add({
         'item': '...',
@@ -4950,7 +4988,7 @@ Router buildRouter(Db db, Ai ai, Asr asr,
   r.get('/admin/playlists', (Request req) {
     final g = adminGuard(req);
     if (g != null) return g;
-    return ok({'playlists': db.playlists()});
+    return ok({'playlists': db.playlists(coHetHan: true)});
   });
 
   // Tạo / sửa playlist. Có 'id' → sửa; không có → tạo mới.
@@ -4972,24 +5010,39 @@ Router buildRouter(Db db, Ai ai, Asr asr,
           'Khu hiển thị không hợp lệ: "$khu". '
           'Chỉ nhận: ${kKhuDanhSach.join(", ")}.');
     }
+    final (han, boHan, loiHan) = docHanChieu(b);
+    if (loiHan != null) return bad(loiHan);
+    const canHan = 'Khu "Đang chiếu miễn phí ở Nhật" cần ngày hết hạn '
+        '(kênh gốc sẽ gỡ video, quá hạn thì danh sách tự ẩn).';
     if (idRaw is int) {
       if (!db.playlistExists(idRaw))
         return bad('Không tìm thấy playlist', code: 404);
+      // Khu và hạn SAU khi sửa — khu có hạn mà không còn hạn là sai.
+      final cu = db
+          .playlists(coHetHan: true)
+          .firstWhere((p) => p['id'] == idRaw);
+      final khuSau = khu ?? (cu['section'] as String? ?? 'home');
+      final hanSau = boHan ? null : (han ?? cu['expires_at'] as int?);
+      if (khuSau == kKhuCoHan && hanSau == null) return bad(canHan);
       db.updatePlaylist(idRaw,
           title: title.isEmpty ? null : title,
           description: b['description'] as String?,
           level: b['level'] as String?,
           position: b['position'] as int?,
-          section: b['section'] as String?);
+          section: b['section'] as String?,
+          expiresAt: han,
+          boHan: boHan);
       return ok({'id': idRaw});
     }
     if (title.isEmpty) return bad('Thiếu tên danh sách phát');
+    if ((khu ?? 'home') == kKhuCoHan && han == null) return bad(canHan);
     final newId = db.createPlaylist(
       title: title,
       description: (b['description'] as String?) ?? '',
       level: (b['level'] as String?) ?? '',
       position: (b['position'] as int?) ?? 0,
       section: (b['section'] as String?) ?? 'home',
+      expiresAt: han,
     );
     return ok({'id': newId});
   });

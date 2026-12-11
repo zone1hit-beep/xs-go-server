@@ -357,6 +357,10 @@ class Db {
     ''');
     // section: 'home' = mục "Danh sách phát" trên Home; 'explore' = mục Khám phá.
     _safeAddColumn('playlists', 'section', "TEXT NOT NULL DEFAULT 'home'");
+    // Hạn chiếu (ms, NULL = không hạn). Dành cho khu 'anime_co_han' — bộ anime
+    // kênh chính hãng Nhật chỉ chiếu miễn phí vài tuần rồi gỡ. Quá hạn thì
+    // danh sách tự rời khỏi app, admin không phải nhớ đi xoá.
+    _safeAddColumn('playlists', 'expires_at', 'INTEGER');
     _db.execute('''
       CREATE TABLE IF NOT EXISTS playlist_videos (
         playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -4628,6 +4632,15 @@ class Db {
   }
 
   /// Đã có video OFFICIAL với youtubeId này chưa (chặn thêm trùng hàng loạt).
+  /// id video chính thức theo youtubeId (null nếu chưa có).
+  int? officialVideoId(String youtubeId) {
+    final r = _db.select(
+        'SELECT id FROM videos WHERE youtube_id = ? AND is_official = 1 '
+        'ORDER BY id LIMIT 1',
+        [youtubeId]);
+    return r.isEmpty ? null : r.first['id'] as int;
+  }
+
   bool officialVideoExists(String youtubeId) {
     final r = _db.select(
         'SELECT 1 FROM videos WHERE youtube_id = ? AND is_official = 1 LIMIT 1',
@@ -4803,8 +4816,18 @@ class Db {
   // ---------------- Playlists (danh sách phát) ----------------
 
   /// Danh sách phát kèm video (chỉ video chính thức & không ẩn) — cho Khám phá.
-  List<Map<String, dynamic>> playlists() {
-    final pls = _db.select('SELECT * FROM playlists ORDER BY position, id');
+  ///
+  /// [coHetHan] = true cho Admin: thấy cả danh sách đã quá hạn để sửa ngày
+  /// hoặc xoá. App công khai không bao giờ nhận danh sách quá hạn — video
+  /// kênh gốc đã gỡ thì bấm vào chỉ thấy màn đen.
+  List<Map<String, dynamic>> playlists({bool coHetHan = false, int? bayGio}) {
+    final now = bayGio ?? DateTime.now().millisecondsSinceEpoch;
+    final pls = coHetHan
+        ? _db.select('SELECT * FROM playlists ORDER BY position, id')
+        : _db.select(
+            'SELECT * FROM playlists WHERE expires_at IS NULL OR expires_at > ? '
+            'ORDER BY position, id',
+            [now]);
     return pls.map((p) {
       final vids = _db.select('''
         SELECT v.id, v.title, v.channel, v.level, v.color, v.youtube_id,
@@ -4827,9 +4850,10 @@ class Db {
       String level = '',
       int color = 0xFF0EA5E9,
       int position = 0,
-      String section = 'home'}) {
+      String section = 'home',
+      int? expiresAt}) {
     _db.execute(
-      'INSERT INTO playlists (title, description, level, color, position, section, created_at) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO playlists (title, description, level, color, position, section, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)',
       [
         title,
         description,
@@ -4837,6 +4861,7 @@ class Db {
         color,
         position,
         section,
+        expiresAt,
         DateTime.now().millisecondsSinceEpoch
       ],
     );
@@ -4868,9 +4893,19 @@ class Db {
       String? description,
       String? level,
       int? position,
-      String? section}) {
+      String? section,
+      int? expiresAt,
+      bool boHan = false}) {
     final sets = <String>[];
     final args = <Object?>[];
+    // boHan: gỡ hạn (về NULL). Tách cờ riêng vì `null` ở đây nghĩa là
+    // "không đổi", giống mọi trường khác của hàm này.
+    if (boHan) {
+      sets.add('expires_at = NULL');
+    } else if (expiresAt != null) {
+      sets.add('expires_at = ?');
+      args.add(expiresAt);
+    }
     if (title != null) {
       sets.add('title = ?');
       args.add(title);
