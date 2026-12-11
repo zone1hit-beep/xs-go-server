@@ -1046,7 +1046,7 @@ class SocialPremium {
         .map((r) => r['item_id'] as String)
         .where((i) => i.startsWith('tp_'))
         .toList();
-    if (isPremium(uid)) owned.addAll(['tp_lantern_gold', 'tp_statue_jizo']);
+    if (isPremium(uid)) owned.addAll(['tp_lantern_gold', 'tp_furin']);
     final studied = db.select(
         "SELECT 1 FROM sp_merit WHERE user_id=? AND day=? AND source='study'",
         [uid, today]).isNotEmpty;

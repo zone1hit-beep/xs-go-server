@@ -98,7 +98,7 @@ final List<SpItem> kSpCatalog = [
   const SpItem('tp_statue_fox', 'temple', 'shop', price: 600),
   // Đồ trang trí đền dành riêng Premium.
   const SpItem('tp_lantern_gold', 'temple', 'premium'),
-  const SpItem('tp_statue_jizo', 'temple', 'premium'),
+  const SpItem('tp_furin', 'temple', 'premium'), // chuông gió; tượng Phật không bán
   // Phần thưởng thử thách nhóm (chỉ nhận qua thử thách).
   const SpItem('fr_challenge', 'frame', 'reward'),
 ];
