@@ -154,6 +154,13 @@ class Ai {
     return out;
   }
 
+  /// Lời gọi AI tự do cho module khác (phòng chat Premium, sư AI…).
+  /// Trả null nếu chưa bật hoặc lỗi.
+  Future<String?> complete(String prompt, {int maxTokens = 600}) async {
+    if (!enabled) return null;
+    return _message(prompt, maxTokens: maxTokens);
+  }
+
   /// Gọi Anthropic Messages API. Trả về text hoặc null nếu lỗi.
   Future<String?> _message(String prompt,
       {int maxTokens = 1024, String? modelOverride}) async {

@@ -11,6 +11,8 @@ import 'billing.dart';
 import 'apple_billing.dart';
 import 'db.dart';
 import 'security.dart';
+import 'social_premium.dart';
+import 'social_seed.dart' show spFromAppleProduct;
 import 'social_auth.dart';
 
 /// oEmbed YouTube: vừa kiểm tra CHO PHÉP NHÚNG, vừa lấy TIÊU ĐỀ + KÊNH.
@@ -2919,6 +2921,49 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     }
     return ok({'ok': true});
   });
+
+  // ===== Phòng chat Premium + đền chùa + xu (module riêng, mount /sp/) =====
+  const spPremiumKeys = {'video_monthly', 'video_yearly', 'all_access_lifetime'};
+  final sp = SocialPremium(
+    db.raw,
+    isPremium: (uid) => db.userEntitlements(uid).any(spPremiumKeys.contains),
+    ai: ai,
+    asr: asr,
+    verifyPurchase: (uid, platform, productId, evidence) async {
+      try {
+        if (platform == 'android') {
+          if (!gplay.enabled) return null;
+          final v = await gplay.verifyProduct(productId, evidence);
+          if (v.needsAck) {
+            try {
+              await gplay.acknowledgeProduct(productId, evidence);
+            } catch (_) {}
+          }
+          return SpStoreReceipt(v.orderId ?? evidence, productId,
+              paid: v.state == 'active');
+        }
+        if (platform == 'ios' && appleVerifier != null) {
+          final tx =
+              await appleVerifier.verifyAndReconcileTransaction(evidence);
+          if (db.userIdByBillingAccountToken(tx.appAccountToken) != uid) {
+            return null;
+          }
+          return SpStoreReceipt(tx.transactionId, spFromAppleProduct(tx.productId),
+              paid: tx.revokedAt == 0);
+        }
+      } catch (e) {
+        stderr.writeln('[sp] verify $platform $productId: $e');
+      }
+      return null;
+    },
+  )..migrate();
+  r.mount(
+      '/sp/',
+      sp
+          .router(
+              auth: authUserId,
+              isAdmin: (uid) => db.userById(uid)?['role'] == 'admin')
+          .call);
 
   return r;
 }
