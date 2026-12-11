@@ -55,6 +55,8 @@ class SocialPremium {
     this.ai,
     this.asr,
     this.verifyPurchase,
+    this.aiModel,
+    this.isAdmin,
     DateTime Function()? clock,
     Random? random,
   })  : _clock = clock ?? DateTime.now,
@@ -67,6 +69,14 @@ class SocialPremium {
   final Ai? ai;
   final Asr? asr;
   final SpVerify? verifyPurchase;
+
+  /// Model AI riêng cho phòng chat và chùa (env XSGO_AI_MODEL_SP).
+  /// null = dùng model chính của server.
+  final String? aiModel;
+
+  /// Admin là trụ trì: áo và danh hiệu riêng, ai cũng thấy.
+  final bool Function(int uid)? isAdmin;
+  bool isAbbot(int uid) => isAdmin?.call(uid) ?? false;
   final DateTime Function() _clock;
   final Random _rnd;
 
@@ -183,9 +193,9 @@ class SocialPremium {
     'sp_gift_enabled': true,
     'sp_shop_enabled': true,
     'sp_temple_enabled': true,
+    'sp_chua_live_enabled': true,
     'sp_pron_enabled': false,
     'sp_ai_fix_enabled': false,
-    'sp_ai_hint_enabled': false,
     'sp_match_enabled': false,
     'sp_monk_enabled': false,
     'sp_lantern_enabled': false,
@@ -199,7 +209,6 @@ class SocialPremium {
     'save': ('week', 10, -1),
     'pron': ('day', 3, -1),
     'fix': ('day', 2, 30),
-    'hint': ('day', 0, 10),
     'match': ('day', 1, 5),
     'gift': ('week', 0, 3),
     'omikuji': ('day', 1, 3),
@@ -350,6 +359,10 @@ class SocialPremium {
         .toList();
     out['title'] = titleOf(uid);
     out['vip'] = isPremium(uid) && on('sp_chat_premium_enabled');
+    if (isAbbot(uid)) {
+      out['abbot'] = true;
+      out['title'] = 'abbot'; // 住職 · Trụ trì (app dịch theo ngôn ngữ)
+    }
     out['name'] = displayName(uid);
     return out;
   }
@@ -893,7 +906,7 @@ class SocialPremium {
   Future<String> _ask(String prompt, {int maxTokens = 600}) async {
     final a = ai;
     if (a == null || !a.enabled) throw const SpError(503, 'ai_off');
-    final r = await a.complete(prompt, maxTokens: maxTokens);
+    final r = await a.complete(prompt, maxTokens: maxTokens, model: aiModel);
     if (r == null || r.trim().isEmpty) throw const SpError(502, 'ai_failed');
     return r.trim();
   }
@@ -926,20 +939,6 @@ class SocialPremium {
         '{"ok":false,"fixed":"<corrected Japanese>","explain":"<one short sentence in '
         '${_langNames[lang] ?? 'English'} explaining the fix>"}. Reply with JSON only.');
     return {..._jsonFrom(out), 'quota': quotaJson(uid, 'fix')};
-  }
-
-  Future<Map<String, dynamic>> hint(
-      int uid, List<String> recent, String level, String lang) async {
-    if (!on('sp_ai_hint_enabled')) throw const SpError(503, 'off');
-    if (!isPremium(uid)) throw const SpError(403, 'premium');
-    _needAi();
-    take(uid, 'hint');
-    final ctx = recent.take(8).map((s) => '- ${s.replaceAll('\n', ' ')}').join('\n');
-    final out = await _ask(
-        'Japanese study chat room, learners at JLPT $level. Recent messages:\n$ctx\n'
-        'Suggest 3 short natural replies a $level learner could send next. Answer JSON only: '
-        '{"replies":[{"jp":"...","meaning":"<${_langNames[lang] ?? 'English'}>"}]}');
-    return {..._jsonFrom(out), 'quota': quotaJson(uid, 'hint')};
   }
 
   /// Khoảng cách chỉnh sửa giữa hai chuỗi (theo ký tự).
@@ -1341,11 +1340,6 @@ class SocialPremium {
       final b = await _json(req);
       return fix(uid, '${b['text']}', langOf(req, b));
     }));
-    r.post('/hint', user((req, uid) async {
-      final b = await _json(req);
-      return hint(uid, ((b['recent'] as List?) ?? const []).map((e) => '$e').toList(),
-          '${b['level'] ?? 'N4'}', langOf(req, b));
-    }));
     r.post('/pron', user((req, uid) async {
       final b = await _json(req);
       return pron(uid, '${b['expected']}', base64Decode('${b['audio']}'));
@@ -1384,7 +1378,7 @@ class SocialPremium {
           'meritToday': db.select('SELECT COALESCE(SUM(points),0) s FROM sp_merit WHERE day=?',
               [today]).first['s'],
           'aiUsesToday': db.select(
-              "SELECT COALESCE(SUM(used),0) s FROM sp_quota WHERE period=? AND kind IN ('fix','hint','pron','monk','explain')",
+              "SELECT COALESCE(SUM(used),0) s FROM sp_quota WHERE period=? AND kind IN ('fix','pron','monk','explain')",
               [today]).first['s'],
           'reportedEma': db.select('SELECT COUNT(*) c FROM sp_ema WHERE reports>0 AND hidden=0').first['c'],
           'flags': {for (final k in kFlags.keys) k: on(k)},

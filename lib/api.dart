@@ -11,6 +11,7 @@ import 'billing.dart';
 import 'apple_billing.dart';
 import 'db.dart';
 import 'security.dart';
+import 'social_chua_live.dart';
 import 'social_premium.dart';
 import 'social_seed.dart' show spFromAppleProduct;
 import 'social_auth.dart';
@@ -2929,6 +2930,9 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
     isPremium: (uid) => db.userEntitlements(uid).any(spPremiumKeys.contains),
     ai: ai,
     asr: asr,
+    // Anh chọn Haiku 5.5 cho phòng chat và chùa (rẻ); đổi được bằng env.
+    aiModel: Platform.environment['XSGO_AI_MODEL_SP'] ?? 'claude-haiku-5-5',
+    isAdmin: (uid) => db.userById(uid)?['role'] == 'admin',
     verifyPurchase: (uid, platform, productId, evidence) async {
       try {
         if (platform == 'android') {
@@ -2957,6 +2961,13 @@ Router buildRouter(Db db, Ai ai, Asr asr, {AppleVerifier? appleVerifier}) {
       return null;
     },
   )..migrate();
+  // Khu chùa 2D nhiều người đi cùng: WebSocket, 100 người mỗi sân.
+  final chua = ChuaLive(sp);
+  r.get('/sp/chua/ws', chua.handler(authUserId));
+  r.get('/sp/chua/sans', (Request req) {
+    if (authUserId(req) == null) return bad('unauthorized', code: 401);
+    return ok(chua.status());
+  });
   r.mount(
       '/sp/',
       sp

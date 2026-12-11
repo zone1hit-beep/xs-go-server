@@ -255,3 +255,26 @@ String spFromAppleProduct(String apple) {
   if (apple.startsWith(season)) return 'xsgo_season_${apple.substring(season.length)}';
   return apple;
 }
+
+/// Câu soạn sẵn cho khu chùa đi lại cùng nhau (không có chat chữ tự do).
+/// App giữ phần dịch; máy chủ chỉ kiểm tra mã.
+const List<(String, String)> kSpChuaCau = [
+  ('ohayo', 'おはようございます'),
+  ('konnichiwa', 'こんにちは'),
+  ('konbanwa', 'こんばんは'),
+  ('hajimemashite', 'はじめまして'),
+  ('yoroshiku', 'よろしくお願いします'),
+  ('otsukare', 'お疲れさまです'),
+  ('arigatou', 'ありがとうございます'),
+  ('sumimasen', 'すみません'),
+  ('ganbatte', 'がんばってください'),
+  ('ganbarimasu', 'がんばります'),
+  ('omedetou', 'おめでとうございます'),
+  ('kirei', 'きれいですね'),
+  ('shizuka', '静かですね'),
+  ('issho', '一緒に行きましょう'),
+  ('mata_ne', 'またね'),
+  ('sayounara', 'さようなら'),
+];
+
+final Set<String> kSpChuaCauIds = {for (final c in kSpChuaCau) c.$1};

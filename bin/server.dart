@@ -92,6 +92,8 @@ Middleware _jsonErrors() => (Handler inner) => (Request req) async {
       const h = {'content-type': 'application/json; charset=utf-8'};
       try {
         return await inner(req);
+      } on HijackException {
+        rethrow; // WebSocket (/sp/chua/ws) đã nhận kết nối, không được trả 500
       } on FormatException catch (e) {
         return Response(400,
             body: jsonEncode({'error': 'Dữ liệu không hợp lệ: ${e.message}'}),
